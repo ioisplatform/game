@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="hi" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="IOIS India" />
+    
+    <!-- Primary SEO & AdSense Meta Tags -->
+    <title>IOIS Platform - IOIS PLAY INDIA | Income, Student & Voice Party Hub</title>
+    <meta name="description" content="IOIS Platform & IOIS PLAY INDIA - 7 Master Plans, RTPS Citizen Services, Student Education Notes, Free Gamer (₹0), 8-Seat Voice Party Club & Live Multiplayer Games." />
+    <meta name="keywords" content="IOIS, IOIS PLAY INDIA, Indian Online Income Supporting System, RTPS Bihar, Student NCERT Notes, Voice Party Club, Free Gamer, Digital ID Card" />
+    <meta name="author" content="IOIS India Team" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow" />
+    <meta name="theme-color" content="#020617" />
+    
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="IOIS Platform - IOIS PLAY INDIA" />
+    <meta property="og:title" content="IOIS Platform - IOIS PLAY INDIA | Income, Student & Voice Party Hub" />
+    <meta property="og:description" content="7 Master Plans, RTPS Services, Student Education Notes, Free Gamer (₹0), Voice Party Club & Multiplayer Games." />
+    
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="IOIS Platform - IOIS PLAY INDIA | Income, Student & Voice Party Hub" />
+    <meta name="twitter:description" content="IOIS Platform & IOIS PLAY INDIA: 7 Master Plans, Student Notes, Voice Party Club & Digital ID." />
+    
+    <!-- Google Fonts (Optimized Non-Blocking with display=swap) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800;900&family=Orbitron:wght@700;900&display=swap" media="print" onload="this.media='all'">
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800;900&family=Orbitron:wght@700;900&display=swap">
+    </noscript>
+    
+    <!-- Google AdSense Ready Script (Replace ca-pub-XXXXXXXXXXXXXXXX with your AdSense Publisher ID) -->
+    <!-- <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script> -->
+
+    <!-- Schema.org Educational & Community WebApplication Structured Data for Google AdSense & SEO -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "IOIS Platform",
+      "alternateName": "Indian Online Income Supporting System",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "All (Web, Mobile, Tablet, PC, Desktop)",
+      "description": "Indian Online Income Supporting System - Smart Digital Portal with RTPS Citizen Services, 7 Master Plans, Student Education Notes, Govt Free Welfare Schemes, Digital ID Card & 24x7 AI Assistant.",
+      "offers": {
+        "@type": "Offer",
+        "price": "10.00",
+        "priceCurrency": "INR"
+      }
+    }
+    </script>
+    <!-- GitHub Pages Relative Path & SPA Redirect Normalizer -->
+    <script type="text/javascript">
+      // 1. Ensure trailing slash on GitHub Pages directory URLs (prevents ./assets/ 404 blank page)
+      (function() {
+        var p = window.location.pathname;
+        if (p && !p.endsWith('/') && !p.includes('.')) {
+          window.location.replace(p + '/' + window.location.search + window.location.hash);
+        }
+      })();
+
+      // 2. Decode SPA query redirect from 404.html if refreshed
+      (function(l) {
+        if (l.search && l.search[1] === '/' ) {
+          var decoded = l.search.slice(1).split('&').map(function(s) { 
+            return s.replace(/~and~/g, '&');
+          }).join('?');
+          window.history.replaceState(null, null,
+              l.pathname.slice(0, -1) + decoded + l.hash
+          );
+        }
+      }(window.location));
+    </script>
+  </head>
+  <body class="antialiased h-full overflow-hidden selection:bg-amber-400 selection:text-slate-950">
+    <div id="root">
+      <!-- Fast Preload Fallback (Prevents Blank White Screen on Slow 2G/3G or First Load) -->
+      <div id="iois-app-loading" style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #020617; color: #f8fafc; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; padding: 20px;">
+        <div style="width: 50px; height: 50px; border: 3px solid rgba(245, 158, 11, 0.2); border-top-color: #f59e0b; border-radius: 50%; animation: iois-spin 0.9s linear infinite; margin-bottom: 20px;"></div>
+        <div style="font-size: 20px; font-weight: 800; color: #fbbf24; letter-spacing: 1px; margin-bottom: 8px;">IOIS PLATFORM</div>
+        <div style="font-size: 14px; color: #94a3b8; max-width: 320px;">पोर्टल लोड हो रहा है, कृपया कुछ सेकंड प्रतीक्षा करें...</div>
+        <style>@keyframes iois-spin { to { transform: rotate(360deg); } }</style>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

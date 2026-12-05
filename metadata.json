@@ -1,0 +1,11 @@
+{
+  "name": "IOIS Platform - IOIS PLAY INDIA",
+  "description": "IOIS Platform & IOIS PLAY INDIA - Indian Online Income Supporting System, 7 Plans, Student Portal, Free Gamer (₹0), Voice Party Club & Multiplayer Games.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
