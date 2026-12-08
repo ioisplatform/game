@@ -410,6 +410,87 @@ export const toggleProfileLikeAsync = async (
   return { liked: !exists, profileLikes: likesObj[cleanTarget] };
 };
 
+export const updateLocalFriendRequestsFromPush = (payload: {
+  action: 'send' | 'accept' | 'reject' | 'cancel' | 'unfriend';
+  fromUserId: string;
+  fromUserName?: string;
+  fromUserUsername?: string;
+  fromUserPhotoUrl?: string;
+  toUserId: string;
+  request?: FriendRequest | null;
+}): FriendRequest[] => {
+  const fromUpper = (payload.fromUserId || '').trim().toUpperCase();
+  const toUpper = (payload.toUserId || '').trim().toUpperCase();
+  let reqs = getLocalArray<FriendRequest>(STORAGE_FRIEND_REQUESTS_LOCAL);
+
+  const isSamePair = (r: FriendRequest) =>
+    (String(r.fromUserId || '').toUpperCase() === fromUpper && String(r.toUserId || '').toUpperCase() === toUpper) ||
+    (String(r.fromUserId || '').toUpperCase() === toUpper && String(r.toUserId || '').toUpperCase() === fromUpper);
+
+  if (payload.action === 'send') {
+    const incomingReq: FriendRequest = payload.request || {
+      id: `FR-${Date.now()}`,
+      fromUserId: fromUpper,
+      fromUserName: payload.fromUserName,
+      fromUserUsername: payload.fromUserUsername,
+      fromUserPhotoUrl: payload.fromUserPhotoUrl,
+      toUserId: toUpper,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    const withoutPair = reqs.filter((r) => !isSamePair(r));
+    reqs = [incomingReq, ...withoutPair];
+  } else if (payload.action === 'accept') {
+    let updated = false;
+    reqs = reqs.map((r) => {
+      if (isSamePair(r)) {
+        updated = true;
+        return payload.request || { ...r, status: 'accepted', updatedAt: new Date().toISOString() };
+      }
+      return r;
+    });
+    if (!updated && payload.request) {
+      reqs = [payload.request, ...reqs];
+    }
+  } else {
+    reqs = reqs.filter((r) => !isSamePair(r));
+  }
+
+  saveLocalArray(STORAGE_FRIEND_REQUESTS_LOCAL, reqs);
+  return reqs;
+};
+
+export const appendLocalSocialMessageFromPush = (msg: SocialChatMessage): boolean => {
+  if (!msg?.id || !msg?.threadId) return false;
+  const all = getLocalArray<SocialChatMessage>(STORAGE_SOCIAL_MESSAGES_LOCAL);
+  if (all.some((m) => m?.id === msg.id)) {
+    return false;
+  }
+  saveLocalArray(STORAGE_SOCIAL_MESSAGES_LOCAL, [...all, msg].slice(-500));
+  return true;
+};
+
+export const markLocalMessagesReadFromPush = (threadId: string, readerUserId: string): void => {
+  const cleanThread = (threadId || '').trim();
+  const cleanUid = (readerUserId || '').trim().toUpperCase();
+  if (!cleanThread || !cleanUid) return;
+  const all = getLocalArray<SocialChatMessage>(STORAGE_SOCIAL_MESSAGES_LOCAL);
+  let changed = false;
+  const next = all.map((m) => {
+    if (m && m.threadId === cleanThread && String(m.senderId || '').toUpperCase() !== cleanUid) {
+      const readBy = Array.isArray(m.readBy) ? m.readBy.map((x) => String(x).toUpperCase()) : [];
+      if (!readBy.includes(cleanUid)) {
+        changed = true;
+        return { ...m, readBy: [...readBy, cleanUid] };
+      }
+    }
+    return m;
+  });
+  if (changed) {
+    saveLocalArray(STORAGE_SOCIAL_MESSAGES_LOCAL, next);
+  }
+};
+
 export const handleFriendActionAsync = async (
   action: 'send' | 'accept' | 'reject' | 'cancel' | 'unfriend',
   fromUser: UserProfile,
@@ -435,6 +516,18 @@ export const handleFriendActionAsync = async (
     if (res.ok && data.success) {
       if (Array.isArray(data.friendRequests)) {
         saveLocalArray(STORAGE_FRIEND_REQUESTS_LOCAL, data.friendRequests);
+        const pendingReqs = data.friendRequests.filter(
+          (r: FriendRequest) => r.toUserId?.toUpperCase() === cleanFrom && r.status === 'pending'
+        ).length;
+        const cache = getSocialUnreadCache(cleanFrom);
+        saveSocialUnreadCache(cleanFrom, {
+          ...cache,
+          pendingFriendRequestsCount: pendingReqs,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('iois:social_bootstrap_refresh'));
       }
       return { success: true, friendRequests: data.friendRequests };
     }
@@ -474,6 +567,18 @@ export const handleFriendActionAsync = async (
     );
   }
   saveLocalArray(STORAGE_FRIEND_REQUESTS_LOCAL, reqs);
+  const pendingReqs = reqs.filter(
+    (r) => r.toUserId?.toUpperCase() === cleanFrom && r.status === 'pending'
+  ).length;
+  const cache = getSocialUnreadCache(cleanFrom);
+  saveSocialUnreadCache(cleanFrom, {
+    ...cache,
+    pendingFriendRequestsCount: pendingReqs,
+    updatedAt: now,
+  });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('iois:social_bootstrap_refresh'));
+  }
   return { success: true, friendRequests: reqs };
 };
 
@@ -649,20 +754,59 @@ export const subscribeToSocialThread = (
   onMessages: (msgs: SocialChatMessage[]) => void
 ): (() => void) => {
   if (!threadId) return () => {};
+  const cleanThread = threadId.trim();
   let active = true;
   let unsubFs = () => {};
 
+  const pushLocalSnapshot = () => {
+    if (!active) return;
+    const localMsgs = getLocalArray<SocialChatMessage>(STORAGE_SOCIAL_MESSAGES_LOCAL)
+      .filter((m) => m && m.threadId === cleanThread)
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    onMessages(localMsgs);
+  };
+
   const load = async () => {
-    const msgs = await fetchSocialMessagesAsync(threadId);
+    const msgs = await fetchSocialMessagesAsync(cleanThread);
     if (active) onMessages(msgs);
   };
   load();
+
+  const onPushMessage = (ev: Event) => {
+    if (!active) return;
+    const detail = (ev as CustomEvent)?.detail;
+    if (!detail || detail.threadId !== cleanThread) return;
+    if (detail.message) {
+      appendLocalSocialMessageFromPush(detail.message);
+    }
+    pushLocalSnapshot();
+  };
+
+  const onReadPush = (ev: Event) => {
+    if (!active) return;
+    const detail = (ev as CustomEvent)?.detail;
+    if (!detail || detail.threadId !== cleanThread) return;
+    if (detail.userId) {
+      markLocalMessagesReadFromPush(cleanThread, String(detail.userId));
+    }
+    pushLocalSnapshot();
+  };
+
+  const onBootstrapRefresh = () => {
+    if (active) void load();
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('iois:social_message', onPushMessage as EventListener);
+    window.addEventListener('iois:social_messages_read', onReadPush as EventListener);
+    window.addEventListener('iois:social_bootstrap_refresh', onBootstrapRefresh);
+  }
 
   if (db) {
     try {
       const q = query(
         collection(db, 'social_messages'),
-        where('threadId', '==', threadId),
+        where('threadId', '==', cleanThread),
         limit(120)
       );
       unsubFs = onSnapshot(
@@ -679,11 +823,16 @@ export const subscribeToSocialThread = (
     } catch {}
   }
 
-  const interval = setInterval(load, 4000);
+  const interval = setInterval(load, 8000);
   return () => {
     active = false;
     unsubFs();
     clearInterval(interval);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('iois:social_message', onPushMessage as EventListener);
+      window.removeEventListener('iois:social_messages_read', onReadPush as EventListener);
+      window.removeEventListener('iois:social_bootstrap_refresh', onBootstrapRefresh);
+    }
   };
 };
 

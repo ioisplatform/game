@@ -20,6 +20,7 @@ import {
   updateGroupMemberAsync,
 } from '../services/socialChatService';
 import {
+  CheckCheck,
   MessageSquare,
   Users,
   UserPlus,
@@ -39,11 +40,17 @@ import {
   ExternalLink,
   Trash2,
 } from 'lucide-react';
+import {
+  getOnlineUserIds,
+  sendRealtimeTyping,
+  RealtimeTypingPayload,
+} from '../services/realtimeSocialService';
 
 interface IoisChatHelpHubProps {
   currentUser: UserProfile | null;
   initialThreadId?: string;
   initialTargetUserId?: string;
+  initialSubTab?: HubSubTab;
   onOpenPublicProfile?: (userOrHandle: UserProfile | string) => void;
   embedded?: boolean;
 }
@@ -54,10 +61,13 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
   currentUser,
   initialThreadId,
   initialTargetUserId,
+  initialSubTab,
   onOpenPublicProfile,
   embedded = false,
 }) => {
-  const [subTab, setSubTab] = useState<HubSubTab>('chats');
+  const [subTab, setSubTab] = useState<HubSubTab>(initialSubTab || 'chats');
+  const [onlineIds, setOnlineIds] = useState<string[]>(() => getOnlineUserIds());
+  const [typingByThread, setTypingByThread] = useState<Record<string, { userId: string; name: string; expiresAt: number }>>({});
   const [directory, setDirectory] = useState<UserProfile[]>([]);
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
   const [groups, setGroups] = useState<SocialGroup[]>([]);
@@ -89,6 +99,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
   const [statusNotice, setStatusNotice] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const typingStopTimerRef = useRef<number | null>(null);
   const myId = currentUser?.userId?.trim().toUpperCase() || '';
 
   const loadBootstrap = async () => {
@@ -101,6 +112,15 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
     setThreadLastMessage(data.threadLastMessage || {});
     return data;
   };
+
+  useEffect(() => {
+    if (initialSubTab && !initialTargetUserId && !initialThreadId) {
+      setSubTab(initialSubTab);
+      if (initialSubTab !== 'chats' && initialSubTab !== 'groups') {
+        setActiveThreadId('');
+      }
+    }
+  }, [initialSubTab, initialTargetUserId, initialThreadId]);
 
   useEffect(() => {
     if (!myId) return;
@@ -129,10 +149,67 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
       }
     });
 
+    const onRealtimeRefresh = () => {
+      void loadBootstrap();
+    };
+    const onPresenceUpdate = () => {
+      setOnlineIds(getOnlineUserIds());
+    };
+    const onTypingEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail as RealtimeTypingPayload | undefined;
+      if (!detail || !detail.threadId || String(detail.fromUserId).toUpperCase() === myId) return;
+      setTypingByThread((prev) => {
+        if (!detail.isTyping) {
+          const copy = { ...prev };
+          delete copy[detail.threadId];
+          return copy;
+        }
+        return {
+          ...prev,
+          [detail.threadId]: {
+            userId: detail.fromUserId,
+            name: detail.fromName || detail.fromUserId,
+            expiresAt: Date.now() + 3500,
+          },
+        };
+      });
+    };
+
+    window.addEventListener('iois:social_bootstrap_refresh', onRealtimeRefresh);
+    window.addEventListener('iois:social_friend_request', onRealtimeRefresh);
+    window.addEventListener('iois:social_message', onRealtimeRefresh);
+    window.addEventListener('iois:social_messages_read', onRealtimeRefresh);
+    window.addEventListener('iois:presence_update', onPresenceUpdate);
+    window.addEventListener('iois:social_typing', onTypingEvent as EventListener);
+
+    const typingCleanupTimer = window.setInterval(() => {
+      const now = Date.now();
+      setTypingByThread((prev) => {
+        let changed = false;
+        const next: typeof prev = {};
+        (Object.entries(prev) as Array<[string, { userId: string; name: string; expiresAt: number }]>).forEach(
+          ([k, v]) => {
+            if (v && v.expiresAt > now) next[k] = v;
+            else changed = true;
+          }
+        );
+        return changed ? next : prev;
+      });
+    }, 1500);
+
     const interval = setInterval(() => {
       loadBootstrap();
-    }, 7000);
-    return () => clearInterval(interval);
+    }, 10000);
+    return () => {
+      window.removeEventListener('iois:social_bootstrap_refresh', onRealtimeRefresh);
+      window.removeEventListener('iois:social_friend_request', onRealtimeRefresh);
+      window.removeEventListener('iois:social_message', onRealtimeRefresh);
+      window.removeEventListener('iois:social_messages_read', onRealtimeRefresh);
+      window.removeEventListener('iois:presence_update', onPresenceUpdate);
+      window.removeEventListener('iois:social_typing', onTypingEvent as EventListener);
+      window.clearInterval(typingCleanupTimer);
+      clearInterval(interval);
+    };
   }, [myId, initialThreadId, initialTargetUserId]);
 
   useEffect(() => {
@@ -142,6 +219,14 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
     });
     const unsub = subscribeToSocialThread(activeThreadId, (msgs) => {
       setMessages(msgs);
+      const hasUnreadForMe = msgs.some(
+        (m) =>
+          String(m.senderId || '').toUpperCase() !== myId &&
+          !(m.readBy || []).some((r) => String(r).toUpperCase() === myId)
+      );
+      if (hasUnreadForMe) {
+        void markSocialThreadReadAsync(activeThreadId, myId);
+      }
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);
     });
     return () => unsub();
@@ -212,6 +297,16 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
     e.preventDefault();
     if (!activeThreadId) return;
     if (!textInput.trim() && !attachMediaUrl.trim()) return;
+
+    if (typingStopTimerRef.current !== null) {
+      window.clearTimeout(typingStopTimerRef.current);
+      typingStopTimerRef.current = null;
+    }
+    sendRealtimeTyping(activeThreadId, {
+      targetUserId: activeThreadType === 'dm' ? activePeerUser?.userId : undefined,
+      memberIds: activeThreadType === 'group' ? activeGroup?.memberIds : undefined,
+      isTyping: false,
+    });
 
     setSending(true);
     try {
@@ -511,12 +606,20 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                         onClick={() => openDmThread(u)}
                         className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
                       >
-                        <div className={`w-10 h-10 shrink-0 ${getProfileFrameById(u.profileFrameId).cssClass || getProfileFrameById(u.profileFrameId).effectClass}`}>
-                          <img
-                            src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
-                            alt={u.fullName}
-                            className="w-full h-full object-cover rounded-full"
-                          />
+                        <div className="relative w-10 h-10 shrink-0">
+                          <div className={`w-full h-full ${getProfileFrameById(u.profileFrameId).cssClass || getProfileFrameById(u.profileFrameId).effectClass}`}>
+                            <img
+                              src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
+                              alt={u.fullName}
+                              className="w-full h-full object-cover rounded-full"
+                            />
+                          </div>
+                          {onlineIds.includes(u.userId.toUpperCase()) && (
+                            <span
+                              title="अभी लाइव ऑनलाइन"
+                              className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-slate-900 shadow"
+                            />
+                          )}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1">
@@ -846,24 +949,37 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                   </button>
                   {activeThreadType === 'dm' && activePeerUser ? (
                     <>
-                      <div
-                        className={`w-9 h-9 shrink-0 ${
-                          getProfileFrameById(activePeerUser.profileFrameId).cssClass || getProfileFrameById(activePeerUser.profileFrameId).effectClass
-                        }`}
-                      >
-                        <img
-                          src={activePeerUser.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
-                          alt={activePeerUser.fullName}
-                          className="w-full h-full object-cover rounded-full"
-                        />
+                      <div className="relative w-9 h-9 shrink-0">
+                        <div
+                          className={`w-full h-full ${
+                            getProfileFrameById(activePeerUser.profileFrameId).cssClass || getProfileFrameById(activePeerUser.profileFrameId).effectClass
+                          }`}
+                        >
+                          <img
+                            src={activePeerUser.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
+                            alt={activePeerUser.fullName}
+                            className="w-full h-full object-cover rounded-full"
+                          />
+                        </div>
+                        {onlineIds.includes(activePeerUser.userId.toUpperCase()) && (
+                          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-slate-900" />
+                        )}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-black text-white truncate">
-                          {activePeerUser.fullName}
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs sm:text-sm font-black text-white truncate">
+                            {activePeerUser.fullName}
+                          </p>
+                          {onlineIds.includes(activePeerUser.userId.toUpperCase()) && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 shrink-0">
+                              Live Online
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] text-cyan-300 truncate">
-                          {activePeerUser.username ? `@${activePeerUser.username} • ` : ''}
-                          {activePeerUser.userId}
+                          {typingByThread[activeThreadId]
+                            ? `✍️ ${typingByThread[activeThreadId].name} टाइप कर रहे हैं...`
+                            : `${activePeerUser.username ? `@${activePeerUser.username} • ` : ''}${activePeerUser.userId}`}
                         </p>
                       </div>
                     </>
@@ -988,16 +1104,34 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                             </a>
                           )}
                           {m.text && <p className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</p>}
-                          <p className="text-[9px] opacity-70 text-right">
-                            {new Date(m.createdAt).toLocaleTimeString('hi-IN', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
+                          <p className="text-[9px] opacity-80 flex items-center justify-end gap-1">
+                            <span>
+                              {new Date(m.createdAt).toLocaleTimeString('hi-IN', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                            {isMine && (
+                              (m.readBy || []).some((uid) => String(uid).toUpperCase() !== myId) ? (
+                                <span title="देखा गया (Read)" className="inline-flex">
+                                  <CheckCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                                </span>
+                              ) : (
+                                <span title="पहुँचाया गया (Sent)" className="inline-flex">
+                                  <Check className="w-3 h-3 text-slate-200/80 shrink-0" />
+                                </span>
+                              )
+                            )}
                           </p>
                         </div>
                       </div>
                     );
                   })
+                )}
+                {activeThreadId && typingByThread[activeThreadId] && (
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 px-2 py-1 animate-pulse">
+                    <span>✍️ {typingByThread[activeThreadId].name} टाइप कर रहे हैं...</span>
+                  </div>
                 )}
                 <div ref={messagesEndRef} />
               </div>
@@ -1084,7 +1218,26 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                 <input
                   type="text"
                   value={textInput}
-                  onChange={(e) => setTextInput(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTextInput(val);
+                    if (!activeThreadId) return;
+                    sendRealtimeTyping(activeThreadId, {
+                      targetUserId: activeThreadType === 'dm' ? activePeerUser?.userId : undefined,
+                      memberIds: activeThreadType === 'group' ? activeGroup?.memberIds : undefined,
+                      isTyping: val.trim().length > 0,
+                    });
+                    if (typingStopTimerRef.current !== null) {
+                      window.clearTimeout(typingStopTimerRef.current);
+                    }
+                    typingStopTimerRef.current = window.setTimeout(() => {
+                      sendRealtimeTyping(activeThreadId, {
+                        targetUserId: activeThreadType === 'dm' ? activePeerUser?.userId : undefined,
+                        memberIds: activeThreadType === 'group' ? activeGroup?.memberIds : undefined,
+                        isTyping: false,
+                      });
+                    }, 2200);
+                  }}
                   placeholder="संदेश लिखें..."
                   className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 focus:border-cyan-400 text-xs sm:text-sm text-white outline-none"
                 />

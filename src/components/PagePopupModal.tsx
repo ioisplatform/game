@@ -64,6 +64,11 @@ interface PagePopupModalProps {
   onSelectPlanForRegister: (planId: number) => void;
   sponsorReferralId?: string;
   initialRoomTarget?: string | null;
+  socialChatTarget?: {
+    threadId?: string;
+    targetUserId?: string;
+    subTab?: 'chats' | 'groups' | 'friends' | 'discover';
+  } | null;
   onRegisterSuccess: (user: UserProfile) => void;
   onUserUpdated?: (user: UserProfile) => void;
 }
@@ -82,6 +87,7 @@ export const PagePopupModal: React.FC<PagePopupModalProps> = ({
   onSelectPlanForRegister,
   sponsorReferralId,
   initialRoomTarget,
+  socialChatTarget,
   onRegisterSuccess,
   onUserUpdated,
 }) => {
@@ -423,6 +429,9 @@ export const PagePopupModal: React.FC<PagePopupModalProps> = ({
             currentUser ? (
               <IoisChatHelpHub
                 currentUser={currentUser}
+                initialThreadId={socialChatTarget?.threadId}
+                initialTargetUserId={socialChatTarget?.targetUserId}
+                initialSubTab={socialChatTarget?.subTab}
                 onOpenPublicProfile={onOpenPublicProfile}
               />
             ) : (

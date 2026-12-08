@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { HomePageDashboard } from './components/HomePageDashboard';
 import { Footer } from './components/Footer';
@@ -74,7 +74,15 @@ const WeeklyRewardsModal = lazyWithRetry(() => import('./components/play/WeeklyR
 const GamingJoinPopupModal = lazyWithRetry(() => import('./components/GamingJoinPopupModal').then((m) => ({ default: m.GamingJoinPopupModal })));
 import { ConfettiBurst } from './components/play/ConfettiBurst';
 import { getAdminUnreadCount, getUserUnreadCount, markChatMessagesAsRead } from './services/notificationService';
-import { fetchSocialBootstrapAsync, getSocialUnreadCache } from './services/socialChatService';
+import { fetchSocialBootstrapAsync, getSocialUnreadCache, handleFriendActionAsync } from './services/socialChatService';
+import {
+  connectRealtimeSocial,
+  disconnectRealtimeSocial,
+  RealtimeFriendRequestPayload,
+  RealtimeSocialMessagePayload,
+} from './services/realtimeSocialService';
+import { soundFx } from './utils/soundFx';
+import { DEFAULT_AVATAR_SVG } from './utils/defaultAvatar';
 import { getProfileFrameById } from './data/profileFramesData';
 import { Plan, UserProfile, PageType } from './types';
 import { PartyGameId, WeeklyRewardsStatus } from './types/playHub';
@@ -97,7 +105,7 @@ import {
   OFFICIAL_ROOT_SPONSOR_ID,
   OFFICIAL_ROOT_SPONSOR_USER
 } from './services/userService';
-import { Sparkles, ArrowLeft, Home, Crown, FileText, GraduationCap, CreditCard, LayoutDashboard, UserPlus, Share2, MessageSquare, Eye } from 'lucide-react';
+import { Sparkles, ArrowLeft, Home, Crown, FileText, GraduationCap, CreditCard, LayoutDashboard, UserPlus, Share2, MessageSquare, Eye, Check, X, MessageCircle } from 'lucide-react';
 import { scrollAppToTop } from './utils/scrollUtils';
 
 const PageFallbackLoader = () => (
@@ -268,6 +276,28 @@ export default function App() {
   const [isPhotoCompressorOpen, setIsPhotoCompressorOpen] = useState<boolean>(false);
   const [isGuestWelcomeOpen, setIsGuestWelcomeOpen] = useState<boolean>(false);
 
+  // Live Social Chat Target & Facebook/WhatsApp-Style Real-Time Popup State
+  const [socialChatTarget, setSocialChatTarget] = useState<{
+    threadId?: string;
+    targetUserId?: string;
+    subTab?: 'chats' | 'groups' | 'friends' | 'discover';
+  } | null>(null);
+  const [liveSocialAlert, setLiveSocialAlert] = useState<{
+    id: string;
+    kind: 'friend_request' | 'friend_accepted' | 'message';
+    fromUserId: string;
+    fromName: string;
+    fromUsername?: string;
+    fromPhotoUrl?: string;
+    text: string;
+    threadId?: string;
+  } | null>(null);
+  const [liveSocialActionBusy, setLiveSocialActionBusy] = useState<boolean>(false);
+  const popupPageRef = useRef<PageType | null>(popupPage);
+  useEffect(() => {
+    popupPageRef.current = popupPage;
+  }, [popupPage]);
+
   // IOIS GAMING INDIA: Live Once-Per-Day Weekly Rewards & Gaming-Only Join Popup State
   const getTodayISTClientStr = () => {
     try {
@@ -397,12 +427,132 @@ export default function App() {
     updateCount();
     refreshSocialBadge();
     window.addEventListener('iois_notifications_updated', updateCount);
+    window.addEventListener('iois:social_bootstrap_refresh', updateCount);
     window.addEventListener('storage', updateCount);
     const interval = setInterval(refreshSocialBadge, 20000);
     return () => {
       window.removeEventListener('iois_notifications_updated', updateCount);
+      window.removeEventListener('iois:social_bootstrap_refresh', updateCount);
       window.removeEventListener('storage', updateCount);
       clearInterval(interval);
+    };
+  }, [currentUser?.userId]);
+
+  // Persistent Live WebSocket Presence, Instant Friend Requests, Typing & Messages (24x7 Facebook/WhatsApp Sync)
+  useEffect(() => {
+    if (currentUser?.userId) {
+      connectRealtimeSocial(currentUser);
+    } else {
+      disconnectRealtimeSocial();
+    }
+  }, [currentUser?.userId, currentUser?.fullName, currentUser?.username, currentUser?.photoUrl]);
+
+  useEffect(() => {
+    return () => {
+      disconnectRealtimeSocial();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!liveSocialAlert) return;
+    const ttl = liveSocialAlert.kind === 'friend_request' ? 16000 : 8000;
+    const timer = window.setTimeout(() => {
+      setLiveSocialAlert((prev) => (prev?.id === liveSocialAlert.id ? null : prev));
+    }, ttl);
+    return () => window.clearTimeout(timer);
+  }, [liveSocialAlert]);
+
+  useEffect(() => {
+    const onOpenSocialChatEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        targetUserId?: string;
+        threadId?: string;
+        subTab?: 'chats' | 'groups' | 'friends' | 'discover';
+      }>).detail;
+      if (!currentUser) {
+        handleOpenLogin('login');
+        return;
+      }
+      setSocialChatTarget({
+        targetUserId: detail?.targetUserId,
+        threadId: detail?.threadId,
+        subTab: detail?.subTab || 'chats',
+      });
+      setPopupPage('chat-help');
+    };
+
+    const onFriendReqPush = (ev: Event) => {
+      if (!currentUser?.userId) return;
+      const detail = (ev as CustomEvent<RealtimeFriendRequestPayload>).detail;
+      if (!detail) return;
+      const myId = currentUser.userId.trim().toUpperCase();
+      const fromUpper = String(detail.fromUserId || '').trim().toUpperCase();
+      const toUpper = String(detail.toUserId || '').trim().toUpperCase();
+
+      if (detail.action === 'send' && toUpper === myId && fromUpper && fromUpper !== myId) {
+        soundFx.pop();
+        setLiveSocialAlert({
+          id: `fr-${Date.now()}`,
+          kind: 'friend_request',
+          fromUserId: fromUpper,
+          fromName: detail.fromUserName || fromUpper,
+          fromUsername: detail.fromUserUsername,
+          fromPhotoUrl: detail.fromUserPhotoUrl,
+          text: 'ने आपको लाइव फ्रेंड रिक्वेस्ट भेजा है! 1 क्लिक में Agree करें।',
+        });
+      } else if (detail.action === 'accept' && toUpper === myId && fromUpper && fromUpper !== myId) {
+        soundFx.win();
+        setLiveSocialAlert({
+          id: `fa-${Date.now()}`,
+          kind: 'friend_accepted',
+          fromUserId: fromUpper,
+          fromName: detail.fromUserName || fromUpper,
+          fromUsername: detail.fromUserUsername,
+          fromPhotoUrl: detail.fromUserPhotoUrl,
+          text: 'ने आपका फ्रेंड रिक्वेस्ट Agree कर लिया है! 🤝',
+        });
+      }
+    };
+
+    const onSocialMessagePush = (ev: Event) => {
+      if (!currentUser?.userId) return;
+      const detail = (ev as CustomEvent<RealtimeSocialMessagePayload>).detail;
+      const msg = detail?.message;
+      if (!msg) return;
+      const myId = currentUser.userId.trim().toUpperCase();
+      const senderUpper = String(msg.senderId || '').trim().toUpperCase();
+      if (!senderUpper || senderUpper === myId) return;
+
+      soundFx.pop();
+      if (popupPageRef.current === 'chat-help') return;
+      const preview =
+        msg.text ||
+        (msg.mediaType === 'image'
+          ? '📷 फोटो भेजा'
+          : msg.mediaType === 'video'
+          ? '🎬 वीडियो भेजा'
+          : msg.linkUrl
+          ? '🔗 लिंक शेयर किया'
+          : 'नया लाइव संदेश');
+      setLiveSocialAlert({
+        id: `msg-${msg.id || Date.now()}`,
+        kind: 'message',
+        fromUserId: senderUpper,
+        fromName: msg.senderName || senderUpper,
+        fromUsername: msg.senderUsername,
+        fromPhotoUrl: msg.senderPhoto,
+        text: preview,
+        threadId: msg.threadId,
+      });
+    };
+
+    window.addEventListener('iois:open_social_chat', onOpenSocialChatEvent);
+    window.addEventListener('iois:social_friend_request', onFriendReqPush);
+    window.addEventListener('iois:social_message', onSocialMessagePush);
+    return () => {
+      window.removeEventListener('iois:open_social_chat', onOpenSocialChatEvent);
+      window.removeEventListener('iois:social_friend_request', onFriendReqPush);
+      window.removeEventListener('iois:social_message', onSocialMessagePush);
     };
   }, [currentUser?.userId]);
 
@@ -610,11 +760,16 @@ export default function App() {
     setIsPublicProfileOpen(true);
   };
 
-  const handleOpenSocialChatHub = () => {
+  const handleOpenSocialChatHub = (target?: {
+    threadId?: string;
+    targetUserId?: string;
+    subTab?: 'chats' | 'groups' | 'friends' | 'discover';
+  }) => {
     if (!currentUser) {
       handleOpenLogin('login');
       return;
     }
+    setSocialChatTarget(target || null);
     setPopupPage('chat-help');
   };
 
@@ -1752,9 +1907,11 @@ export default function App() {
           onClose={() => {
             setPopupPage(null);
             setInitialRoomTarget(null);
+            setSocialChatTarget(null);
           }}
           currentUser={popupPage === 'gaming-club' ? effectiveGamingUser : currentUser}
           initialRoomTarget={initialRoomTarget}
+          socialChatTarget={socialChatTarget}
           onOpenLogin={(mode) => {
             setPopupPage(null);
             handleOpenLogin(mode);
@@ -1815,8 +1972,7 @@ export default function App() {
           onOpenSocialChat={() => {
             setIsAppNotificationModalOpen(false);
             if (currentUser) {
-              setDashboardInitialTab('iois_chat');
-              setIsDashboardModalOpen(true);
+              handleOpenSocialChatHub({ subTab: 'friends' });
             } else {
               handleOpenLogin('login');
             }
@@ -1914,11 +2070,10 @@ export default function App() {
             setIsPublicProfileOpen(false);
             setPublicProfileTarget(null);
           }}
-          onStartChat={() => {
+          onStartChat={(targetUser) => {
             setIsPublicProfileOpen(false);
             if (currentUser) {
-              setDashboardInitialTab('iois_chat');
-              setIsDashboardModalOpen(true);
+              handleOpenSocialChatHub({ targetUserId: targetUser.userId, subTab: 'chats' });
             } else {
               handleOpenLogin('login');
             }
@@ -2064,6 +2219,159 @@ export default function App() {
           isGuestWelcomeOpen
         }
       />
+
+      {/* 24. Facebook/WhatsApp-Style Real-Time Floating Social & Friend Request Live Popup */}
+      {currentUser && liveSocialAlert && (
+        <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-[400px] z-[1200] animate-fadeIn">
+          <div className="rounded-2xl bg-slate-950/95 border-2 border-emerald-400/70 shadow-[0_20px_60px_rgba(0,0,0,0.85)] backdrop-blur-xl p-3.5 text-white space-y-2.5">
+            <div className="flex items-start gap-3">
+              <div className="relative shrink-0">
+                <img
+                  src={liveSocialAlert.fromPhotoUrl || DEFAULT_AVATAR_SVG}
+                  alt={liveSocialAlert.fromName}
+                  className="w-11 h-11 rounded-full object-cover border-2 border-emerald-400 bg-slate-800"
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1">
+                    {liveSocialAlert.kind === 'friend_request' ? (
+                      <>
+                        <UserPlus className="w-3 h-3" />
+                        <span>LIVE FRIEND REQUEST</span>
+                      </>
+                    ) : liveSocialAlert.kind === 'friend_accepted' ? (
+                      <>
+                        <Check className="w-3 h-3" />
+                        <span>FRIEND AGREED</span>
+                      </>
+                    ) : (
+                      <>
+                        <MessageCircle className="w-3 h-3" />
+                        <span>LIVE MESSAGE</span>
+                      </>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLiveSocialAlert(null)}
+                    className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                    aria-label="बंद करें"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs font-black text-white truncate">
+                  {liveSocialAlert.fromName}
+                  {liveSocialAlert.fromUsername && (
+                    <span className="text-sky-300 font-bold ml-1.5">@{liveSocialAlert.fromUsername}</span>
+                  )}
+                </p>
+                <p className="text-[11px] text-slate-200 line-clamp-2 mt-0.5">{liveSocialAlert.text}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              {liveSocialAlert.kind === 'friend_request' && (
+                <>
+                  <button
+                    type="button"
+                    disabled={liveSocialActionBusy}
+                    onClick={async () => {
+                      if (!currentUser) return;
+                      setLiveSocialActionBusy(true);
+                      try {
+                        await handleFriendActionAsync('accept', currentUser, liveSocialAlert.fromUserId);
+                        soundFx.win();
+                        setLiveSocialAlert({
+                          id: `accepted-${Date.now()}`,
+                          kind: 'friend_accepted',
+                          fromUserId: liveSocialAlert.fromUserId,
+                          fromName: liveSocialAlert.fromName,
+                          fromUsername: liveSocialAlert.fromUsername,
+                          fromPhotoUrl: liveSocialAlert.fromPhotoUrl,
+                          text: 'अब आपके लाइव फ्रेंड बन चुके हैं! अभी चैट या वॉइस रूम में जुड़ें।',
+                        });
+                      } finally {
+                        setLiveSocialActionBusy(false);
+                      }
+                    }}
+                    className="flex-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] flex items-center justify-center gap-1 shadow cursor-pointer disabled:opacity-60"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>स्वीकार करें (Agree)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={liveSocialActionBusy}
+                    onClick={async () => {
+                      if (!currentUser) return;
+                      setLiveSocialActionBusy(true);
+                      try {
+                        await handleFriendActionAsync('reject', currentUser, liveSocialAlert.fromUserId);
+                        setLiveSocialAlert(null);
+                      } finally {
+                        setLiveSocialActionBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white font-black text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Ignore</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const uid = liveSocialAlert.fromUserId;
+                      setLiveSocialAlert(null);
+                      handleOpenPublicProfile(uid);
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-black text-[11px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>प्रोफाइल</span>
+                  </button>
+                </>
+              )}
+
+              {(liveSocialAlert.kind === 'friend_accepted' || liveSocialAlert.kind === 'message') && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = liveSocialAlert.fromUserId;
+                      const threadId = liveSocialAlert.threadId;
+                      setLiveSocialAlert(null);
+                      handleOpenSocialChatHub({
+                        targetUserId: targetId,
+                        threadId,
+                        subTab: 'chats',
+                      });
+                    }}
+                    className="flex-1 px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[11px] flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{liveSocialAlert.kind === 'message' ? '↩️ तुरंत रिप्लाई करें' : '💬 अभी लाइव चैट करें'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const uid = liveSocialAlert.fromUserId;
+                      setLiveSocialAlert(null);
+                      handleOpenPublicProfile(uid);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-black text-[11px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>प्रोफाइल</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

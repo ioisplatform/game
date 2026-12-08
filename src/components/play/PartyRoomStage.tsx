@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Crown,
@@ -13,10 +13,14 @@ import {
   Mic,
   MicOff,
   Moon,
+  Music2,
+  Pause,
   Play,
   Radio,
+  RotateCcw,
   Send,
   Share2,
+  Sparkles,
   Tv,
   Unlock,
   UserMinus,
@@ -30,9 +34,11 @@ import {
   PartyGameId,
   PartyGiftMeta,
   PartyRoomDetailClient,
+  RoomLiveEffect,
   RoomThemeId,
 } from '../../types/playHub';
 import { AvatarCharacter, RoomThemeBackdrop } from './PlayArtworks';
+import { PARTY_MUSIC_TRACKS } from '../../utils/partyMusicSync';
 
 interface PartyRoomStageProps {
   room: PartyRoomDetailClient;
@@ -43,6 +49,9 @@ interface PartyRoomStageProps {
   speakerEnabled?: boolean;
   connectedAudioPeers?: number;
   giftsCatalog: Record<string, PartyGiftMeta>;
+  activeEffects?: RoomLiveEffect[];
+  musicVolume?: number;
+  onChangeMusicVolume?: (vol: number) => void;
   onChangeTheme: (theme: RoomThemeId) => void;
   onTakeSeat: (seatIndex: number) => void;
   onLeaveSeat: () => void;
@@ -58,7 +67,17 @@ interface PartyRoomStageProps {
   onViewMemberProfile?: (userId: string) => void;
   onSendChat: (text: string) => void;
   onSendGift: (giftId: string, targetUserId?: string) => void;
+  onSendEffect?: (effectType: RoomLiveEffect['effectType'], emoji: string, label: string) => void;
   onSyncYouTube: (youtubeId: string, title: string) => void;
+  onSyncMedia?: (payload: {
+    mode: 'music' | 'youtube';
+    trackId?: string;
+    youtubeId?: string;
+    title?: string;
+    playing: boolean;
+    positionSec?: number;
+    announce?: boolean;
+  }) => void;
   onCopyInvite: (code: string) => void;
   onShareRoomLink?: (roomId: string, roomName: string, inviteCode?: string) => void;
 }
@@ -105,6 +124,9 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
   speakerEnabled = true,
   connectedAudioPeers = 0,
   giftsCatalog,
+  activeEffects = [],
+  musicVolume = 0.28,
+  onChangeMusicVolume,
   onChangeTheme,
   onTakeSeat,
   onLeaveSeat,
@@ -120,7 +142,9 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
   onViewMemberProfile,
   onSendChat,
   onSendGift,
+  onSendEffect,
   onSyncYouTube,
+  onSyncMedia,
   onCopyInvite,
   onShareRoomLink,
 }) => {
@@ -128,12 +152,57 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
   const [ytInput, setYtInput] = useState('');
   const [ytError, setYtError] = useState('');
   const [showGiftTray, setShowGiftTray] = useState(false);
+  const [showMediaDock, setShowMediaDock] = useState(room.theme === 'cinema_watch');
+  const [mediaDockTab, setMediaDockTab] = useState<'music' | 'youtube'>(
+    room.mediaState?.mode === 'music' ? 'music' : 'youtube'
+  );
   const [editingTopic, setEditingTopic] = useState(false);
   const [topicDraft, setTopicDraft] = useState(room.topic || '');
+  const ytIframeRef = useRef<HTMLIFrameElement>(null);
 
   const normalizedUid = currentUserId.toUpperCase();
   const isHost = room.hostUserId.toUpperCase() === normalizedUid;
   const mySeat = room.seats.find((s) => s.userId?.toUpperCase() === normalizedUid);
+  const hasDiscoPulse = activeEffects.some((fx) => fx.effectType === 'disco');
+
+  useEffect(() => {
+    if (room.theme === 'cinema_watch' || room.mediaState?.playing) {
+      setShowMediaDock(true);
+    }
+    if (room.mediaState?.mode === 'music' || room.mediaState?.mode === 'youtube') {
+      setMediaDockTab(room.mediaState.mode);
+    }
+  }, [room.theme, room.mediaState?.mode, room.mediaState?.playing]);
+
+  // Synchronize YouTube IFrame play / pause / seek across all users in real time
+  useEffect(() => {
+    if (room.mediaState?.mode === 'music' || !room.mediaState?.youtubeId) return;
+    const win = ytIframeRef.current?.contentWindow;
+    if (!win) return;
+    const targetSec =
+      typeof room.mediaState.positionSec === 'number' ? room.mediaState.positionSec : 0;
+    try {
+      if (targetSec > 0) {
+        win.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [targetSec, true] }),
+          '*'
+        );
+      }
+      win.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func: room.mediaState.playing ? 'playVideo' : 'pauseVideo',
+          args: [],
+        }),
+        '*'
+      );
+    } catch {}
+  }, [
+    room.mediaState?.youtubeId,
+    room.mediaState?.playing,
+    room.mediaState?.playbackSeq,
+    room.mediaState?.mode,
+  ]);
 
   const themeOptions: Array<{ id: RoomThemeId; label: string; icon: any }> = [
     { id: 'starry_castle', label: 'Starry Castle', icon: Moon },
@@ -150,7 +219,17 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
       return;
     }
     setYtError('');
-    onSyncYouTube(id, 'YouTube Watch Party');
+    if (onSyncMedia) {
+      onSyncMedia({
+        mode: 'youtube',
+        youtubeId: id,
+        title: 'YouTube Watch Party',
+        playing: true,
+        positionSec: 0,
+      });
+    } else {
+      onSyncYouTube(id, 'YouTube Watch Party');
+    }
     setYtInput('');
   };
 
@@ -173,8 +252,35 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
   return (
     <div className="space-y-3">
       {/* Main Scenic Party Room Stage */}
-      <div className="relative rounded-2xl overflow-hidden border border-white/15 keep-dark text-white shadow-2xl p-3 sm:p-4">
+      <div
+        className={`relative rounded-2xl overflow-hidden border keep-dark text-white shadow-2xl p-3 sm:p-4 transition-all duration-300 ${
+          hasDiscoPulse
+            ? 'border-fuchsia-400 ring-2 ring-amber-300/70 shadow-[0_0_35px_rgba(236,72,153,0.6)]'
+            : 'border-white/15'
+        }`}
+      >
         <RoomThemeBackdrop theme={room.theme} />
+
+        {/* Real-Time Stage Effect & Emoji Broadcast Layer (Visible to All Room Members Simultaneously) */}
+        {activeEffects.length > 0 && (
+          <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+            {activeEffects.map((fx, idx) => (
+              <div
+                key={fx.id}
+                className="absolute inset-x-3 flex justify-center animate-bounce"
+                style={{ top: `${14 + (idx % 4) * 18}%` }}
+              >
+                <div className="px-3.5 py-1.5 rounded-full bg-slate-950/85 border border-amber-300/60 shadow-2xl flex items-center gap-2 backdrop-blur-md">
+                  <span className="text-xl leading-none">{fx.emoji}</span>
+                  <span className="text-[11px] font-black text-amber-200 whitespace-nowrap">
+                    {fx.fullName}: {fx.label}
+                  </span>
+                  <span className="text-xl leading-none">{fx.emoji}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="relative z-10 space-y-3">
           {/* Room Header & Theme Switcher */}
@@ -291,95 +397,267 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
             </div>
           </div>
 
-          {/* Active Theme Spotlight Strip */}
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 backdrop-blur-sm text-[11px] font-black text-white">
-            <span className="flex items-center gap-1.5 truncate">
+          {/* Active Theme Spotlight Strip + Live Synced Media Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-black/45 border border-white/15 backdrop-blur-sm text-[11px] font-black text-white">
+            <span className="flex items-center gap-1.5 truncate min-w-0">
               {room.theme === 'starry_castle' && (
                 <>
                   <Moon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                  <span>🌙 Starry Castle — Owner Crown Spotlight</span>
+                  <span className="truncate">🌙 Starry Castle Stage</span>
                 </>
               )}
               {room.theme === 'neon_heart' && (
                 <>
                   <Heart className="w-3.5 h-3.5 text-pink-400 fill-pink-400 shrink-0" />
-                  <span>💜 Neon Heart Stage — Couple &amp; Love Vibe</span>
+                  <span className="truncate">💜 Neon Heart Stage</span>
                 </>
               )}
               {room.theme === 'royal_celebration' && (
                 <>
                   <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                  <span>👑 Royal Celebration VIP Hall</span>
+                  <span className="truncate">👑 Royal VIP Hall</span>
                 </>
               )}
               {room.theme === 'cinema_watch' && (
                 <>
                   <Tv className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                  <span>🎬 Starry Pier YouTube Watch Party</span>
+                  <span className="truncate">🎬 Live Watch Party</span>
                 </>
               )}
             </span>
-            <span className="text-[10px] font-bold text-emerald-300 shrink-0 tabular-nums">
-              {room.seats.filter((s) => Boolean(s.userId)).length}/8 On Mic
-            </span>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowMediaDock((v) => !v)}
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-black flex items-center gap-1 cursor-pointer border transition ${
+                  room.mediaState?.playing
+                    ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200 animate-pulse'
+                    : showMediaDock
+                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                    : 'bg-white/10 text-amber-200 border-white/20 hover:bg-white/20'
+                }`}
+              >
+                <Music2 className="w-3 h-3 shrink-0" />
+                <span>{room.mediaState?.playing ? 'Live Sync ON' : 'Music & Video Sync'}</span>
+              </button>
+              <span className="text-[10px] font-bold text-emerald-300 tabular-nums">
+                {room.seats.filter((s) => Boolean(s.userId)).length}/8 Mic
+              </span>
+            </div>
           </div>
 
-          {/* Cinema Watch Party Video Screen */}
-          {room.theme === 'cinema_watch' && (
+          {/* Live Synchronized Music & YouTube Watch Together Dock (Synced Across All Users) */}
+          {(showMediaDock || room.theme === 'cinema_watch') && (
             <div className="rounded-2xl bg-black/65 border border-white/20 p-3 space-y-2.5 backdrop-blur-sm">
-              {room.mediaState.youtubeId ? (
-                <div className="aspect-video w-full max-h-60 rounded-xl overflow-hidden bg-black border border-white/10">
-                  <iframe
-                    src={`https://www.youtube.com/embed/${room.mediaState.youtubeId}?rel=0`}
-                    title="IOIS GAMING INDIA Watch Party"
-                    className="w-full h-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMediaDockTab('music')}
+                    className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 cursor-pointer transition ${
+                      mediaDockTab === 'music'
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                    }`}
+                  >
+                    <Music2 className="w-3.5 h-3.5" />
+                    <span>Live Synced Music</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMediaDockTab('youtube')}
+                    className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 cursor-pointer transition ${
+                      mediaDockTab === 'youtube'
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                    }`}
+                  >
+                    <Youtube className="w-3.5 h-3.5" />
+                    <span>Watch Video Together</span>
+                  </button>
+                </div>
+
+                {room.mediaState?.updatedBy && (
+                  <span className="text-[10px] font-bold text-amber-300 truncate max-w-[180px]">
+                    ⚡ Synced by {room.mediaState.updatedBy}
+                  </span>
+                )}
+              </div>
+
+              {mediaDockTab === 'music' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {PARTY_MUSIC_TRACKS.map((trk) => {
+                      const isThisTrackPlaying =
+                        room.mediaState?.mode === 'music' &&
+                        room.mediaState?.playing &&
+                        room.mediaState?.trackId === trk.id;
+                      return (
+                        <button
+                          key={trk.id}
+                          type="button"
+                          onClick={() => {
+                            if (onSyncMedia) {
+                              onSyncMedia({
+                                mode: 'music',
+                                trackId: trk.id,
+                                title: trk.title,
+                                playing: !isThisTrackPlaying,
+                                positionSec: 0,
+                              });
+                            }
+                          }}
+                          className={`px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer transition ${
+                            isThisTrackPlaying
+                              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow'
+                              : 'bg-white/10 border-white/15 hover:bg-white/15 text-white'
+                          }`}
+                        >
+                          <span className="text-[11px] font-black truncate">{trk.title}</span>
+                          <span className="px-2 py-0.5 rounded-md bg-black/50 text-[10px] font-black shrink-0 flex items-center gap-1">
+                            {isThisTrackPlaying ? <Pause className="w-3 h-3 text-emerald-300" /> : <Play className="w-3 h-3 text-amber-300" />}
+                            <span>{isThisTrackPlaying ? 'Pause' : 'Play'}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {onChangeMusicVolume && (
+                    <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-slate-300">
+                      <span className="font-bold">🔊 Room Music Volume (Voice Clear):</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(musicVolume * 100)}
+                        onChange={(e) => onChangeMusicVolume(Number(e.target.value) / 100)}
+                        className="w-28 accent-emerald-400 cursor-pointer"
+                      />
+                    </div>
+                  )}
                 </div>
               ) : (
-                <div className="py-5 text-center space-y-2">
-                  <Youtube className="w-9 h-9 text-rose-400 mx-auto" />
-                  <div className="text-xs sm:text-sm font-black text-white play-keep-white">
-                    Choose a YouTube Video to Watch &amp; Chat Together!
+                <div className="space-y-2.5">
+                  {room.mediaState.youtubeId ? (
+                    <div className="space-y-2">
+                      <div className="aspect-video w-full max-h-60 rounded-xl overflow-hidden bg-black border border-white/10">
+                        <iframe
+                          ref={ytIframeRef}
+                          src={`https://www.youtube.com/embed/${room.mediaState.youtubeId}?enablejsapi=1&playsinline=1&rel=0`}
+                          title="IOIS GAMING INDIA Watch Party"
+                          className="w-full h-full"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      </div>
+                      {onSyncMedia && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSyncMedia({
+                                mode: 'youtube',
+                                youtubeId: room.mediaState.youtubeId,
+                                title: room.mediaState.title || 'YouTube Watch Party',
+                                playing: !room.mediaState.playing,
+                                positionSec: room.mediaState.positionSec || 0,
+                              })
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 cursor-pointer ${
+                              room.mediaState.playing
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-emerald-500 text-slate-950'
+                            }`}
+                          >
+                            {room.mediaState.playing ? (
+                              <>
+                                <Pause className="w-3 h-3" />
+                                <span>Pause for All</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-3 h-3" />
+                                <span>Play Together</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSyncMedia({
+                                mode: 'youtube',
+                                youtubeId: room.mediaState.youtubeId,
+                                title: room.mediaState.title || 'YouTube Watch Party',
+                                playing: true,
+                                positionSec: 0,
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[10.5px] font-bold text-white flex items-center gap-1 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Restart Sync 0:00</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="py-4 text-center space-y-1.5">
+                      <Youtube className="w-8 h-8 text-rose-400 mx-auto" />
+                      <div className="text-xs sm:text-sm font-black text-white play-keep-white">
+                        Choose a YouTube Video to Watch &amp; Chat Together Live!
+                      </div>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleLoadYoutube} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={ytInput}
+                      onChange={(e) => setYtInput(e.target.value)}
+                      placeholder="YouTube URL या Video ID पेस्ट करें..."
+                      className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-white/20 text-xs text-white placeholder:text-slate-400"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-black whitespace-nowrap flex items-center gap-1 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Sync Video</span>
+                    </button>
+                  </form>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[10px] font-black text-amber-300 uppercase mr-1">Quick Playlist:</span>
+                    {[
+                      { id: 'jfKfPfyJRdk', label: '🎧 Lo-Fi Beats' },
+                      { id: '5qap5aO4i9A', label: '🌙 Chill Radio' },
+                      { id: 'LXb3EKWsInQ', label: '🌿 Nature 4K' },
+                      { id: 'aqz-KE-bpKQ', label: '🎬 4K Demo' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          onSyncMedia
+                            ? onSyncMedia({
+                                mode: 'youtube',
+                                youtubeId: preset.id,
+                                title: preset.label,
+                                playing: true,
+                                positionSec: 0,
+                              })
+                            : onSyncYouTube(preset.id, preset.label)
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-amber-400/25 border border-white/15 text-[10.5px] font-bold text-white cursor-pointer transition"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
                   </div>
+                  {ytError && <div className="text-[11px] text-rose-300 font-bold">{ytError}</div>}
                 </div>
               )}
-              <form onSubmit={handleLoadYoutube} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={ytInput}
-                  onChange={(e) => setYtInput(e.target.value)}
-                  placeholder="YouTube URL या Video ID पेस्ट करें..."
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-white/20 text-xs text-white placeholder:text-slate-400"
-                />
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-black whitespace-nowrap flex items-center gap-1 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Add Video</span>
-                </button>
-              </form>
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[10px] font-black text-amber-300 uppercase mr-1">Quick Playlist:</span>
-                {[
-                  { id: 'jfKfPfyJRdk', label: '🎧 Lo-Fi Beats' },
-                  { id: '5qap5aO4i9A', label: '🌙 Chill Radio' },
-                  { id: 'LXb3EKWsInQ', label: '🌿 Nature 4K' },
-                  { id: 'aqz-KE-bpKQ', label: '🎬 4K Demo' },
-                ].map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => onSyncYouTube(preset.id, preset.label)}
-                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-amber-400/25 border border-white/15 text-[10.5px] font-bold text-white cursor-pointer transition"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              {ytError && <div className="text-[11px] text-rose-300 font-bold">{ytError}</div>}
             </div>
           )}
 
@@ -616,6 +894,37 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Instant Free Live Reactions & Stage FX Bar (Visible Across Every Member Screen Live!) */}
+          {onSendEffect && (
+            <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/10">
+              <span className="text-[10px] font-black text-amber-300 flex items-center gap-1 shrink-0">
+                <Sparkles className="w-3 h-3" />
+                <span>Live Room FX:</span>
+              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    { type: 'confetti', emoji: '🎉', label: 'Confetti Party!' },
+                    { type: 'hearts', emoji: '💖', label: 'Heart Shower' },
+                    { type: 'fire', emoji: '🔥', label: 'Super Fire!' },
+                    { type: 'clap', emoji: '👏', label: 'Big Applause' },
+                    { type: 'disco', emoji: '🪩', label: 'Disco Pulse!' },
+                  ] as const
+                ).map((fx) => (
+                  <button
+                    key={fx.type}
+                    type="button"
+                    onClick={() => onSendEffect(fx.type, fx.emoji, fx.label)}
+                    className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-amber-400/30 border border-white/15 text-[11px] font-black text-white cursor-pointer transition active:scale-90"
+                    title={`सभी रूम मेंबर्स को ${fx.label} भेजें`}
+                  >
+                    {fx.emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Expandable Gift Dock */}
           {showGiftTray && (

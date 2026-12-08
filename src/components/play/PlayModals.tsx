@@ -29,9 +29,14 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { soundFx } from '../../utils/soundFx';
 import { getAuthHeaders } from '../../services/userService';
 
+import { UserProfile, FriendRequest } from '../../types';
+import { fetchSocialBootstrapAsync, handleFriendActionAsync } from '../../services/socialChatService';
+import { isUserOnlineRealtime } from '../../services/realtimeSocialService';
+
 interface PlayModalsProps {
   activeModal: 'ranking' | 'fun_card' | 'tasks' | 'partner_gifts' | 'profile' | null;
   onClose: () => void;
+  currentUser?: UserProfile | null;
   playerStats: GamerProgressClient | null;
   selectedProfile: LeaderboardEntryClient | null;
   leaderboard: LeaderboardEntryClient[];
@@ -49,6 +54,7 @@ interface PlayModalsProps {
   onSaveAvatar: (preset: AvatarPreset, bio: string, partnerName: string) => Promise<void>;
   onSendGiftToUser: (targetUserId: string, giftId: string) => void;
   onStartChatWithUser?: (userId: string) => void;
+  onOpenPublicProfile?: (userId: string) => void;
 }
 
 const SPIN_SEGMENTS = [
@@ -65,6 +71,7 @@ const SPIN_SEGMENTS = [
 export const PlayModals: React.FC<PlayModalsProps> = ({
   activeModal,
   onClose,
+  currentUser,
   playerStats,
   selectedProfile,
   leaderboard,
@@ -78,6 +85,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
   onSaveAvatar,
   onSendGiftToUser,
   onStartChatWithUser,
+  onOpenPublicProfile,
 }) => {
   const [editingAvatar, setEditingAvatar] = useState(false);
   const [draftPreset, setDraftPreset] = useState<AvatarPreset>(
@@ -117,6 +125,9 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
     }
   }, [activeModal, playerStats]);
 
+  const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
+  const [friendBusy, setFriendBusy] = useState(false);
+
   useEffect(() => {
     if (activeModal !== 'profile') return;
     const targetUid = (!selectedProfile || selectedProfile.userId === playerStats?.userId)
@@ -132,10 +143,26 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
         }
       })
       .catch(() => {});
+
+    const loadSocialRel = () => {
+      if (currentUser?.userId) {
+        fetchSocialBootstrapAsync(currentUser.userId)
+          .then((boot) => {
+            if (active) setFriendRequests(boot.friendRequests || []);
+          })
+          .catch(() => {});
+      }
+    };
+    loadSocialRel();
+    window.addEventListener('iois:social_friend_request', loadSocialRel);
+    window.addEventListener('iois:social_bootstrap_refresh', loadSocialRel);
+
     return () => {
       active = false;
+      window.removeEventListener('iois:social_friend_request', loadSocialRel);
+      window.removeEventListener('iois:social_bootstrap_refresh', loadSocialRel);
     };
-  }, [activeModal, selectedProfile?.userId, playerStats?.userId]);
+  }, [activeModal, selectedProfile?.userId, playerStats?.userId, currentUser?.userId]);
 
   if (!activeModal) return null;
 
@@ -940,26 +967,115 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                     );
                   })()}
 
-                  <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => onSendGiftToUser(shownProfile.userId, 'rocket')}
-                      className="py-2.5 px-4 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-95"
-                    >
-                      <Gift className="w-4 h-4 shrink-0" />
-                      <span>Send Gift</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (onStartChatWithUser) onStartChatWithUser(shownProfile.userId);
-                        onClose();
-                      }}
-                      className="py-2.5 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-95"
-                    >
-                      <MessageCircle className="w-4 h-4 shrink-0" />
-                      <span>Chat</span>
-                    </button>
+                  <div className="space-y-2.5 pt-1">
+                    {!isOwnProfile && currentUser && !shownProfile.userId.startsWith('BOT_') && (() => {
+                      const myUid = currentUser.userId.toUpperCase();
+                      const tgtUid = shownProfile.userId.toUpperCase();
+                      const rel = friendRequests.find(
+                        (r) =>
+                          (r.fromUserId?.toUpperCase() === myUid && r.toUserId?.toUpperCase() === tgtUid) ||
+                          (r.fromUserId?.toUpperCase() === tgtUid && r.toUserId?.toUpperCase() === myUid)
+                      );
+                      const isFriend = rel?.status === 'accepted';
+                      const incomingPending = rel?.status === 'pending' && rel.toUserId?.toUpperCase() === myUid;
+                      const outgoingPending = rel?.status === 'pending' && rel.fromUserId?.toUpperCase() === myUid;
+                      const isOnlineNow = shownProfile.online || isUserOnlineRealtime(shownProfile.userId);
+
+                      const actFriend = async (act: 'send' | 'accept' | 'reject' | 'cancel' | 'unfriend') => {
+                        setFriendBusy(true);
+                        const res = await handleFriendActionAsync(act, currentUser, shownProfile.userId);
+                        if (res.success && res.friendRequests) setFriendRequests(res.friendRequests);
+                        soundFx.pop();
+                        setFriendBusy(false);
+                      };
+
+                      return (
+                        <div className="p-2.5 rounded-2xl bg-slate-900 border border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                            <span className={`w-2 h-2 rounded-full ${isOnlineNow ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+                            <span>{isOnlineNow ? 'Live Online Now' : 'Social Friend Sync'}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {isFriend ? (
+                              <span className="px-3 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-black">
+                                ✓ Friend Connected
+                              </span>
+                            ) : incomingPending ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={friendBusy}
+                                  onClick={() => actFriend('accept')}
+                                  className="px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                                >
+                                  ✓ स्वीकारें (Agree)
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={friendBusy}
+                                  onClick={() => actFriend('reject')}
+                                  className="px-2.5 py-1 rounded-xl bg-slate-700 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  ✕ Reject
+                                </button>
+                              </>
+                            ) : outgoingPending ? (
+                              <button
+                                type="button"
+                                disabled={friendBusy}
+                                onClick={() => actFriend('cancel')}
+                                className="px-3 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-black cursor-pointer"
+                              >
+                                ⏳ Request Sent (Cancel)
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={friendBusy}
+                                onClick={() => actFriend('send')}
+                                className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black cursor-pointer"
+                              >
+                                + Add Live Friend
+                              </button>
+                            )}
+                            {onOpenPublicProfile && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  onOpenPublicProfile(shownProfile.userId);
+                                }}
+                                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-200 text-xs font-bold cursor-pointer"
+                              >
+                                Full Profile
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onSendGiftToUser(shownProfile.userId, 'rocket')}
+                        className="py-2.5 px-4 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-95"
+                      >
+                        <Gift className="w-4 h-4 shrink-0" />
+                        <span>Send Gift</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onStartChatWithUser) onStartChatWithUser(shownProfile.userId);
+                          onClose();
+                        }}
+                        className="py-2.5 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-95"
+                      >
+                        <MessageCircle className="w-4 h-4 shrink-0" />
+                        <span>Live Chat</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

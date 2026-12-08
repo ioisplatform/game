@@ -210,16 +210,29 @@ export interface CardItem {
   value: string; // '1'-'9' | 'SKIP' | '+2'
 }
 
+export interface RoomLiveEffect {
+  id: string;
+  userId: string;
+  fullName: string;
+  effectType: 'hearts' | 'confetti' | 'fire' | 'clap' | 'star' | 'disco';
+  emoji: string;
+  label: string;
+  createdAt: string;
+}
+
 export interface PartyRoomDetailClient extends PartyRoomSummaryClient {
   inviteCode?: string;
   seats: RoomSeatClient[];
   participants: RoomParticipantClient[];
   messages: PartyChatMessage[];
   mediaState: {
+    mode?: 'music' | 'youtube';
     title: string;
     trackId: string;
     youtubeId?: string;
     playing: boolean;
+    positionSec?: number;
+    playbackSeq?: number;
     updatedBy: string;
     updatedAt: number;
   };

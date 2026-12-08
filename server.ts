@@ -5892,7 +5892,14 @@ async function startServer() {
   // Friend requests & friend management (send / accept / reject / cancel / unfriend)
   app.post("/api/social/friend-request", (req: Request, res: Response) => {
     try {
-      const { action, fromUserId, toUserId } = req.body;
+      const {
+        action,
+        fromUserId,
+        toUserId,
+        fromUserName,
+        fromUserUsername,
+        fromUserPhotoUrl,
+      } = req.body;
       if (!action || !fromUserId || !toUserId) {
         return res.status(400).json({ success: false, error: "अमान्य अनुरोध विवरण।" });
       }
@@ -5902,7 +5909,14 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "आप स्वयं को मित्र अनुरोध नहीं भेज सकते।" });
       }
 
+      const users = loadUsersFromDisk();
+      const senderUser = users.find((u) => u?.userId && String(u.userId).toUpperCase() === fromUpper);
+      const resolvedFromName = String(fromUserName || senderUser?.fullName || fromUpper).trim();
+      const resolvedFromUsername = fromUserUsername || senderUser?.username || undefined;
+      const resolvedFromPhoto = fromUserPhotoUrl || (senderUser?.privacySettings?.showPhoto !== false ? senderUser?.photoUrl : undefined);
+
       let requests = loadJsonArray(FRIEND_REQUESTS_FILE);
+      let affectedRequest: any = null;
 
       if (action === "send") {
         const existing = requests.find(
@@ -5915,16 +5929,24 @@ async function startServer() {
             existing.status = "pending";
             existing.fromUserId = fromUpper;
             existing.toUserId = toUpper;
+            existing.fromUserName = resolvedFromName;
+            existing.fromUserUsername = resolvedFromUsername;
+            existing.fromUserPhotoUrl = resolvedFromPhoto;
             existing.updatedAt = new Date().toISOString();
           }
+          affectedRequest = existing;
         } else {
-          requests.unshift({
+          affectedRequest = {
             id: `FR-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
             fromUserId: fromUpper,
+            fromUserName: resolvedFromName,
+            fromUserUsername: resolvedFromUsername,
+            fromUserPhotoUrl: resolvedFromPhoto,
             toUserId: toUpper,
             status: "pending",
             createdAt: new Date().toISOString(),
-          });
+          };
+          requests.unshift(affectedRequest);
         }
       } else if (action === "accept") {
         requests = requests.map((r) => {
@@ -5932,22 +5954,42 @@ async function startServer() {
             (String(r.fromUserId).toUpperCase() === fromUpper && String(r.toUserId).toUpperCase() === toUpper) ||
             (String(r.fromUserId).toUpperCase() === toUpper && String(r.toUserId).toUpperCase() === fromUpper)
           ) {
-            return { ...r, status: "accepted", updatedAt: new Date().toISOString() };
+            affectedRequest = { ...r, status: "accepted", updatedAt: new Date().toISOString() };
+            return affectedRequest;
           }
           return r;
         });
       } else if (action === "reject" || action === "cancel" || action === "unfriend") {
-        requests = requests.filter(
-          (r) =>
-            !(
-              (String(r.fromUserId).toUpperCase() === fromUpper && String(r.toUserId).toUpperCase() === toUpper) ||
-              (String(r.fromUserId).toUpperCase() === toUpper && String(r.toUserId).toUpperCase() === fromUpper)
-            )
-        );
+        requests = requests.filter((r) => {
+          const match =
+            (String(r.fromUserId).toUpperCase() === fromUpper && String(r.toUserId).toUpperCase() === toUpper) ||
+            (String(r.fromUserId).toUpperCase() === toUpper && String(r.toUserId).toUpperCase() === fromUpper);
+          if (match) affectedRequest = r;
+          return !match;
+        });
       }
 
       saveJsonArray(FRIEND_REQUESTS_FILE, requests);
-      return res.json({ success: true, friendRequests: requests });
+
+      const myRequests = requests.filter(
+        (r) =>
+          r &&
+          (String(r.fromUserId).toUpperCase() === fromUpper || String(r.toUserId).toUpperCase() === fromUpper)
+      );
+
+      // Push instant Facebook-style WebSocket notification to BOTH recipient and sender
+      gamingEngine.pushEventToUsers([toUpper, fromUpper], "social:friend_request", {
+        action,
+        fromUserId: fromUpper,
+        fromUserName: resolvedFromName,
+        fromUserUsername: resolvedFromUsername,
+        fromUserPhotoUrl: resolvedFromPhoto,
+        toUserId: toUpper,
+        request: affectedRequest,
+        timestamp: new Date().toISOString(),
+      });
+
+      return res.json({ success: true, friendRequests: myRequests });
     } catch {
       return res.status(500).json({ success: false });
     }
@@ -5979,6 +6021,11 @@ async function startServer() {
       const groups = loadJsonArray(SOCIAL_GROUPS_FILE);
       groups.unshift(newGroup);
       saveJsonArray(SOCIAL_GROUPS_FILE, groups);
+
+      gamingEngine.pushEventToUsers(uniqueMembers, "social:group_updated", {
+        action: "create",
+        group: newGroup,
+      });
 
       return res.status(201).json({ success: true, group: newGroup });
     } catch {
@@ -6012,6 +6059,12 @@ async function startServer() {
       }
 
       saveJsonArray(SOCIAL_GROUPS_FILE, groups);
+
+      gamingEngine.pushEventToUsers([...(groups[idx].memberIds || []), targetUpper], "social:group_updated", {
+        action: action === "remove" ? "remove_member" : "add_member",
+        group: groups[idx],
+      });
+
       return res.json({ success: true, group: groups[idx] });
     } catch {
       return res.status(500).json({ success: false });
@@ -6040,6 +6093,7 @@ async function startServer() {
   app.post("/api/social/messages", (req: Request, res: Response) => {
     try {
       const {
+        id: clientMsgId,
         threadType,
         senderId,
         senderName,
@@ -6063,19 +6117,26 @@ async function startServer() {
       let threadId = "";
       let cleanRecipient: string | undefined;
       let cleanGroup: string | undefined;
+      let targetRecipients: string[] = [senderUpper];
 
       if (cleanType === "group") {
         if (!groupId) return res.status(400).json({ success: false, error: "groupId अनिवार्य है।" });
         cleanGroup = String(groupId).trim();
         threadId = `group:${cleanGroup}`;
+        const allGroups = loadJsonArray(SOCIAL_GROUPS_FILE);
+        const grp = allGroups.find((g) => g && g.id === cleanGroup);
+        if (grp && Array.isArray(grp.memberIds)) {
+          targetRecipients = [...grp.memberIds, senderUpper];
+        }
       } else {
         if (!recipientId) return res.status(400).json({ success: false, error: "recipientId अनिवार्य है।" });
         cleanRecipient = String(recipientId).trim().toUpperCase();
         threadId = makeDmThreadId(senderUpper, cleanRecipient);
+        targetRecipients = [cleanRecipient, senderUpper];
       }
 
       const newMsg = {
-        id: `SMSG-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        id: clientMsgId && typeof clientMsgId === "string" ? clientMsgId : `SMSG-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
         threadType: cleanType,
         threadId,
         senderId: senderUpper,
@@ -6094,8 +6155,16 @@ async function startServer() {
       };
 
       const allMsgs = loadJsonArray(SOCIAL_MESSAGES_FILE);
-      allMsgs.push(newMsg);
-      saveJsonArray(SOCIAL_MESSAGES_FILE, allMsgs.slice(-5000));
+      if (!allMsgs.some((m) => m && m.id === newMsg.id)) {
+        allMsgs.push(newMsg);
+        saveJsonArray(SOCIAL_MESSAGES_FILE, allMsgs.slice(-5000));
+      }
+
+      // Push instant real-time WebSocket message to recipient(s) + sender tabs
+      gamingEngine.pushEventToUsers(targetRecipients, "social:message", {
+        threadId,
+        message: newMsg,
+      });
 
       return res.status(201).json({ success: true, message: newMsg });
     } catch (err: any) {
@@ -6125,6 +6194,30 @@ async function startServer() {
 
       if (changed) {
         saveJsonArray(SOCIAL_MESSAGES_FILE, updated);
+        const notifyTargets = new Set<string>([cleanUid]);
+        if (String(threadId).startsWith("dm:")) {
+          String(threadId)
+            .slice(3)
+            .split("__")
+            .forEach((p) => {
+              const up = p.trim().toUpperCase();
+              if (up) notifyTargets.add(up);
+            });
+        } else if (String(threadId).startsWith("group:")) {
+          const gid = String(threadId).slice(6);
+          const allGroups = loadJsonArray(SOCIAL_GROUPS_FILE);
+          const grp = allGroups.find((g) => g && g.id === gid);
+          if (grp && Array.isArray(grp.memberIds)) {
+            grp.memberIds.forEach((m: string) => {
+              const up = String(m || "").trim().toUpperCase();
+              if (up) notifyTargets.add(up);
+            });
+          }
+        }
+        gamingEngine.pushEventToUsers(Array.from(notifyTargets), "social:messages_read", {
+          threadId,
+          userId: cleanUid,
+        });
       }
       return res.json({ success: true });
     } catch {

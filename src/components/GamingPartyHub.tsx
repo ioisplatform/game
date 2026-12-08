@@ -36,6 +36,7 @@ import {
   PartyRoomDetailClient,
   PartyRoomSummaryClient,
   PartyGameId,
+  RoomLiveEffect,
   RoomThemeId,
 } from '../types/playHub';
 import {
@@ -49,6 +50,7 @@ import { PlayGamesArena } from './play/PlayGamesArena';
 import { PlayModals } from './play/PlayModals';
 import { ConfettiBurst } from './play/ConfettiBurst';
 import { isSoundEnabled, setSoundEnabled, soundFx } from '../utils/soundFx';
+import { syncPartyMusicEngine, stopPartyMusicLoop } from '../utils/partyMusicSync';
 import {
   getAuthHeaders,
   getCurrentUser,
@@ -293,6 +295,8 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
     icon: string;
     label: string;
   } | null>(null);
+  const [liveRoomEffects, setLiveRoomEffects] = useState<RoomLiveEffect[]>([]);
+  const [musicVolume, setMusicVolume] = useState<number>(0.28);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
 
   // Room Create & Invite Join Form
@@ -328,6 +332,34 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
       }
     });
   }, [speakerEnabled]);
+
+  useEffect(() => {
+    const ms = activeRoom?.mediaState;
+    if (viewMode === 'arena' && ms && ms.mode === 'music' && ms.playing && speakerEnabled) {
+      syncPartyMusicEngine({
+        trackId: ms.trackId,
+        playing: true,
+        updatedAt: ms.updatedAt,
+        volume: musicVolume,
+      });
+    } else {
+      stopPartyMusicLoop();
+    }
+  }, [
+    viewMode,
+    activeRoom?.mediaState?.mode,
+    activeRoom?.mediaState?.trackId,
+    activeRoom?.mediaState?.playing,
+    activeRoom?.mediaState?.updatedAt,
+    speakerEnabled,
+    musicVolume,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      stopPartyMusicLoop();
+    };
+  }, []);
 
   const syncProgressToUser = useCallback(
     (prog: GamerProgressClient) => {
@@ -735,6 +767,20 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
             if (payload.type === 'gift') {
               triggerGiftFx(payload.fullName, payload.giftIcon || '🚀', payload.giftLabel || 'Party Gift');
             }
+          } else if (event === 'media:sync' && payload?.mediaState) {
+            setActiveRoom((prev) =>
+              prev ? { ...prev, mediaState: payload.mediaState } : prev
+            );
+          } else if (event === 'room:effect' && payload?.id) {
+            const fx = payload as RoomLiveEffect;
+            setLiveRoomEffects((prev) => [...prev.slice(-5), fx]);
+            soundFx.pop();
+            if (fx.effectType === 'confetti') {
+              triggerHubConfetti();
+            }
+            window.setTimeout(() => {
+              setLiveRoomEffects((prev) => prev.filter((item) => item.id !== fx.id));
+            }, 3000);
           } else if (event === 'voice:speaking' && payload) {
             setActiveRoom((prev) =>
               prev
@@ -1726,6 +1772,9 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                   speakerEnabled={speakerEnabled}
                   connectedAudioPeers={connectedAudioPeers}
                   giftsCatalog={giftsCatalog}
+                  activeEffects={liveRoomEffects}
+                  musicVolume={musicVolume}
+                  onChangeMusicVolume={setMusicVolume}
                   onChangeTheme={(theme) => sendWsEvent('room:theme', { theme })}
                   onTakeSeat={handleTakeSeat}
                   onLeaveSeat={handleLeaveSeat}
@@ -1754,9 +1803,13 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                   }}
                   onSendChat={(text) => sendWsEvent('chat:send', { text })}
                   onSendGift={(giftId, targetUserId) => sendWsEvent('party:gift', { giftId, targetUserId })}
-                  onSyncYouTube={(youtubeId, title) =>
-                    sendWsEvent('media:sync', { youtubeId, title, playing: true })
+                  onSendEffect={(effectType, emoji, label) =>
+                    sendWsEvent('party:effect', { effectType, emoji, label })
                   }
+                  onSyncYouTube={(youtubeId, title) =>
+                    sendWsEvent('media:sync', { mode: 'youtube', youtubeId, title, playing: true, positionSec: 0 })
+                  }
+                  onSyncMedia={(payload) => sendWsEvent('media:sync', payload)}
                   onCopyInvite={(code) => {
                     navigator.clipboard?.writeText(code).catch(() => {});
                     soundFx.pop();
@@ -2096,6 +2149,7 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
       <PlayModals
         activeModal={activeModal}
         onClose={() => setActiveModal(null)}
+        currentUser={effectiveUser}
         playerStats={playerStats}
         selectedProfile={selectedProfile}
         leaderboard={leaderboard}
@@ -2116,12 +2170,13 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
             showToast(`${gift.icon} ${gift.label} launched! किसी Party Club रूम में भेजकर Live XP कमाएं।`);
           }
         }}
+        onOpenPublicProfile={(uid) => {
+          if (onOpenPublicProfile) onOpenPublicProfile(uid);
+        }}
         onStartChatWithUser={(uid) => {
-          if (onOpenPublicProfile) {
-            onOpenPublicProfile(uid);
-          } else {
-            setViewMode('rooms');
-          }
+          window.dispatchEvent(
+            new CustomEvent('iois:open_social_chat', { detail: { targetUserId: uid } })
+          );
         }}
       />
     </div>

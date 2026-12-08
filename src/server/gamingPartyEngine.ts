@@ -191,10 +191,13 @@ interface PartyRoomState {
   participants: Map<string, RoomParticipant>;
   messages: PartyChatItem[];
   mediaState: {
+    mode?: "music" | "youtube";
     title: string;
     trackId: string;
     youtubeId?: string;
     playing: boolean;
+    positionSec?: number;
+    playbackSeq?: number;
     updatedBy: string;
     updatedAt: number;
   };
@@ -1330,6 +1333,20 @@ export function initGamingAndPartyEngine(
     }
   };
 
+  const broadcastPresenceUpdate = (userId: string, online: boolean, fullName?: string) => {
+    const cleanUid = String(userId || "").trim().toUpperCase();
+    if (!cleanUid) return;
+    const payload = {
+      userId: cleanUid,
+      online,
+      ...(fullName ? { fullName } : {}),
+      timestamp: Date.now(),
+    };
+    for (const [ws] of socketToClient.entries()) {
+      sendWs(ws, "presence:update", payload);
+    }
+  };
+
   const broadcastRoomsDirectory = () => {
     const list = Array.from(rooms.values())
       .filter((r) => !r.isPrivate)
@@ -2074,6 +2091,33 @@ export function initGamingAndPartyEngine(
         return;
       }
 
+      if (event === "social:typing") {
+        const threadId = String(payload.threadId || "").trim();
+        if (!threadId) return;
+        const targets = new Set<string>();
+        if (payload.targetUserId) {
+          targets.add(String(payload.targetUserId).trim().toUpperCase());
+        }
+        if (Array.isArray(payload.memberIds)) {
+          for (const mid of payload.memberIds) {
+            const cleanM = String(mid || "").trim().toUpperCase();
+            if (cleanM && cleanM !== uid) targets.add(cleanM);
+          }
+        }
+        for (const tUid of targets) {
+          if (tUid && tUid !== uid) {
+            sendToUser(tUid, "social:typing", {
+              threadId,
+              fromUserId: uid,
+              fromName: prog.fullName,
+              isTyping: Boolean(payload.isTyping),
+              timestamp: Date.now(),
+            });
+          }
+        }
+        return;
+      }
+
       if (event === "room:create") {
         const name = String(payload.name || `${prog.fullName}'s Party Club`).trim().slice(0, 50);
         const topic = String(payload.topic || "दोस्त जुड़ें, बातें करें और गेम्स खेलें").trim().slice(0, 90);
@@ -2225,6 +2269,15 @@ export function initGamingAndPartyEngine(
             type: "system",
             createdAt: new Date().toISOString(),
           });
+          broadcastToRoom(room.roomId, "room:effect", {
+            id: `fx_theme_${Date.now()}`,
+            userId: uid,
+            fullName: prog.fullName,
+            effectType: "star",
+            emoji: theme === "neon_heart" ? "💖" : theme === "royal_celebration" ? "👑" : theme === "cinema_watch" ? "🎬" : "🌙",
+            label: `${theme.replace("_", " ")} Theme Activated`,
+            createdAt: new Date().toISOString(),
+          });
           broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
           broadcastRoomsDirectory();
         }
@@ -2369,19 +2422,69 @@ export function initGamingAndPartyEngine(
         return;
       }
 
+      if (event === "party:effect") {
+        const allowedTypes = ["hearts", "confetti", "fire", "clap", "star", "disco"] as const;
+        const effectType = allowedTypes.includes(payload.effectType) ? payload.effectType : "hearts";
+        const emojiMap: Record<(typeof allowedTypes)[number], string> = {
+          hearts: "💖",
+          confetti: "🎉",
+          fire: "🔥",
+          clap: "👏",
+          star: "✨",
+          disco: "🪩",
+        };
+        const effectPayload = {
+          id: `fx_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
+          userId: uid,
+          fullName: prog.fullName,
+          effectType,
+          emoji: String(payload.emoji || emojiMap[effectType]).slice(0, 8),
+          label: String(payload.label || "Live Reaction").slice(0, 40),
+          createdAt: new Date().toISOString(),
+        };
+        broadcastToRoom(room.roomId, "room:effect", effectPayload);
+        return;
+      }
+
       if (event === "media:sync") {
         let cleanYtId: string | undefined;
         if (payload.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(String(payload.youtubeId).trim())) {
           cleanYtId = String(payload.youtubeId).trim();
         }
+        const nextMode: "music" | "youtube" =
+          payload.mode === "music" ? "music" : payload.mode === "youtube" || cleanYtId ? "youtube" : room.mediaState.mode || "youtube";
+        const nextSeq = (room.mediaState.playbackSeq || 0) + 1;
+        const nextPosition =
+          typeof payload.positionSec === "number" && Number.isFinite(payload.positionSec)
+            ? Math.max(0, Math.round(payload.positionSec))
+            : room.mediaState.positionSec || 0;
+
         room.mediaState = {
+          mode: nextMode,
           title: String(payload.title || room.mediaState.title).slice(0, 70),
-          trackId: String(payload.trackId || room.mediaState.trackId),
+          trackId: String(payload.trackId || room.mediaState.trackId).slice(0, 50),
           youtubeId: cleanYtId !== undefined ? cleanYtId : room.mediaState.youtubeId,
           playing: Boolean(payload.playing),
+          positionSec: nextPosition,
+          playbackSeq: nextSeq,
           updatedBy: prog.fullName,
           updatedAt: Date.now(),
         };
+        if (payload.announce !== false) {
+          appendRoomMessage(room, {
+            id: `sys_${Date.now()}_media`,
+            userId: "SYSTEM",
+            fullName: "Live Stage Sync",
+            level: 99,
+            text: `${nextMode === "music" ? "🎵" : "🎬"} ${prog.fullName}: ${room.mediaState.title} (${room.mediaState.playing ? "▶ Playing Live" : "⏸ Paused"})`,
+            type: "system",
+            createdAt: new Date().toISOString(),
+          });
+        }
+        broadcastToRoom(room.roomId, "media:sync", {
+          roomId: room.roomId,
+          mediaState: room.mediaState,
+        });
         broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
         return;
       }
@@ -4092,7 +4195,18 @@ export function initGamingAndPartyEngine(
         if (!userSockets.has(prog.userId)) {
           userSockets.set(prog.userId, new Set());
         }
-        userSockets.get(prog.userId)!.add(ws);
+        const sockSet = userSockets.get(prog.userId)!;
+        const wasOffline = sockSet.size === 0;
+        sockSet.add(ws);
+
+        const onlineUserIds = Array.from(userSockets.entries())
+          .filter(([, set]) => set.size > 0)
+          .map(([id]) => id);
+        sendWs(ws, "presence:list", { onlineUserIds });
+        if (wasOffline) {
+          broadcastPresenceUpdate(prog.userId, true, prog.fullName);
+          broadcastLeaderboard();
+        }
 
         sendWs(ws, "player:growth", { progress: prog, tasks: buildTasksForPlayer(prog), leveledUp: false });
         sendWs(ws, "leaderboard:update", { leaderboard: getLeaderboard(25) });
@@ -4116,7 +4230,13 @@ export function initGamingAndPartyEngine(
       leaveCurrentRoom(ws);
       const client = socketToClient.get(ws);
       if (client?.userId && userSockets.has(client.userId)) {
-        userSockets.get(client.userId)?.delete(ws);
+        const set = userSockets.get(client.userId)!;
+        set.delete(ws);
+        if (set.size === 0) {
+          userSockets.delete(client.userId);
+          broadcastPresenceUpdate(client.userId, false, client.fullName);
+          broadcastLeaderboard();
+        }
       }
       socketToClient.delete(ws);
     });
@@ -4786,9 +4906,20 @@ export function initGamingAndPartyEngine(
     return res.status(201).json({ success: true, moment: post, moments: rec.moments, progress: rec });
   });
 
+  const pushEventToUsers = (userIds: string[], event: string, payload: unknown) => {
+    const seen = new Set<string>();
+    for (const rawId of userIds) {
+      const uid = String(rawId || "").trim().toUpperCase();
+      if (!uid || seen.has(uid)) continue;
+      seen.add(uid);
+      sendToUser(uid, event, payload);
+    }
+  };
+
   return {
     ensurePlayerProgress,
     awardPlayerProgress,
     getLeaderboard,
+    pushEventToUsers,
   };
 }

@@ -12,6 +12,7 @@ import {
   handleFriendActionAsync,
   fetchSocialBootstrapAsync,
 } from '../services/socialChatService';
+import { isUserOnlineRealtime } from '../services/realtimeSocialService';
 import {
   X,
   Eye,
@@ -70,6 +71,8 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   const [momentImgUrl, setMomentImgUrl] = useState('');
   const [momentBusy, setMomentBusy] = useState(false);
 
+  const [isPeerOnline, setIsPeerOnline] = useState(false);
+
   useEffect(() => {
     if (!isOpen || !targetUserOrHandle) return;
     let active = true;
@@ -84,9 +87,10 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       setImgSrc(resolved.photoUrl?.trim() || FALLBACK_AVATAR);
       setViewsCount(resolved.profileViews || 0);
       setLikes(Array.isArray(resolved.profileLikes) ? resolved.profileLikes : []);
+      setIsPeerOnline(isUserOnlineRealtime(resolved.userId));
     }
 
-    const loadDetails = async () => {
+    const loadDetails = async (skipVisit = false) => {
       const uid =
         typeof targetUserOrHandle === 'string'
           ? resolved?.userId || targetUserOrHandle
@@ -106,12 +110,14 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           setImgSrc(freshTarget.photoUrl?.trim() || FALLBACK_AVATAR);
           setViewsCount(freshTarget.profileViews || 0);
           setLikes(Array.isArray(freshTarget.profileLikes) ? freshTarget.profileLikes : []);
+          setIsPeerOnline(isUserOnlineRealtime(freshTarget.userId));
         }
         setFriendRequests(boot.friendRequests || []);
         if (freshTarget && currentUser?.userId?.toUpperCase() === freshTarget.userId?.toUpperCase()) {
           setRecentVisitors(boot.visitLogs || []);
         }
 
+        if (skipVisit) return;
         const targetId = freshTarget?.userId || resolved?.userId || uid;
         const [visitRes, momRes, bootGRes] = await Promise.all([
           recordProfileVisitAsync(targetId, currentUser),
@@ -158,9 +164,28 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       } catch {}
     };
 
-    loadDetails();
+    loadDetails(false);
+
+    const onRealtimeFriendUpdate = () => {
+      if (active) void loadDetails(true);
+    };
+    const onPresenceUpdate = () => {
+      const uid =
+        typeof targetUserOrHandle === 'string'
+          ? resolved?.userId || targetUserOrHandle
+          : targetUserOrHandle.userId;
+      if (active && uid) setIsPeerOnline(isUserOnlineRealtime(uid));
+    };
+
+    window.addEventListener('iois:social_friend_request', onRealtimeFriendUpdate);
+    window.addEventListener('iois:social_bootstrap_refresh', onRealtimeFriendUpdate);
+    window.addEventListener('iois:presence_update', onPresenceUpdate);
+
     return () => {
       active = false;
+      window.removeEventListener('iois:social_friend_request', onRealtimeFriendUpdate);
+      window.removeEventListener('iois:social_bootstrap_refresh', onRealtimeFriendUpdate);
+      window.removeEventListener('iois:presence_update', onPresenceUpdate);
     };
   }, [isOpen, targetUserOrHandle, currentUser?.userId]);
 
@@ -318,6 +343,12 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                   </h2>
                   {targetUser.paymentStatus === 'approved' && (
                     <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  )}
+                  {isPeerOnline && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      Live
+                    </span>
                   )}
                 </div>
                 <p className="text-xs font-bold text-cyan-300 font-mono truncate">
