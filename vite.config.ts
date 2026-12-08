@@ -14,30 +14,30 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
-          id: '/',
-          name: 'IOIS Platform - IOIS PLAY INDIA',
-          short_name: 'IOIS India',
-          description: '7 Master Plans, RTPS Citizen Services, NCERT Study, Free Gamer (₹0), 8-Seat Voice Party Club & Multiplayer Games.',
-          theme_color: '#020617',
-          background_color: '#020617',
+          id: './',
+          name: 'IOIS GAMING INDIA',
+          short_name: 'IOIS Gaming',
+          description: 'IOIS GAMING INDIA — Live Multiplayer Games, 8-Seat Voice Party Club, Weekly Rewards & Profiles.',
+          theme_color: '#07051d',
+          background_color: '#07051d',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          start_url: './',
+          scope: './',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: 'pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: 'pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: 'pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -46,7 +46,8 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/ws\//],
+          navigateFallback: 'index.html',
+          navigateFallbackDenylist: [/^\/api\//, /^\/ws\//, /~and~/, /404\.html$/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

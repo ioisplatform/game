@@ -1,25 +1,179 @@
 <!DOCTYPE html>
 <html lang="hi">
   <head>
-    <meta charset="utf-8">
-    <title>IOIS Platform - Redirecting...</title>
-    <script>
-      // Single Page Apps for GitHub Pages
-      // Redirects 404 routes back to root index.html with query parameter
-      var pathSegmentsToKeep = 1;
-      var l = window.location;
-      l.replace(
-        l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
-        l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
-        l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
-        (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
-        l.hash
-      );
-    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IOIS GAMING INDIA — Loading...</title>
+    <meta name="iois-404-page" content="true" />
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 20% 20%, #312e81 0%, #07051d 60%, #020617 100%);
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        padding: 20px;
+        text-align: center;
+      }
+      .card {
+        max-width: 440px;
+        width: 100%;
+        background: rgba(18, 12, 48, 0.88);
+        border: 1px solid rgba(167, 139, 250, 0.38);
+        border-radius: 20px;
+        padding: 28px 22px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+      .spinner {
+        width: 42px;
+        height: 42px;
+        margin: 0 auto 14px;
+        border: 3px solid rgba(167, 139, 250, 0.25);
+        border-top-color: #c084fc;
+        border-radius: 50%;
+        animation: spin 0.75s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      h1 { font-size: 19px; margin: 0 0 8px; color: #f8fafc; }
+      p { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin: 0 0 18px; }
+      .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+      a.btn {
+        display: inline-block;
+        padding: 10px 16px;
+        border-radius: 12px;
+        font-size: 13px;
+        font-weight: 800;
+        text-decoration: none;
+      }
+      .btn-primary { background: linear-gradient(135deg, #6366f1, #a855f7); color: #ffffff; }
+      .btn-gold { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #020617; }
+    </style>
   </head>
-  <body style="background-color: #020617; color: #f8fafc; font-family: sans-serif; text-align: center; padding-top: 50px;">
-    <h2>IOIS Platform लोड हो रहा है...</h2>
-    <p>कृपया प्रतीक्षा करें...</p>
-    <a href="./" style="color: #fbbf24;">होम पेज पर जाएं</a>
+  <body>
+    <div class="card" id="iois-404-card">
+      <div class="spinner" id="iois-404-spin"></div>
+      <h1 id="iois-404-title">IOIS GAMING INDIA लोड हो रहा है...</h1>
+      <p id="iois-404-msg">कृपया प्रतीक्षा करें, सही पेज से जोड़ा जा रहा है।</p>
+      <div class="actions" id="iois-404-actions" style="display: none;">
+        <a id="iois-home-link" href="./" class="btn btn-primary">गेमिंग हब खोलें</a>
+        <a href="https://ioisplatform.github.io/" class="btn btn-gold">IOISPLATFORM.github.io</a>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var l = window.location;
+        var origin = l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '');
+        var segs = l.pathname.split('/').filter(Boolean);
+
+        function showFallback(title, msg, cleanHref) {
+          var spin = document.getElementById('iois-404-spin');
+          var tEl = document.getElementById('iois-404-title');
+          var mEl = document.getElementById('iois-404-msg');
+          var actEl = document.getElementById('iois-404-actions');
+          var homeEl = document.getElementById('iois-home-link');
+          if (spin) spin.style.display = 'none';
+          if (tEl) tEl.textContent = title;
+          if (mEl) mEl.textContent = msg;
+          if (homeEl && cleanHref) homeEl.setAttribute('href', cleanHref);
+          if (actEl) actEl.style.display = 'flex';
+        }
+
+        // 1. HARD LOOP BREAKER: Never redirect again if query already contains ?/ or ~and~ loop markers
+        if (
+          (l.search && (l.search.indexOf('?/') === 0 || l.search.indexOf('~and~') !== -1 || l.search.indexOf('?/&') === 0))
+        ) {
+          var baseClean = segs.length > 0 ? '/' + segs[0] + '/' : '/';
+          try {
+            window.history.replaceState(null, '', baseClean + l.hash);
+          } catch (e) {}
+          showFallback(
+            'IOIS GAMING INDIA — पेज नहीं मिला',
+            'अमान्य या अधूरा रीडायरेक्ट लिंक रोक दिया गया है। नीचे बटन दबाकर सीधे मुख्य पोर्टल खोलें।',
+            origin + baseClean
+          );
+          return;
+        }
+
+        // 2. SessionStorage hop guard: prevent repeat redirects within 8 seconds
+        try {
+          var guardKey = 'iois_404_hop_guard';
+          var rawGuard = sessionStorage.getItem(guardKey);
+          if (rawGuard) {
+            var parsed = JSON.parse(rawGuard);
+            if (parsed && Date.now() - parsed.ts < 8000 && parsed.path === l.pathname) {
+              var cleanTarget = segs.length > 0 ? origin + '/' + segs[0] + '/' : origin + '/';
+              showFallback(
+                'IOIS GAMING INDIA — रीडायरेक्ट रोका गया',
+                'यह पेज उपलब्ध नहीं है या GitHub Pages पर अभी डिप्लॉय नहीं हुआ है (Settings → Pages → Source: GitHub Actions जांचें)।',
+                cleanTarget
+              );
+              return;
+            }
+          }
+        } catch (e) {}
+
+        function isRealIndexHtml(url) {
+          return fetch(url, { method: 'GET', cache: 'no-store' })
+            .then(function (res) {
+              if (!res.ok) return false;
+              return res.text().then(function (html) {
+                return html.indexOf('iois-404-page') === -1 && html.indexOf('id="root"') !== -1;
+              });
+            })
+            .catch(function () { return false; });
+        }
+
+        // 3. Probe which SPA root actually hosts index.html before redirecting
+        var firstSeg = segs.length > 0 ? segs[0] : '';
+        var subAppIndex = firstSeg ? '/' + firstSeg + '/index.html' : '';
+
+        var probePromise = subAppIndex
+          ? isRealIndexHtml(subAppIndex).then(function (okSub) {
+              if (okSub) return { segmentsToKeep: 1, base: '/' + firstSeg };
+              return isRealIndexHtml('/index.html').then(function (okRoot) {
+                if (okRoot) return { segmentsToKeep: 0, base: '' };
+                return null;
+              });
+            })
+          : isRealIndexHtml('/index.html').then(function (okRoot) {
+              return okRoot ? { segmentsToKeep: 0, base: '' } : null;
+            });
+
+        probePromise.then(function (target) {
+          if (!target) {
+            showFallback(
+              'IOIS GAMING INDIA — साइट तैयार की जा रही है',
+              'इस पथ पर ऐप फ़ाइलें नहीं मिलीं। यदि आप GitHub Pages उपयोग कर रहे हैं तो Settings → Pages में Source को "GitHub Actions" पर सेट करें।',
+              origin + '/'
+            );
+            return;
+          }
+
+          var restSegs = segs.slice(target.segmentsToKeep);
+          // If user hit /game/ itself and it somehow returned 404, don't append empty ?/
+          if (restSegs.length === 0 && !l.search) {
+            showFallback(
+              'IOIS GAMING INDIA',
+              'मुख्य गेमिंग हब खोलने के लिए नीचे क्लिक करें।',
+              origin + (target.base || '') + '/'
+            );
+            return;
+          }
+
+          try {
+            sessionStorage.setItem('iois_404_hop_guard', JSON.stringify({ path: l.pathname, ts: Date.now() }));
+          } catch (e) {}
+
+          var restPath = restSegs.join('/').replace(/&/g, '~and~');
+          var searchPart = l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '';
+          var dest = origin + target.base + '/?/' + restPath + searchPart + (l.hash || '');
+          l.replace(dest);
+        });
+      })();
+    </script>
   </body>
 </html>

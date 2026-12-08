@@ -2,8 +2,8 @@
 <html lang="hi" class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -60,23 +60,31 @@
     </script>
     <!-- GitHub Pages Relative Path & SPA Redirect Normalizer -->
     <script type="text/javascript">
-      // 1. Ensure trailing slash on GitHub Pages directory URLs (prevents ./assets/ 404 blank page)
-      (function() {
-        var p = window.location.pathname;
-        if (p && !p.endsWith('/') && !p.includes('.')) {
-          window.location.replace(p + '/' + window.location.search + window.location.hash);
+      (function (l) {
+        // 1. Clean corrupt 404 loop query params like ?/&/~and~/~and~... immediately
+        if (l.search && (l.search.indexOf('?/&') === 0 || /(?:~and~|&\/){2,}/.test(l.search))) {
+          var cleanPath = l.pathname.endsWith('/') ? l.pathname : l.pathname + '/';
+          window.history.replaceState(null, null, cleanPath + l.hash);
+          return;
         }
-      })();
 
-      // 2. Decode SPA query redirect from 404.html if refreshed
-      (function(l) {
-        if (l.search && l.search[1] === '/' ) {
-          var decoded = l.search.slice(1).split('&').map(function(s) { 
+        // 2. Decode valid SPA query redirect from 404.html AFTER initial relative assets resolve
+        if (l.search && l.search.indexOf('?/') === 0) {
+          var decoded = l.search.slice(1).split('&').map(function (s) {
             return s.replace(/~and~/g, '&');
           }).join('?');
-          window.history.replaceState(null, null,
-              l.pathname.slice(0, -1) + decoded + l.hash
-          );
+          var basePath = l.pathname.endsWith('/') ? l.pathname.slice(0, -1) : l.pathname;
+          var targetUrl = !decoded || decoded === '/' ? (basePath || '') + '/' + l.hash : basePath + decoded + l.hash;
+          window.addEventListener('DOMContentLoaded', function () {
+            window.history.replaceState(null, null, targetUrl);
+          });
+          return;
+        }
+
+        // 3. Ensure trailing slash on root/subpath directory URLs (prevents ./assets/ 404 blank page)
+        var p = l.pathname;
+        if (p && !p.endsWith('/') && !p.includes('.') && p.split('/').filter(Boolean).length <= 1) {
+          l.replace(p + '/' + l.search + l.hash);
         }
       }(window.location));
     </script>
