@@ -17,7 +17,7 @@ export const IoisOfficialLogo: React.FC<IoisOfficialLogoProps> = ({
 
   if (variant === 'watermark') {
     return (
-      <div 
+      <div
         className={`pointer-events-none select-none relative flex flex-col items-center justify-center ${className}`}
         style={{ width: pixelSize, height: pixelSize }}
       >
@@ -27,41 +27,20 @@ export const IoisOfficialLogo: React.FC<IoisOfficialLogoProps> = ({
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
-          {/* Concentric Guilloche Rings */}
-          <circle cx="100" cy="100" r="95" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="3 3" />
-          <circle cx="100" cy="100" r="88" stroke="#ffffff" strokeWidth="1" opacity="0.6" />
-          <circle cx="100" cy="100" r="76" stroke="#f59e0b" strokeWidth="1.2" />
-          <circle cx="100" cy="100" r="48" stroke="#10b981" strokeWidth="1" strokeDasharray="4 2" />
-
-          {/* 24-Ray Guilloche Sun/Rosette */}
-          {Array.from({ length: 24 }).map((_, i) => (
-            <line
-              key={i}
-              x1="100"
-              y1="100"
-              x2={100 + 72 * Math.cos((i * 15 * Math.PI) / 180)}
-              y2={100 + 72 * Math.sin((i * 15 * Math.PI) / 180)}
-              stroke="#fbbf24"
-              strokeWidth="0.75"
-              opacity="0.5"
-            />
-          ))}
-
-          {/* Central Shield */}
+          <circle cx="100" cy="100" r="95" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="3 3" />
+          <circle cx="100" cy="100" r="84" stroke="#fbbf24" strokeWidth="1.2" />
           <path
             d="M 100 35 L 140 55 L 140 105 C 140 135 100 165 100 165 C 100 165 60 135 60 105 L 60 55 Z"
             fill="none"
-            stroke="#f59e0b"
+            stroke="#fbbf24"
             strokeWidth="2.5"
           />
-
-          {/* IOIS Letters */}
           <text
             x="100"
-            y="112"
+            y="108"
             textAnchor="middle"
             fill="#ffffff"
-            fontSize="26"
+            fontSize="24"
             fontFamily="system-ui, sans-serif"
             fontWeight="900"
             letterSpacing="2"
@@ -70,21 +49,21 @@ export const IoisOfficialLogo: React.FC<IoisOfficialLogoProps> = ({
           </text>
           <text
             x="100"
-            y="126"
+            y="124"
             textAnchor="middle"
-            fill="#f59e0b"
-            fontSize="8"
-            fontFamily="monospace"
-            fontWeight="800"
-            letterSpacing="3"
+            fill="#38bdf8"
+            fontSize="9"
+            fontFamily="system-ui, sans-serif"
+            fontWeight="900"
+            letterSpacing="2"
           >
-            OFFICIAL
+            GAMING INDIA
           </text>
         </svg>
 
         {watermarkText && (
           <div className="absolute inset-0 flex items-center justify-center -rotate-12 pointer-events-none">
-            <span className="font-mono font-black text-amber-300 opacity-[0.09] text-base tracking-widest uppercase border border-dashed border-amber-400 px-3 py-0.5 rounded-lg whitespace-nowrap">
+            <span className="font-mono font-black text-sky-300 opacity-[0.09] text-base tracking-widest uppercase border border-dashed border-sky-400 px-3 py-0.5 rounded-lg whitespace-nowrap">
               {watermarkText}
             </span>
           </div>
@@ -94,247 +73,157 @@ export const IoisOfficialLogo: React.FC<IoisOfficialLogoProps> = ({
   }
 
   if (variant === 'badge') {
+    // Compact Playful Gaming Mascot + Golden Starburst Shield Badge
     return (
-      <div 
-        className={`relative inline-flex items-center justify-center shrink-0 ${className}`}
+      <div
+        className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
         style={{ width: pixelSize, height: pixelSize }}
       >
-        <svg
-          viewBox="0 0 100 100"
-          className="w-full h-full drop-shadow-lg"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
+        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg" fill="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <radialGradient id="badgeGoldDisc" cx="35%" cy="30%" r="70%">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="25%" stopColor="#fef08a" />
-              <stop offset="60%" stopColor="#f59e0b" />
-              <stop offset="100%" stopColor="#78350f" />
-            </radialGradient>
-            <linearGradient id="badgeTiranga" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#ff9933" />
-              <stop offset="50%" stopColor="#ffffff" />
-              <stop offset="100%" stopColor="#138808" />
+            <linearGradient id="igBadgeGold" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="50%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#d97706" />
             </linearGradient>
-            <linearGradient id="badgeDarkCore" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#0f172a" />
-              <stop offset="100%" stopColor="#020617" />
+            <linearGradient id="igBadgeCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#0284c7" />
             </linearGradient>
           </defs>
-
-          {/* Outer Beveled Gold Rim */}
-          <circle cx="50" cy="50" r="48" fill="url(#badgeGoldDisc)" stroke="#ffffff" strokeWidth="1.5" />
-          <circle cx="50" cy="50" r="43" fill="url(#badgeDarkCore)" stroke="url(#badgeTiranga)" strokeWidth="1.5" />
-
-          {/* 3D Central Shield */}
-          <path
-            d="M 50 18 L 72 28 L 72 54 C 72 70 50 84 50 84 C 50 84 28 70 28 54 L 28 28 Z"
-            fill="url(#badgeGoldDisc)"
-            opacity="0.2"
+          {/* 8-Point Golden Starburst Crest */}
+          <polygon
+            points="50,4 62,19 81,13 80,33 96,46 82,62 87,81 68,82 55,96 42,82 23,86 22,66 6,54 19,38 14,19 34,19"
+            fill="url(#igBadgeGold)"
+            stroke="#0f172a"
+            strokeWidth="2.5"
           />
+          <circle cx="50" cy="50" r="35" fill="#fef3c7" stroke="#ffffff" strokeWidth="1.5" />
+          {/* Playful Cyan Mascot Head (inspired by uploaded mascot reference) */}
           <path
-            d="M 50 20 L 70 30 L 70 52 C 70 66 50 80 50 80 C 50 80 30 66 30 52 L 30 30 Z"
-            stroke="url(#badgeGoldDisc)"
-            strokeWidth="1.8"
-            fill="#020617"
+            d="M 27 65 C 27 42 35 30 48 30 C 49 23 55 23 56 29 C 67 31 73 43 73 65 L 73 74 C 66 79 58 82 50 82 C 42 82 34 79 27 74 Z"
+            fill="url(#igBadgeCyan)"
+            stroke="#0f172a"
+            strokeWidth="2.6"
           />
-
-          {/* IOIS Letters */}
+          {/* Face Screen */}
+          <rect x="33" y="42" width="34" height="22" rx="11" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.6" />
+          {/* Left Open Eye & Right Wink */}
+          <circle cx="42" cy="52" r="3.4" fill="#0f172a" />
+          <circle cx="41" cy="50.8" r="1.1" fill="#ffffff" />
+          <path d="M 54 50 L 60 52 L 54 54" stroke="#0f172a" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Cute Smile */}
+          <path d="M 46.5 57.5 Q 50 61 53.5 57.5" stroke="#0f172a" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+          {/* Mini IOIS Tag */}
+          <rect x="26" y="74" width="48" height="16" rx="6" fill="#0f172a" stroke="#fbbf24" strokeWidth="1.5" />
           <text
             x="50"
-            y="52"
+            y="85"
             textAnchor="middle"
-            fill="url(#badgeGoldDisc)"
-            fontSize="15"
+            fill="#fef08a"
+            fontSize="9.5"
             fontFamily="system-ui, sans-serif"
             fontWeight="900"
             letterSpacing="1"
           >
             IOIS
           </text>
-          <text
-            x="50"
-            y="62"
-            textAnchor="middle"
-            fill="#34d399"
-            fontSize="6"
-            fontFamily="system-ui, sans-serif"
-            fontWeight="800"
-            letterSpacing="1.5"
-          >
-            INDIA
-          </text>
         </svg>
       </div>
     );
   }
 
-  // Variant: 'full' or 'seal' (State-of-the-Art Luxury Vector Emblem)
+  // Variant: 'full' or 'seal' — IOIS GAMING INDIA Mascot Starburst Shield Emblem
   return (
-    <div 
+    <div
       className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
       style={{ width: pixelSize, height: pixelSize }}
     >
-      <svg
-        viewBox="0 0 240 240"
-        className="w-full h-full drop-shadow-2xl"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
+      <svg viewBox="0 0 240 240" className="w-full h-full drop-shadow-2xl" fill="none" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          {/* Metallic Gold Shader */}
-          <radialGradient id="goldRadial" cx="35%" cy="30%" r="75%">
+          <radialGradient id="igFullGold" cx="35%" cy="30%" r="75%">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="18%" stopColor="#fef3c7" />
-            <stop offset="45%" stopColor="#f59e0b" />
-            <stop offset="80%" stopColor="#b45309" />
-            <stop offset="100%" stopColor="#451a03" />
+            <stop offset="22%" stopColor="#fef08a" />
+            <stop offset="55%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#b45309" />
           </radialGradient>
-
-          {/* Pure Tiranga Ribbon Gradient */}
-          <linearGradient id="tirangaAura" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#ff7700" />
-            <stop offset="35%" stopColor="#ff9933" />
+          <linearGradient id="igFullCyan" x1="20%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stopColor="#38bdf8" />
+            <stop offset="55%" stopColor="#0ea5e9" />
+            <stop offset="100%" stopColor="#0369a1" />
+          </linearGradient>
+          <linearGradient id="igTiranga" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#ff9933" />
             <stop offset="50%" stopColor="#ffffff" />
-            <stop offset="65%" stopColor="#10b981" />
-            <stop offset="100%" stopColor="#047857" />
+            <stop offset="100%" stopColor="#138808" />
           </linearGradient>
-
-          {/* Deep Obsidian Core */}
-          <linearGradient id="obsidianCore" x1="20%" y1="0%" x2="80%" y2="100%">
-            <stop offset="0%" stopColor="#0f172a" />
-            <stop offset="50%" stopColor="#020617" />
-            <stop offset="100%" stopColor="#090d16" />
-          </linearGradient>
-
-          {/* Inner Glow */}
-          <linearGradient id="shieldSheen" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.4" />
-            <stop offset="40%" stopColor="#f59e0b" stopOpacity="0.1" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0.6" />
+          <linearGradient id="igCoreSky" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#1e1b4b" />
+            <stop offset="50%" stopColor="#0f172a" />
+            <stop offset="100%" stopColor="#082f49" />
           </linearGradient>
         </defs>
 
-        {/* Outer 3D Gold Serrated Medallion Ring */}
-        <circle cx="120" cy="120" r="114" fill="url(#goldRadial)" filter="drop-shadow(0 8px 16px rgba(0,0,0,0.6))" />
-        <circle cx="120" cy="120" r="106" fill="url(#obsidianCore)" stroke="url(#tirangaAura)" strokeWidth="2.5" />
-
-        {/* Circular Micro-Text Security Track */}
-        <path
-          id="ioisCurvedTextPath"
-          d="M 120, 24 A 96,96 0 1,1 119.9, 24"
-          fill="none"
-        />
-        <text fill="#fef3c7" fontSize="8.5" fontFamily="monospace" fontWeight="900" letterSpacing="3.5">
-          <textPath href="#ioisCurvedTextPath" startOffset="50%" textAnchor="middle">
-            ★ INDIAN ONLINE INTEGRATED SERVICES ★ IOIS 2026 ★ OFFICIAL PLATFORM ★
-          </textPath>
-        </text>
-
-        {/* Inner Guilloche Security Circle */}
-        <circle cx="120" cy="120" r="82" fill="url(#obsidianCore)" stroke="#f59e0b" strokeWidth="1.2" strokeDasharray="3 3" />
-
-        {/* 24-Spoke Radiant Starburst Chakra */}
-        {Array.from({ length: 24 }).map((_, i) => (
-          <line
-            key={i}
-            x1="120"
-            y1="120"
-            x2={120 + 78 * Math.cos((i * 15 * Math.PI) / 180)}
-            y2={120 + 78 * Math.sin((i * 15 * Math.PI) / 180)}
-            stroke="#f59e0b"
-            strokeWidth="0.8"
-            opacity="0.35"
-          />
-        ))}
-
-        {/* Majestic 3D Heraldic Central Shield */}
-        <path
-          d="M 120 48 L 168 68 L 168 126 C 168 162 120 196 120 196 C 120 196 72 162 72 126 L 72 68 Z"
-          fill="url(#goldRadial)"
-          filter="drop-shadow(0 6px 12px rgba(0,0,0,0.7))"
-        />
-        <path
-          d="M 120 54 L 162 72 L 162 124 C 162 156 120 188 120 188 C 120 188 78 156 78 124 L 78 72 Z"
-          fill="url(#obsidianCore)"
-          stroke="#ffffff"
-          strokeWidth="1.2"
+        {/* Outer 10-Point Golden Starburst Crest */}
+        <polygon
+          points="120,8 145,35 182,24 185,62 220,79 200,113 224,143 190,164 195,202 157,199 135,230 105,208 69,224 62,186 24,183 38,146 12,119 42,93 30,57 68,54 83,18 116,35"
+          fill="url(#igFullGold)"
+          stroke="#0f172a"
+          strokeWidth="4"
+          filter="drop-shadow(0 8px 16px rgba(0,0,0,0.45))"
         />
 
-        {/* Subtle Tricolor Flag Shield Divider */}
+        {/* Inner Deep Space Gaming Disc */}
+        <circle cx="120" cy="118" r="82" fill="url(#igCoreSky)" stroke="url(#igTiranga)" strokeWidth="3.5" />
+
+        {/* Decorative Sparkles */}
+        <circle cx="62" cy="74" r="3" fill="#fef08a" opacity="0.9" />
+        <circle cx="180" cy="70" r="2.5" fill="#38bdf8" opacity="0.9" />
+        <circle cx="176" cy="150" r="3" fill="#f472b6" opacity="0.9" />
+
+        {/* Floating Crown above Mascot */}
+        <path d="M 98 46 L 105 32 L 120 42 L 135 32 L 142 46 Z" fill="url(#igFullGold)" stroke="#0f172a" strokeWidth="2.2" />
+
+        {/* Playful Cyan Gaming Mascot */}
         <path
-          d="M 120 56 L 160 73 L 160 88 L 120 88 Z"
-          fill="#ff9933"
-          opacity="0.85"
-        />
-        <path
-          d="M 120 88 L 160 88 L 160 102 L 120 102 Z"
-          fill="#ffffff"
-          opacity="0.9"
-        />
-        <path
-          d="M 120 102 L 160 102 L 160 120 C 160 134 146 150 120 162 Z"
-          fill="#138808"
-          opacity="0.85"
+          d="M 66 154 C 66 96 84 64 116 64 C 119 52 132 51 134 64 C 158 67 174 96 174 154 L 174 170 C 158 182 139 188 120 188 C 101 188 82 182 66 170 Z"
+          fill="url(#igFullCyan)"
+          stroke="#0f172a"
+          strokeWidth="4.5"
         />
 
-        {/* Shield Glass Sheen Overlay */}
-        <path
-          d="M 120 54 L 162 72 L 162 124 C 162 156 120 188 120 188 C 120 188 78 156 78 124 L 78 72 Z"
-          fill="url(#shieldSheen)"
-        />
+        {/* Mascot Visor / Face */}
+        <rect x="81" y="92" width="78" height="48" rx="22" fill="#ffffff" stroke="#0f172a" strokeWidth="3.2" />
+        {/* Left Bright Eye */}
+        <circle cx="101" cy="113" r="7.5" fill="#0f172a" />
+        <circle cx="98.5" cy="110" r="2.4" fill="#ffffff" />
+        {/* Right Playful Wink */}
+        <path d="M 129 107 L 143 113 L 129 119" stroke="#0f172a" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Happy Blush & Smile */}
+        <ellipse cx="92" cy="126" rx="4.5" ry="2.5" fill="#f472b6" opacity="0.7" />
+        <ellipse cx="148" cy="126" rx="4.5" ry="2.5" fill="#f472b6" opacity="0.7" />
+        <path d="M 111 124 Q 120 132 129 124" stroke="#0f172a" strokeWidth="3.5" strokeLinecap="round" fill="none" />
 
-        {/* Golden Central IOIS Emblem Typography */}
+        {/* Bottom Ribbon: IOIS GAMING INDIA */}
+        <path
+          d="M 28 180 L 52 168 L 188 168 L 212 180 L 198 206 L 184 198 L 56 198 L 42 206 Z"
+          fill="url(#igFullGold)"
+          stroke="#0f172a"
+          strokeWidth="3"
+        />
+        <rect x="54" y="171" width="132" height="24" rx="8" fill="#0f172a" />
         <text
           x="120"
-          y="124"
-          textAnchor="middle"
-          fill="#ffffff"
-          fontSize="30"
-          fontFamily="system-ui, -apple-system, sans-serif"
-          fontWeight="900"
-          letterSpacing="2.5"
-          filter="drop-shadow(0 2px 4px rgba(0,0,0,0.9))"
-        >
-          IOIS
-        </text>
-
-        <text
-          x="120"
-          y="142"
+          y="186.5"
           textAnchor="middle"
           fill="#fef08a"
-          fontSize="9.5"
+          fontSize="12"
           fontFamily="system-ui, sans-serif"
           fontWeight="900"
-          letterSpacing="2"
+          letterSpacing="1.2"
         >
-          DIGITAL PORTAL
+          IOIS GAMING INDIA
         </text>
-
-        {/* Lower Banner Ribbon */}
-        <g transform="translate(0, 10)">
-          <path
-            d="M 40 188 L 65 178 L 175 178 L 200 188 L 185 204 L 172 196 L 68 196 L 55 204 Z"
-            fill="url(#goldRadial)"
-            stroke="#ffffff"
-            strokeWidth="1.2"
-            filter="drop-shadow(0 4px 8px rgba(0,0,0,0.5))"
-          />
-          <text
-            x="120"
-            y="192"
-            textAnchor="middle"
-            fill="#0f172a"
-            fontSize="8.5"
-            fontFamily="system-ui, sans-serif"
-            fontWeight="900"
-            letterSpacing="1.2"
-          >
-            SWAVALAMBAN • INCENTIVE
-          </text>
-        </g>
       </svg>
     </div>
   );

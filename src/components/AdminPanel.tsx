@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { UserProfile, HelpTicket } from '../types';
 import { PLANS, FREE_GAMER_PLAN, getPlanById } from '../data/plansData';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
 import { 
   getAllUsers, 
   fetchUsersFromServer,
@@ -2068,7 +2069,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                       >
                         <div className="w-11 h-11 rounded-xl overflow-hidden border border-amber-400/60 shrink-0 bg-slate-900">
                           <img
-                            src={u.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
+                            src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
                             alt={u.fullName}
                             className="w-full h-full object-cover"
                           />
@@ -2279,7 +2280,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                                 title="पूरी प्रोफाइल देखने हेतु क्लिक करें"
                               >
                                 <div className="w-10 h-10 rounded-xl overflow-hidden border border-amber-400/60 shrink-0 bg-slate-900 shadow-sm">
-                                  <img src={u.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt={u.fullName} className="w-full h-full object-cover" />
+                                  <img src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt={u.fullName} className="w-full h-full object-cover" />
                                 </div>
                                 <div>
                                   <div className="font-bold text-white text-sm group-hover:text-amber-300 transition flex items-center gap-1.5">
@@ -2559,7 +2560,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                 <div className="p-5 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 rounded-2xl border-2 border-amber-400/80 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-amber-400 shrink-0">
-                      <img src={rootUser.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt="" className="w-full h-full object-cover" />
+                      <img src={rootUser.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt="" className="w-full h-full object-cover" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -2656,7 +2657,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
 
                             <div className="flex items-center gap-3">
                               <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-700 shrink-0">
-                                <img src={item.user.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt="" className="w-full h-full object-cover" />
+                                <img src={item.user.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt="" className="w-full h-full object-cover" />
                               </div>
                               <div className="overflow-hidden">
                                 <div className="font-bold text-white text-xs truncate">{item.user.fullName}</div>
@@ -2873,7 +2874,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                         }`}
                       >
                         <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 shrink-0">
-                          <img src={u.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt="" className="w-full h-full object-cover" />
+                          <img src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt="" className="w-full h-full object-cover" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between">
@@ -3060,7 +3061,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                 <div className="flex items-center gap-4">
                   <div className="relative shrink-0">
                     <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-amber-400 bg-slate-950 shadow-xl">
-                      <img src={inspectedUser.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt="" className="w-full h-full object-cover" />
+                      <img src={inspectedUser.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt="" className="w-full h-full object-cover" />
                     </div>
                     <div className="absolute -bottom-1 -right-1 p-1 rounded-full bg-slate-950 border border-amber-400">
                       <UserCheck className="w-3.5 h-3.5 text-amber-400" />
@@ -3690,7 +3691,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                           return (
                             <div key={m.userId} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-3">
                               <div className="w-9 h-9 rounded-lg overflow-hidden border border-slate-700 bg-slate-900 shrink-0">
-                                <img src={m.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt="" className="w-full h-full object-cover" />
+                                <img src={m.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt="" className="w-full h-full object-cover" />
                               </div>
                               <div className="min-w-0 flex-1 text-xs">
                                 <div className="font-bold text-white truncate">{m.fullName}</div>
@@ -5248,7 +5249,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-transparent p-3.5 rounded-xl border border-amber-500/30">
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-xl overflow-hidden border-2 border-amber-400/80 bg-slate-900 shrink-0 shadow-md">
-                      <img src={selectedFormUser.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt={selectedFormUser.fullName} className="w-full h-full object-cover" />
+                      <img src={selectedFormUser.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt={selectedFormUser.fullName} className="w-full h-full object-cover" />
                     </div>
                     <div>
                       <div className="text-xs text-amber-300 font-bold uppercase tracking-wider">IOIS INDIA OFFICIALLY REGISTERED</div>
@@ -5729,7 +5730,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                             >
                               <div className="w-10 h-10 rounded-xl overflow-hidden border border-amber-400/60 shrink-0 bg-slate-900">
                                 <img
-                                  src={u.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
+                                  src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
                                   alt={u.fullName}
                                   className="w-full h-full object-cover"
                                 />
@@ -5838,7 +5839,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                                 title="प्रोफाइल जांचें"
                               >
                                 <div className="w-9 h-9 rounded-xl overflow-hidden border border-amber-400/60 shrink-0 bg-slate-900 shadow-sm">
-                                  <img src={u.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt={u.fullName} className="w-full h-full object-cover" />
+                                  <img src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt={u.fullName} className="w-full h-full object-cover" />
                                 </div>
                                 <div>
                                   <div className="font-bold text-white text-xs group-hover:text-amber-300 transition">

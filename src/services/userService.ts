@@ -1,4 +1,5 @@
-import { UserProfile, HelpTicket, KnowledgeItem, AdminPrivateMessage, WithdrawalRecord } from '../types';
+import { UserProfile, HelpTicket, KnowledgeItem, AdminPrivateMessage, WithdrawalRecord, DEFAULT_PRIVACY_SETTINGS } from '../types';
+import { DEFAULT_AVATAR_SVG, PRESET_AVATARS } from '../utils/defaultAvatar';
 import { PLANS, getPlanById } from '../data/plansData';
 import { db } from '../lib/firebase';
 import {
@@ -566,6 +567,17 @@ export const mergeUserLists = (...lists: (UserProfile[] | undefined | null)[]): 
         merged.passwordProtected = Boolean(cleanInput.passwordProtected || existing.passwordProtected || merged.password);
         merged.verifiedAt = cleanInput.verifiedAt || existing.verifiedAt;
         merged.rejectionReason = cleanInput.rejectionReason || existing.rejectionReason;
+        const existingLoginMs = existing.lastLoginAt ? new Date(existing.lastLoginAt).getTime() : 0;
+        const incomingLoginMs = cleanInput.lastLoginAt ? new Date(cleanInput.lastLoginAt).getTime() : 0;
+        if (existingLoginMs > incomingLoginMs && existing.activeSessionToken) {
+          merged.activeSessionToken = existing.activeSessionToken;
+          merged.lastLoginDevice = existing.lastLoginDevice || merged.lastLoginDevice;
+          merged.lastLoginAt = existing.lastLoginAt;
+        } else if (incomingLoginMs >= existingLoginMs && cleanInput.activeSessionToken) {
+          merged.activeSessionToken = cleanInput.activeSessionToken;
+          merged.lastLoginDevice = cleanInput.lastLoginDevice || merged.lastLoginDevice;
+          merged.lastLoginAt = cleanInput.lastLoginAt || merged.lastLoginAt;
+        }
         merged.registrationFormData =
           existing.registrationFormData || cleanInput.registrationFormData
             ? { ...(existing.registrationFormData || {}), ...(cleanInput.registrationFormData || {}) }
@@ -1110,6 +1122,11 @@ if (typeof window !== 'undefined') {
   void hydrateUsersFromIdb();
 }
 
+export const hydrateCurrentUserAsync = async (): Promise<UserProfile | null> => {
+  await hydrateUsersFromIdb();
+  return getCurrentUser();
+};
+
 export const getAllUsers = (): UserProfile[] => {
   if (typeof window === 'undefined') return INITIAL_DEMO_USERS;
   if (memoryUsers !== null) {
@@ -1147,7 +1164,7 @@ export const OFFICIAL_ROOT_SPONSOR_USER: UserProfile = {
   password: '',
   paymentStatus: 'approved',
   createdAt: '2026-01-01T00:00:00.000Z',
-  photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+  photoUrl: DEFAULT_AVATAR_SVG,
   payoutUpi: '8877490845@spicepay',
   state: 'बिहार (IN)',
   address: 'Patna, Bihar, India',
@@ -1168,7 +1185,7 @@ export const ACC_LEGACY_SPONSOR_USER: UserProfile = {
   password: '',
   paymentStatus: 'approved',
   createdAt: '2026-01-01T00:00:00.000Z',
-  photoUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80',
+  photoUrl: PRESET_AVATARS[1].url,
   payoutUpi: '8877490845@spicepay',
   state: 'बिहार (IN)',
   address: 'Patna, Bihar, India',
@@ -2517,12 +2534,12 @@ export const registerNewUserAsync = async (
       userId,
       xp: isFreeGamer ? 50 : 25,
       level: 1,
-      coins: isFreeGamer ? 100 : 50,
+      coins: 0,
       wins: 0,
       gamesPlayed: 0,
       voiceMinutes: 0,
       partyHosted: 0,
-      streakDays: 1,
+      streakDays: 0,
       badges: [isFreeGamer ? 'free_gamer_pass' : 'verified_member'],
       updatedAt: nowIso,
     },
@@ -3728,17 +3745,60 @@ export const checkActiveSessionAsync = async (userId: string): Promise<SessionVa
 
 export const subscribeToSessionValidity = (
   userId: string,
-  onKickedOut: (info: { newDevice?: string; newLoginAt?: string }) => void
+  onKickedOut: (info: { newDevice?: string; newLoginAt?: string }) => void,
+  clientLastLoginAt?: string
 ): (() => void) => {
   if (!userId) return () => {};
   const cleanId = userId.trim().toUpperCase();
+  const subscribedAtMs = Date.now();
+  const clientLoginMs = clientLastLoginAt ? new Date(clientLastLoginAt).getTime() : 0;
   let kicked = false;
+  let disposed = false;
+  let mismatchStrikes = 0;
   let unsubscribeSnap = () => {};
 
   const triggerKick = (info: { newDevice?: string; newLoginAt?: string }) => {
-    if (kicked) return;
+    if (kicked || disposed) return;
     kicked = true;
     onKickedOut(info);
+  };
+
+  const verifyWithServer = async (): Promise<void> => {
+    if (kicked || disposed) return;
+    // Allow 10s post-login/post-mount grace window for async persistence to settle
+    if (Date.now() - subscribedAtMs < 10_000) return;
+    const localToken = getDeviceSessionToken();
+    if (!localToken) return;
+    try {
+      const res = await fetch('/api/users/session-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: cleanId,
+          sessionToken: localToken,
+          clientLastLoginAt: clientLastLoginAt || undefined,
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.valid === false) {
+        const serverLoginMs = data.newLoginAt ? new Date(data.newLoginAt).getTime() : 0;
+        // Ignore stale server records whose login timestamp is NOT strictly newer than current login
+        if (clientLoginMs > 0 && serverLoginMs > 0 && serverLoginMs <= clientLoginMs + 2000) {
+          mismatchStrikes = 0;
+          return;
+        }
+        mismatchStrikes += 1;
+        if (mismatchStrikes >= 2) {
+          triggerKick({
+            newDevice: data.newDevice || 'अन्य नया डिवाइस',
+            newLoginAt: data.newLoginAt,
+          });
+        }
+      } else {
+        mismatchStrikes = 0;
+      }
+    } catch {}
   };
 
   if (db && !isFirestoreInQuotaCooldown()) {
@@ -3746,15 +3806,18 @@ export const subscribeToSessionValidity = (
       unsubscribeSnap = onSnapshot(
         doc(db, 'users', cleanId),
         (snap) => {
-          if (snap.metadata?.fromCache) return;
+          if (snap.metadata?.fromCache || Date.now() - subscribedAtMs < 10_000) return;
           const localToken = getDeviceSessionToken();
           if (!snap.exists() || !localToken) return;
           const data = snap.data() as UserProfile;
-          if (data?.activeSessionToken && data.activeSessionToken !== localToken) {
-            triggerKick({
-              newDevice: data.lastLoginDevice || 'नया डिवाइस',
-              newLoginAt: data.lastLoginAt,
-            });
+          const remoteLoginMs = data?.lastLoginAt ? new Date(data.lastLoginAt).getTime() : 0;
+          if (
+            data?.activeSessionToken &&
+            data.activeSessionToken !== localToken &&
+            (!clientLoginMs || !remoteLoginMs || remoteLoginMs > clientLoginMs + 2000)
+          ) {
+            // Verify against authoritative server endpoint before kicking so stale Firestore docs never trigger false alerts
+            void verifyWithServer();
           }
         },
         (err) => {
@@ -3765,29 +3828,13 @@ export const subscribeToSessionValidity = (
   }
 
   // Poll server session-check every 15s (zero Firestore reads; skip when tab hidden)
-  const interval = setInterval(async () => {
-    if (kicked || (typeof document !== 'undefined' && document.hidden)) return;
-    const localToken = getDeviceSessionToken();
-    if (!localToken) return;
-    try {
-      const res = await fetch('/api/users/session-check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: cleanId, sessionToken: localToken }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.valid === false) {
-          triggerKick({
-            newDevice: data.newDevice || 'अन्य नया डिवाइस',
-            newLoginAt: data.newLoginAt,
-          });
-        }
-      }
-    } catch {}
+  const interval = setInterval(() => {
+    if (kicked || disposed || (typeof document !== 'undefined' && document.hidden)) return;
+    void verifyWithServer();
   }, 15000);
 
   return () => {
+    disposed = true;
     unsubscribeSnap();
     clearInterval(interval);
   };
@@ -3878,19 +3925,11 @@ export const registerMemberBySponsorAsync = async (
     paymentScreenshotUrl: payload.paymentScreenshotUrl || '',
     googleDrivePaymentLink: payload.googleDrivePaymentLink?.trim() || undefined,
     role: payload.role?.trim() || 'Verified Elite Member',
-    photoUrl:
-      payload.photoUrl?.trim() ||
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+    photoUrl: payload.photoUrl?.trim() || DEFAULT_AVATAR_SVG,
     googleDrivePhotoLink: payload.googleDrivePhotoLink?.trim() || undefined,
     paymentStatus: 'pending',
     createdAt: new Date().toISOString(),
-    privacySettings: {
-      showFullName: true,
-      showMobile: false,
-      showEmail: false,
-      showPhoto: true,
-      showLocation: true,
-    },
+    privacySettings: { ...DEFAULT_PRIVACY_SETTINGS },
   };
 
   let createdUser = draftUser;

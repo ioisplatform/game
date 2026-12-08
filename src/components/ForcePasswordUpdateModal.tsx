@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
 import { UserProfile } from '../types';
 import { forceUpdatePasswordAsync } from '../services/userService';
-import { ShieldCheck, LockKeyhole, Eye, EyeOff, KeyRound, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, LockKeyhole, Eye, EyeOff, KeyRound, AlertTriangle, CheckCircle2, LogOut } from 'lucide-react';
 
 interface ForcePasswordUpdateModalProps {
   user: UserProfile;
   onUpdated: (updatedUser: UserProfile) => void;
+  onSwitchAccount?: () => void;
 }
 
 export const ForcePasswordUpdateModal: React.FC<ForcePasswordUpdateModalProps> = ({
   user,
   onUpdated,
+  onSwitchAccount,
 }) => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -50,7 +52,7 @@ export const ForcePasswordUpdateModal: React.FC<ForcePasswordUpdateModalProps> =
 
   return (
     <div
-      className="fixed inset-0 z-[1150] bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[1200] bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
     >
@@ -154,6 +156,19 @@ export const ForcePasswordUpdateModal: React.FC<ForcePasswordUpdateModalProps> =
             <ShieldCheck className="w-3 h-3 text-cyan-400" />
             <span>अपडेट होते ही स्पॉन्सर का एक्सेस स्थायी रूप से बंद हो जाएगा</span>
           </p>
+
+          {onSwitchAccount && (
+            <div className="pt-1 border-t border-slate-800 text-center">
+              <button
+                type="button"
+                onClick={onSwitchAccount}
+                className="text-[11px] font-bold text-slate-400 hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <LogOut className="w-3 h-3" />
+                <span>लॉगआउट करें / दूसरा खाता चुनें</span>
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>

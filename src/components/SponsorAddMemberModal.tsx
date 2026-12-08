@@ -16,6 +16,8 @@ import {
 } from '../services/userService';
 import { SmartFileUpload } from './SmartFileUpload';
 import { Plan3DSelector } from './Plan3DSelector';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 import QRCode from 'qrcode';
 import {
   X,
@@ -72,9 +74,7 @@ export const SponsorAddMemberModal: React.FC<SponsorAddMemberModalProps> = ({
     available?: boolean;
     msg?: string;
   }>({ checking: false });
-  const [photoUrl, setPhotoUrl] = useState(
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80'
-  );
+  const [photoUrl, setPhotoUrl] = useState(DEFAULT_AVATAR_SVG);
   const [googleDrivePhotoLink, setGoogleDrivePhotoLink] = useState('');
   const [tempPassword, setTempPassword] = useState('');
   const [confirmTempPassword, setConfirmTempPassword] = useState('');
@@ -124,6 +124,15 @@ export const SponsorAddMemberModal: React.FC<SponsorAddMemberModalProps> = ({
   useEffect(() => {
     if (initialPlanId) setSelectedPlanId(initialPlanId);
   }, [initialPlanId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     const clean = username.trim().toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
@@ -252,9 +261,7 @@ export const SponsorAddMemberModal: React.FC<SponsorAddMemberModalProps> = ({
     setDuplicateMsg('');
     setRole('Verified Elite Member');
     setUsername('');
-    setPhotoUrl(
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80'
-    );
+    setPhotoUrl(DEFAULT_AVATAR_SVG);
     setGoogleDrivePhotoLink('');
     setTempPassword('');
     setConfirmTempPassword('');
@@ -373,7 +380,7 @@ export const SponsorAddMemberModal: React.FC<SponsorAddMemberModalProps> = ({
     if (!createdMember) return;
     const text = encodeURIComponent(buildSlipText(createdMember));
     const url = `https://wa.me/91${createdMember.mobileNumber}?text=${text}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    openExternalUrlSafe(url);
   };
 
   const previewDigitalId = fullName.trim()

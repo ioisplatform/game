@@ -20,13 +20,22 @@ export interface UserPrivacySettings {
 export const DEFAULT_PRIVACY_SETTINGS: UserPrivacySettings = {
   showFullName: true,
   showUsername: true,
-  showPhoto: true,
-  showPlan: true,
-  showLocation: true,
+  showPhoto: false,
+  showPlan: false,
+  showLocation: false,
   showMobile: false,
   showEmail: false,
   showUpi: false,
 };
+
+export type ScreenBgKind = 'default' | 'natural' | 'live' | 'custom';
+
+export interface ScreenBackgroundConfig {
+  kind: ScreenBgKind;
+  presetId?: string;
+  customUrl?: string;
+  dimOpacity?: number;
+}
 
 export interface CustomMarketingTemplate {
   id: string;
@@ -76,6 +85,22 @@ export interface UserProfile {
   registrationFormData?: Record<string, any>;
   privacySettings?: UserPrivacySettings;
   profileFrameId?: string;
+  // Cross-device synced UI look, per-screen backgrounds & active room
+  themeMode?: 'dark' | 'light';
+  themePreset?:
+    | 'starry-castle'
+    | 'neon-heart'
+    | 'royal-celebration'
+    | 'cinema-watch'
+    | 'royal-gold'
+    | 'ocean-blue'
+    | 'emerald-green'
+    | 'crimson-ruby'
+    | 'amethyst-purple'
+    | 'midnight-dark';
+  textScaling?: 'compact' | 'auto-adjust';
+  screenBackgrounds?: Record<string, ScreenBackgroundConfig>;
+  activeRoomId?: string;
   // Single-device security & sponsor-assisted onboarding
   mustChangePassword?: boolean;
   registeredBySponsorId?: string;
@@ -110,6 +135,10 @@ export interface GamerProgress {
   partyHosted: number;
   streakDays: number;
   lastCheckInDate?: string;
+  weeklyStreakDay?: number;
+  lastWeeklyClaimDate?: string;
+  weeklyPopupSeenDate?: string;
+  recentlyPlayed?: string[];
   badges: string[];
   updatedAt: string;
 }

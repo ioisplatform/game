@@ -65,6 +65,7 @@ interface PagePopupModalProps {
   sponsorReferralId?: string;
   initialRoomTarget?: string | null;
   onRegisterSuccess: (user: UserProfile) => void;
+  onUserUpdated?: (user: UserProfile) => void;
 }
 
 export const PagePopupModal: React.FC<PagePopupModalProps> = ({
@@ -81,7 +82,8 @@ export const PagePopupModal: React.FC<PagePopupModalProps> = ({
   onSelectPlanForRegister,
   sponsorReferralId,
   initialRoomTarget,
-  onRegisterSuccess
+  onRegisterSuccess,
+  onUserUpdated,
 }) => {
   // Lock body scroll when popup is open
   useEffect(() => {
@@ -152,7 +154,19 @@ export const PagePopupModal: React.FC<PagePopupModalProps> = ({
       case 'maps-explorer':
         return { title: 'IOIS लोकेशन व केंद्र खोजक (Google Maps)', subtitle: 'भारत में शहर, पता व IOIS सहायता केंद्रों की लाइव लोकेशन खोजें', icon: MapPin, color: 'text-rose-400' };
       case 'gaming-club':
-        return { title: 'IOIS PLAY INDIA — गेम्स, वॉइस व पार्टी क्लब', subtitle: 'Draw & Guess, Who\'s the Spy, Mic Grab, Space Werewolf, Party Club (Free ₹0)', icon: Gamepad2, color: 'text-emerald-400' };
+        return currentUser
+          ? {
+              title: 'IOIS GAMING INDIA — लाइव गेम्स व वॉइस रूम',
+              subtitle: 'Who\'s the Spy, Space Werewolf, Ludo, Hide & Seek, Voice Room (Free ₹0)',
+              icon: Gamepad2,
+              color: 'text-sky-400',
+            }
+          : {
+              title: 'IOIS GAMING INDIA — फ्री गेमिंग जॉइन / लॉगिन',
+              subtitle: 'सिर्फ गेमिंग के लिए ₹0 फ्री रजिस्ट्रेशन करें या असली IOIS हेतु IOISPLATFORM.github.io पर जाएं',
+              icon: Gamepad2,
+              color: 'text-amber-400',
+            };
       default:
         return { title: 'IOIS डिजिटल सेवा', subtitle: 'आधिकारिक डिजिटल सेवा पोर्टल', icon: Sparkles, color: 'text-amber-400' };
     }
@@ -176,17 +190,17 @@ export const PagePopupModal: React.FC<PagePopupModalProps> = ({
         }`}
         style={{
           backgroundColor: 'var(--surface-bg)',
-          borderColor: page === 'gaming-club' ? '#f59e0b' : 'var(--btn-border)',
+          borderColor: page === 'gaming-club' ? 'var(--accent-color, #f59e0b)' : 'var(--btn-border)',
           color: 'var(--text-primary)',
         }}
       >
         {page === 'gaming-club' && (
-          <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-rose-500 via-amber-400 via-emerald-400 via-sky-400 to-purple-500" />
+          <div className="h-1.5 w-full shrink-0 bg-[linear-gradient(90deg,#f43f5e_0%,#f59e0b_25%,#10b981_50%,#0ea5e9_75%,#a855f7_100%)]" />
         )}
         
         {/* Sticky Popup Header with Icon, Title, and 3D Close Button */}
         <div 
-          className="px-3.5 sm:px-6 py-3 sm:py-3.5 border-b flex items-center justify-between gap-3 shrink-0 transition-colors duration-200"
+          className="px-3.5 sm:px-6 py-3 sm:py-3.5 border-b flex items-center justify-between gap-2.5 sm:gap-3 shrink-0 transition-colors duration-200"
           style={{
             backgroundColor: 'var(--card-bg)',
             borderColor: 'var(--btn-border)',
@@ -195,28 +209,26 @@ export const PagePopupModal: React.FC<PagePopupModalProps> = ({
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div
               className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 shadow-md ${
-                page === 'gaming-club'
+                page === 'gaming-club' && currentUser
                   ? 'logo-3d-box-rainbow border border-white/80'
                   : 'logo-3d-box border border-amber-400/80'
               }`}
             >
-              <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${page === 'gaming-club' ? 'text-black' : info.color}`} />
+              <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${page === 'gaming-club' && currentUser ? 'text-black' : info.color}`} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h3
-                  className={`text-sm sm:text-base md:text-lg font-black truncate ${
-                    page === 'gaming-club' ? 'text-rainbow-glow-3d' : ''
-                  }`}
-                  style={page === 'gaming-club' ? undefined : { color: 'var(--text-primary)' }}
+                  className="text-sm sm:text-base md:text-lg font-black truncate"
+                  style={{ color: 'var(--text-primary)' }}
                 >
                   {info.title}
                 </h3>
-                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-black uppercase shrink-0">
-                  ● INSTANT ACTIVE
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-500 text-[10px] font-black uppercase shrink-0">
+                  {page === 'gaming-club' && !currentUser ? '🔒 JOIN / LOGIN' : '● INSTANT ACTIVE'}
                 </span>
               </div>
-              <p className="text-[10px] sm:text-xs truncate hidden xs:block opacity-80" style={{ color: 'var(--text-secondary)' }}>
+              <p className="text-[10px] sm:text-xs truncate hidden xs:block opacity-85" style={{ color: 'var(--text-secondary)' }}>
                 {info.subtitle}
               </p>
             </div>
@@ -240,11 +252,11 @@ export const PagePopupModal: React.FC<PagePopupModalProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={() => onOpenRegister(1)}
-                  className="hidden md:flex btn-3d-gold px-3 py-1.5 rounded-xl text-xs font-black items-center gap-1.5 shadow cursor-pointer"
+                  onClick={() => onOpenRegister(page === 'gaming-club' ? 0 : 1)}
+                  className="flex btn-3d-gold px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black items-center gap-1 sm:gap-1.5 shadow cursor-pointer whitespace-nowrap"
                 >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>ज्वाइन करें</span>
+                  <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>{page === 'gaming-club' ? 'फ्री ज्वाइन (₹0)' : 'ज्वाइन करें'}</span>
                 </button>
               )
             )}
@@ -390,6 +402,7 @@ export const PagePopupModal: React.FC<PagePopupModalProps> = ({
             <GamingPartyHub
               currentUser={currentUser}
               initialRoomTarget={initialRoomTarget}
+              onUserUpdated={onUserUpdated}
               onOpenFreeRegister={() => {
                 onClose();
                 onOpenRegister(0);

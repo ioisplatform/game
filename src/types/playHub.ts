@@ -37,12 +37,44 @@ export interface ReceivedGiftRecord {
   sentAt: string;
 }
 
+export interface MomentPostItem {
+  id: string;
+  userId: string;
+  fullName: string;
+  caption: string;
+  imageUrl?: string;
+  themeColor?: string;
+  likes: number;
+  createdAt: string;
+}
+
+export interface WeeklyRewardTier {
+  day: number;
+  coins: number;
+  label: string;
+  isMystery?: boolean;
+}
+
+export interface WeeklyRewardsStatus {
+  today: string;
+  claimedToday: boolean;
+  canClaimToday: boolean;
+  shouldAutoPopupToday: boolean;
+  activeDay: number;
+  coins: number;
+  lastWeeklyClaimDate?: string;
+  weeklyStreakDay?: number;
+  lastMysteryCoins?: number;
+  rewards: WeeklyRewardTier[];
+}
+
 export interface GamerProgressClient {
   userId: string;
   fullName: string;
   username?: string;
   photoUrl?: string;
   accountType?: 'free_gamer' | 'member';
+  country?: string;
   xp: number;
   level: number;
   rankTitle: string;
@@ -53,6 +85,12 @@ export interface GamerProgressClient {
   streakDays: number;
   lastCheckInDate?: string;
   lastSpinDate?: string;
+  weeklyStreakDay?: number;
+  lastWeeklyClaimDate?: string;
+  weeklyPopupSeenDate?: string;
+  lastMysteryCoins?: number;
+  recentlyPlayed?: string[];
+  moments?: MomentPostItem[];
   badges: string[];
   bio?: string;
   avatarPreset?: AvatarPreset;
@@ -88,17 +126,20 @@ export interface LeaderboardEntryClient {
   fullName: string;
   username?: string;
   photoUrl?: string;
+  country?: string;
   xp: number;
   level: number;
   rankTitle: string;
   wins: number;
-  coins: number;
   accountType?: 'free_gamer' | 'member';
   avatarPreset?: AvatarPreset;
   bio?: string;
   partnerName?: string;
   partnerDays?: number;
   giftsCount?: number;
+  giftsSummary?: Array<{ giftId: string; giftLabel: string; giftIcon: string; count: number }>;
+  moments?: MomentPostItem[];
+  badges?: string[];
   online?: boolean;
 }
 
@@ -112,6 +153,7 @@ export interface RoomSeatClient {
   muted: boolean;
   speaking: boolean;
   isHost?: boolean;
+  locked?: boolean;
 }
 
 export interface RoomParticipantClient {
@@ -323,6 +365,44 @@ export interface PartyRoomDetailClient extends PartyRoomSummaryClient {
       direction: 1 | -1;
       topCard: CardItem;
       lastAction: string;
+    };
+    tileConnect?: {
+      tiles: Array<{
+        id: number;
+        emoji: string;
+        matched: boolean;
+        matchedBy?: string;
+        matchedByName?: string;
+      }>;
+      selectedByUser: Record<string, number[]>;
+      scores: Array<{
+        userId: string;
+        fullName: string;
+        pairs: number;
+        score: number;
+        moves: number;
+      }>;
+      lastEvent: string;
+    };
+    reflexMath?: {
+      endsAt: number;
+      questionsByUser: Record<
+        string,
+        {
+          questionId: string;
+          prompt: string;
+          options: number[];
+        }
+      >;
+      scores: Array<{
+        userId: string;
+        fullName: string;
+        score: number;
+        correct: number;
+        total: number;
+        isBot?: boolean;
+      }>;
+      lastEvent: string;
     };
   };
 }

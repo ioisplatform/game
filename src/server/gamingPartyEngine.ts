@@ -4,6 +4,12 @@ import path from "path";
 import crypto from "crypto";
 import { Express, Request, Response } from "express";
 import { WebSocketServer, WebSocket } from "ws";
+import {
+  refreshLiveTriviaCache,
+  getCachedLiveTrivia,
+  fetchLiveExternalBrowserGames,
+  getExternalGamesCacheCount,
+} from "./liveExternalGameApi";
 
 export type RoomThemeId =
   | "starry_castle"
@@ -29,12 +35,24 @@ export interface ReceivedGiftRecord {
   sentAt: string;
 }
 
+export interface MomentPostData {
+  id: string;
+  userId: string;
+  fullName: string;
+  caption: string;
+  imageUrl?: string;
+  themeColor?: string;
+  likes: number;
+  createdAt: string;
+}
+
 export interface GamerProgressData {
   userId: string;
   fullName: string;
   username?: string;
   photoUrl?: string;
   accountType?: "free_gamer" | "member";
+  country?: string;
   xp: number;
   level: number;
   rankTitle: string;
@@ -45,6 +63,12 @@ export interface GamerProgressData {
   streakDays: number;
   lastCheckInDate?: string;
   lastSpinDate?: string;
+  weeklyStreakDay?: number;
+  lastWeeklyClaimDate?: string;
+  weeklyPopupSeenDate?: string;
+  lastMysteryCoins?: number;
+  recentlyPlayed?: string[];
+  moments?: MomentPostData[];
   badges: string[];
   bio?: string;
   avatarPreset?: AvatarPreset;
@@ -73,6 +97,7 @@ export interface RoomSeat {
   muted: boolean;
   speaking: boolean;
   isHost?: boolean;
+  locked?: boolean;
 }
 
 export interface RoomParticipant {
@@ -124,7 +149,9 @@ export type PartyGameType =
   | "oh_my_card"
   | "tic_tac_toe"
   | "quiz_battle"
-  | "color_arena";
+  | "color_arena"
+  | "tile_connect"
+  | "reflex_math";
 
 interface SpyPlayerInternal {
   userId: string;
@@ -299,6 +326,20 @@ interface PartyRoomState {
       topCard: CardItem;
       lastAction: string;
     };
+    tileConnect?: {
+      tiles: Array<{ id: number; emoji: string; matched: boolean; matchedBy?: string }>;
+      selectedByUser: Record<string, number | null>;
+      scores: Record<string, { userId: string; fullName: string; pairs: number; moves: number; score: number }>;
+      lastEvent: string;
+      startedAt: number;
+    };
+    reflexMath?: {
+      endsAt: number;
+      startedAt: number;
+      questionsByUser: Record<string, { questionId: string; prompt: string; options: number[]; correctAnswer: number }>;
+      scores: Record<string, { userId: string; fullName: string; score: number; correct: number; total: number; isBot?: boolean }>;
+      lastEvent: string;
+    };
   };
   quizTimer?: NodeJS.Timeout;
   colorTimer?: NodeJS.Timeout;
@@ -437,7 +478,7 @@ const KARAOKE_SONGS = [
     lyrics: [
       "चमकते सितारों के नीचे ये शाम सजती है ✨",
       "दोस्तों की महफिल में खुशियों की धुन बजती है 🎶",
-      "IOIS PLAY INDIA के मंच पर आज हर दिल गाएगा 🎤",
+      "IOIS GAMING INDIA के मंच पर आज हर दिल गाएगा 🎤",
       "जीत और दोस्ती का जश्न आसमान तक जाएगा 🚀",
     ],
   },
@@ -501,7 +542,7 @@ const KARAOKE_SONGS = [
       "हार के बाद ही जीत का असली मज़ा आता है 🏆",
       "जो डट के खेलता है वही चैंपियन कहलाता है ⭐",
       "दोस्तों का साथ हो तो हर बाज़ी आसान है 🤝",
-      "IOIS PLAY INDIA ही अपनी असली पहचान है 👑",
+      "IOIS GAMING INDIA ही अपनी असली पहचान है 👑",
     ],
   },
 ];
@@ -550,6 +591,20 @@ export function getRankTitle(level: number): string {
 function getTodayISTDateStr(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
+
+function getYesterdayISTDateStr(): string {
+  return new Date(Date.now() - 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+const WEEKLY_REWARD_SCHEDULE = [
+  { day: 1, coins: 15, label: "15", isMystery: false },
+  { day: 2, coins: 20, label: "20", isMystery: false },
+  { day: 3, coins: 25, label: "25", isMystery: false },
+  { day: 4, coins: 30, label: "30", isMystery: false },
+  { day: 5, coins: 35, label: "35", isMystery: false },
+  { day: 6, coins: 40, label: "40", isMystery: false },
+  { day: 7, coins: 0, label: "Mystery Gift", isMystery: true },
+];
 
 function createEmptySeats(count = 8): RoomSeat[] {
   return Array.from({ length: count }, (_, idx) => ({
@@ -613,6 +668,8 @@ export interface GamingEngineHooks {
   dataDir: string;
   loadUsers: () => any[];
   syncUserGamerStats: (userId: string, gamerStats: GamerProgressData) => void;
+  isMemberAuthorized?: (req: Request, targetUserId: string) => boolean;
+  isSafeImageUrl?: (url: string) => boolean;
 }
 
 export function initGamingAndPartyEngine(
@@ -679,18 +736,24 @@ export function initGamingAndPartyEngine(
             xp: baseXp,
             level,
             rankTitle: getRankTitle(level),
-            coins: Number(u.gamerStats?.coins ?? 120),
+            coins: Number(u.gamerStats?.coins ?? 0),
             wins: Number(u.gamerStats?.wins ?? 0),
             gamesPlayed: Number(u.gamerStats?.gamesPlayed ?? 0),
             voiceMinutes: Number(u.gamerStats?.voiceMinutes ?? 0),
-            streakDays: Number(u.gamerStats?.streakDays ?? 1),
+            streakDays: Number(u.gamerStats?.streakDays ?? 0),
             lastCheckInDate: u.gamerStats?.lastCheckInDate || "",
+            weeklyStreakDay: Number(u.gamerStats?.weeklyStreakDay ?? 0),
+            lastWeeklyClaimDate: u.gamerStats?.lastWeeklyClaimDate || "",
+            weeklyPopupSeenDate: u.gamerStats?.weeklyPopupSeenDate || "",
+            recentlyPlayed: Array.isArray(u.gamerStats?.recentlyPlayed) ? u.gamerStats.recentlyPlayed : [],
+            moments: [],
+            country: "India",
             badges: Array.isArray(u.gamerStats?.badges)
               ? u.gamerStats.badges
               : u.selectedPlanId === 0
               ? ["free_gamer_pass"]
               : ["iois_member"],
-            bio: u.bio || "Ready to play, sing & vibe on IOIS PLAY INDIA!",
+            bio: u.bio || "Ready to play, sing & vibe on IOIS GAMING INDIA!",
             avatarPreset: defaultPresetForId(uid),
             giftsReceived: [],
             updatedAt: new Date().toISOString(),
@@ -744,18 +807,24 @@ export function initGamingAndPartyEngine(
         xp: baseXp,
         level: lvl,
         rankTitle: getRankTitle(lvl),
-        coins: Number(userRec?.gamerStats?.coins ?? 120),
+        coins: Number(userRec?.gamerStats?.coins ?? 0),
         wins: Number(userRec?.gamerStats?.wins ?? 0),
         gamesPlayed: Number(userRec?.gamerStats?.gamesPlayed ?? 0),
         voiceMinutes: Number(userRec?.gamerStats?.voiceMinutes ?? 0),
-        streakDays: Number(userRec?.gamerStats?.streakDays ?? 1),
+        streakDays: Number(userRec?.gamerStats?.streakDays ?? 0),
         lastCheckInDate: userRec?.gamerStats?.lastCheckInDate || "",
+        weeklyStreakDay: Number(userRec?.gamerStats?.weeklyStreakDay ?? 0),
+        lastWeeklyClaimDate: userRec?.gamerStats?.lastWeeklyClaimDate || "",
+        weeklyPopupSeenDate: userRec?.gamerStats?.weeklyPopupSeenDate || "",
+        recentlyPlayed: Array.isArray(userRec?.gamerStats?.recentlyPlayed) ? userRec.gamerStats.recentlyPlayed : [],
+        moments: [],
+        country: "India",
         badges: Array.isArray(userRec?.gamerStats?.badges)
           ? userRec.gamerStats.badges
           : userRec?.selectedPlanId === 0
           ? ["free_gamer_pass"]
           : ["iois_member"],
-        bio: userRec?.bio || "Playing live on IOIS PLAY INDIA!",
+        bio: userRec?.bio || "Playing live on IOIS GAMING INDIA!",
         avatarPreset: defaultPresetForId(uid),
         giftsReceived: [],
         updatedAt: new Date().toISOString(),
@@ -769,6 +838,12 @@ export function initGamingAndPartyEngine(
       existing.photoUrl = snapshot?.photoUrl || userRec?.photoUrl || existing.photoUrl;
       if (userRec) {
         existing.accountType = userRec.selectedPlanId === 0 ? "free_gamer" : "member";
+        if (userRec.gamerStats?.lastWeeklyClaimDate && !existing.lastWeeklyClaimDate) {
+          existing.lastWeeklyClaimDate = userRec.gamerStats.lastWeeklyClaimDate;
+        }
+        if (userRec.gamerStats?.weeklyStreakDay && !existing.weeklyStreakDay) {
+          existing.weeklyStreakDay = Number(userRec.gamerStats.weeklyStreakDay);
+        }
       }
       ensureDailyTaskBag(existing);
     }
@@ -842,11 +917,23 @@ export function initGamingAndPartyEngine(
     ensureDailyTaskBag(rec);
     const tp = rec.taskProgress!;
     const claimed = new Set(rec.claimedTasks || []);
+    const checkedOrSpunToday =
+      rec.lastCheckInDate === tp.date || rec.lastSpinDate === tp.date;
     return [
+      {
+        id: "daily_checkin",
+        title: "Daily Check-In or Spin",
+        description: "आज का डेली चेक-इन बोनस या फ्री लकी स्पिन क्लेम करें",
+        rewardCoins: 35,
+        rewardXp: 30,
+        completed: checkedOrSpunToday,
+        claimed: claimed.has("daily_checkin"),
+        progressLabel: checkedOrSpunToday ? "1/1" : "0/1",
+      },
       {
         id: "daily_play",
         title: "Play 2 Games Today",
-        description: "IOIS PLAY INDIA में कोई भी 2 गेम राउंड पूरे करें",
+        description: "IOIS GAMING INDIA में कोई भी 2 गेम राउंड पूरे करें",
         rewardCoins: 45,
         rewardXp: 35,
         completed: tp.gamesPlayedToday >= 2,
@@ -893,6 +980,25 @@ export function initGamingAndPartyEngine(
   >();
   const userSockets = new Map<string, Set<WebSocket>>();
 
+  const summarizeGifts = (gifts?: ReceivedGiftRecord[]) => {
+    if (!Array.isArray(gifts) || gifts.length === 0) return [];
+    const counts = new Map<string, { giftId: string; giftLabel: string; giftIcon: string; count: number }>();
+    for (const g of gifts) {
+      const existing = counts.get(g.giftId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(g.giftId, {
+          giftId: g.giftId,
+          giftLabel: g.giftLabel,
+          giftIcon: g.giftIcon,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count);
+  };
+
   const getLeaderboard = (limitCount = 30) => {
     const users = hooks.loadUsers();
     for (const u of users) {
@@ -901,7 +1007,7 @@ export function initGamingAndPartyEngine(
       }
     }
     return Array.from(progressMap.values())
-      .sort((a, b) => b.xp - a.xp || b.wins - a.wins || b.coins - a.coins)
+      .sort((a, b) => b.xp - a.xp || b.wins - a.wins)
       .slice(0, limitCount)
       .map((item, idx) => ({
         rank: idx + 1,
@@ -909,17 +1015,20 @@ export function initGamingAndPartyEngine(
         fullName: item.fullName,
         username: item.username,
         photoUrl: item.photoUrl,
+        country: item.country || "India",
         xp: item.xp,
         level: item.level,
         rankTitle: item.rankTitle,
         wins: item.wins,
-        coins: item.coins,
         accountType: item.accountType,
         avatarPreset: item.avatarPreset,
         bio: item.bio,
         partnerName: item.partnerName,
         partnerDays: item.partnerDays || 0,
         giftsCount: item.giftsReceived?.length || 0,
+        giftsSummary: summarizeGifts(item.giftsReceived),
+        moments: Array.isArray(item.moments) ? item.moments.slice(0, 6) : [],
+        badges: Array.isArray(item.badges) ? item.badges : [],
         online: (userSockets.get(item.userId)?.size || 0) > 0,
       }));
   };
@@ -954,7 +1063,7 @@ export function initGamingAndPartyEngine(
         {
           id: `sys_${Date.now()}_${roomId}`,
           userId: "SYSTEM",
-          fullName: "IOIS PLAY INDIA",
+          fullName: "IOIS GAMING INDIA",
           level: 99,
           text: `${name} में आपका स्वागत है! 8-सीट माइक पर आएं, थीम बदलें या गेम शुरू करें।`,
           type: "system",
@@ -978,7 +1087,7 @@ export function initGamingAndPartyEngine(
 
   seedRoom(
     "club-official-voice",
-    "IOIS PLAY INDIA Party Club",
+    "IOIS GAMING INDIA Party Club",
     "Starry Castle वॉइस पार्टी, लाइव गिफ्ट्स व मल्टीप्लेयर चिल",
     "voice_party",
     "starry_castle",
@@ -1033,10 +1142,28 @@ export function initGamingAndPartyEngine(
     "ludo_dice"
   );
 
-  const sendWs = (ws: WebSocket, event: string, payload: any) => {
-    if (ws.readyState === WebSocket.OPEN) {
+  // Warm live external Trivia cache on engine startup
+  refreshLiveTriviaCache().catch(() => {});
+
+  let activeErrorCapture: ((msg: string) => void) | null = null;
+  const sendWs = (ws: WebSocket | null | undefined, event: string, payload: any) => {
+    if (event === "error:notice" && payload?.message && activeErrorCapture) {
+      activeErrorCapture(String(payload.message));
+    }
+    if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ event, payload }));
     }
+  };
+
+  const pickQuizQuestion = () => {
+    const livePool = getCachedLiveTrivia();
+    if (livePool.length < 5) {
+      refreshLiveTriviaCache().catch(() => {});
+    }
+    if (livePool.length > 0 && Math.random() < 0.6) {
+      return livePool[crypto.randomInt(0, livePool.length)];
+    }
+    return QUIZ_BANK[crypto.randomInt(0, QUIZ_BANK.length)];
   };
 
   const serializeRoomSummary = (r: PartyRoomState) => ({
@@ -1145,6 +1272,29 @@ export function initGamingAndPartyEngine(
             roundEvent: gs.bombCats.roundEvent,
           }
         : undefined,
+      tileConnect: gs.tileConnect
+        ? {
+            tiles: gs.tileConnect.tiles,
+            selectedByUser: gs.tileConnect.selectedByUser,
+            scores: Object.values(gs.tileConnect.scores).sort((a, b) => b.score - a.score),
+            lastEvent: gs.tileConnect.lastEvent,
+            startedAt: gs.tileConnect.startedAt,
+          }
+        : undefined,
+      reflexMath: gs.reflexMath
+        ? {
+            endsAt: gs.reflexMath.endsAt,
+            startedAt: gs.reflexMath.startedAt,
+            lastEvent: gs.reflexMath.lastEvent,
+            scores: Object.values(gs.reflexMath.scores).sort((a, b) => b.score - a.score),
+            questionsByUser: Object.fromEntries(
+              Object.entries(gs.reflexMath.questionsByUser).map(([k, q]) => [
+                k,
+                { questionId: q.questionId, prompt: q.prompt, options: q.options },
+              ])
+            ),
+          }
+        : undefined,
     };
 
     return {
@@ -1158,7 +1308,7 @@ export function initGamingAndPartyEngine(
     };
   };
 
-  const broadcastToRoom = (roomId: string, event: string, payload: any, excludeWs?: WebSocket) => {
+  const broadcastToRoom = (roomId: string, event: string, payload: any, excludeWs?: WebSocket | null) => {
     const room = rooms.get(roomId);
     if (!room) return;
     for (const uid of room.participants.keys()) {
@@ -1191,10 +1341,11 @@ export function initGamingAndPartyEngine(
 
   const broadcastPlayerGrowth = (userId: string, leveledUp = false) => {
     const prog = ensurePlayerProgress(userId);
+    const tasks = buildTasksForPlayer(prog);
     const sockets = userSockets.get(userId.toUpperCase());
     if (sockets) {
       for (const s of sockets) {
-        sendWs(s, "player:growth", { progress: prog, leveledUp });
+        sendWs(s, "player:growth", { progress: prog, tasks, leveledUp });
       }
     }
   };
@@ -1214,7 +1365,8 @@ export function initGamingAndPartyEngine(
     broadcastToRoom(room.roomId, "chat:message", msg);
   };
 
-  const leaveCurrentRoom = (ws: WebSocket) => {
+  const leaveCurrentRoom = (ws: WebSocket | null) => {
+    if (!ws) return;
     const client = socketToClient.get(ws);
     if (!client || !client.roomId) return;
     const room = rooms.get(client.roomId);
@@ -1257,15 +1409,355 @@ export function initGamingAndPartyEngine(
   const clearRoomTimers = (room: PartyRoomState) => {
     if (room.quizTimer) clearTimeout(room.quizTimer);
     if (room.colorTimer) clearTimeout(room.colorTimer);
-    if (room.auxTimer) clearTimeout(room.auxTimer);
+    if (room.auxTimer) {
+      clearTimeout(room.auxTimer);
+      clearInterval(room.auxTimer as any);
+    }
     room.quizTimer = undefined;
     room.colorTimer = undefined;
     room.auxTimer = undefined;
   };
 
+  const buildMathQuestion = () => {
+    const ops = ["+", "-", "×"] as const;
+    const op = ops[crypto.randomInt(0, ops.length)];
+    const a = crypto.randomInt(3, 18);
+    const b = crypto.randomInt(2, 13);
+    const bigA = op === "-" ? Math.max(a, b) + 4 : a;
+    const correctAnswer = op === "+" ? bigA + b : op === "-" ? bigA - b : bigA * b;
+    const opts = new Set<number>([correctAnswer]);
+    while (opts.size < 4) {
+      const candidate = Math.max(1, correctAnswer + crypto.randomInt(-6, 7));
+      opts.add(candidate);
+    }
+    const shuffled = Array.from(opts).sort(() => Math.random() - 0.5);
+    return {
+      questionId: `mq_${Date.now()}_${crypto.randomInt(1000, 9999)}`,
+      prompt: `${bigA} ${op} ${b} = ?`,
+      options: shuffled,
+      correctAnswer,
+    };
+  };
+
+  const finishReflexMathGame = (room: PartyRoomState) => {
+    const rm = room.gameState.reflexMath;
+    if (!rm || room.gameState.activeGame !== "reflex_math" || room.gameState.status !== "playing") {
+      return;
+    }
+    if (room.auxTimer) {
+      clearInterval(room.auxTimer as any);
+      room.auxTimer = undefined;
+    }
+    const ranked = Object.values(rm.scores).sort((a, b) => b.score - a.score);
+    const winner = ranked[0];
+    room.gameState.status = "finished";
+    room.gameState.winnerUserId = winner?.userId || null;
+    room.gameState.winnerName = winner?.fullName || null;
+    room.gameState.summaryText = winner
+      ? `⚡ Speed Math Sprint समाप्त! विजेता: ${winner.fullName} (${winner.score} pts)`
+      : "⚡ Speed Math Sprint समाप्त!";
+    rm.lastEvent = room.gameState.summaryText;
+
+    for (const sc of ranked) {
+      if (sc.isBot || sc.userId.startsWith("BOT_")) continue;
+      const isWinner = winner && sc.userId === winner.userId;
+      const xpEarned = Math.max(18, Math.min(60, Math.round(sc.score / 6) + (isWinner ? 20 : 12)));
+      const coinsEarned = Math.max(12, Math.min(48, Math.round(sc.score / 8) + (isWinner ? 15 : 8)));
+      const res = awardPlayerProgress(sc.userId, {
+        xpDelta: xpEarned,
+        coinsDelta: coinsEarned,
+        isWin: Boolean(isWinner || sc.score >= 100),
+        isGamePlayed: true,
+        badge: sc.score >= 180 ? "fast_thinker" : undefined,
+      });
+      broadcastPlayerGrowth(sc.userId, res.leveledUp);
+    }
+    broadcastLeaderboard();
+    broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+  };
+
   // =========================================================================
   // Bot Turn Drivers for Seamless Solo + Multiplayer Play
   // =========================================================================
+  const pickTttBotCell = (board: Array<"X" | "O" | null>): number | null => {
+    const lines = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6],
+    ];
+    // 1. Win if possible
+    for (const [a, b, c] of lines) {
+      const vals = [board[a], board[b], board[c]];
+      if (vals.filter((v) => v === "O").length === 2 && vals.includes(null)) {
+        return [a, b, c][vals.indexOf(null)];
+      }
+    }
+    // 2. Block human X
+    for (const [a, b, c] of lines) {
+      const vals = [board[a], board[b], board[c]];
+      if (vals.filter((v) => v === "X").length === 2 && vals.includes(null)) {
+        return [a, b, c][vals.indexOf(null)];
+      }
+    }
+    // 3. Center, then corners, then edges
+    if (board[4] === null) return 4;
+    const corners = [0, 2, 6, 8].filter((i) => board[i] === null);
+    if (corners.length > 0) return corners[crypto.randomInt(0, corners.length)];
+    const empty = board.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0);
+    return empty.length > 0 ? empty[crypto.randomInt(0, empty.length)] : null;
+  };
+
+  const pickGobangBotCell = (
+    board: Array<"B" | "W" | null>,
+    size: number,
+    lastHumanIdx: number
+  ): number | undefined => {
+    const empty = board.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0);
+    if (empty.length === 0) return undefined;
+
+    // 1. Immediate win for W
+    for (const cell of empty) {
+      board[cell] = "W";
+      const won = checkGobangWin(board, size);
+      board[cell] = null;
+      if (won) return cell;
+    }
+
+    // 2. Immediate block for B
+    for (const cell of empty) {
+      board[cell] = "B";
+      const threat = checkGobangWin(board, size);
+      board[cell] = null;
+      if (threat) return cell;
+    }
+
+    // 3. Score candidates near existing stones (blocks 3-in-a-row or builds W streaks)
+    const dirs = [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [1, -1],
+    ];
+    const lineStrength = (idx: number, stone: "B" | "W") => {
+      const r0 = Math.floor(idx / size);
+      const c0 = idx % size;
+      let best = 0;
+      for (const [dr, dc] of dirs) {
+        let count = 1;
+        let openEnds = 0;
+        for (const sign of [1, -1]) {
+          for (let step = 1; step < 5; step++) {
+            const nr = r0 + dr * step * sign;
+            const nc = c0 + dc * step * sign;
+            if (nr < 0 || nr >= size || nc < 0 || nc >= size) break;
+            const val = board[nr * size + nc];
+            if (val === stone) {
+              count++;
+            } else {
+              if (val === null) openEnds++;
+              break;
+            }
+          }
+        }
+        const score = count * count * 10 + openEnds * 4;
+        if (score > best) best = score;
+      }
+      return best;
+    };
+
+    let bestCell = empty[0];
+    let bestScore = -1;
+    const hr = Math.floor(lastHumanIdx / size);
+    const hc = lastHumanIdx % size;
+    for (const cell of empty) {
+      const r = Math.floor(cell / size);
+      const c = cell % size;
+      const dist = Math.abs(r - hr) + Math.abs(c - hc);
+      const attack = lineStrength(cell, "W");
+      const defend = lineStrength(cell, "B") * 1.1;
+      const proximity = Math.max(0, 6 - dist);
+      const score = attack + defend + proximity;
+      if (score > bestScore) {
+        bestScore = score;
+        bestCell = cell;
+      }
+    }
+    return bestCell;
+  };
+
+  const resolveSpyVoting = (room: PartyRoomState) => {
+    const spy = room.gameState.whosSpy;
+    if (!spy || room.gameState.activeGame !== "whos_spy" || spy.phase !== "voting") return;
+    if (room.auxTimer) {
+      clearTimeout(room.auxTimer);
+      room.auxTimer = undefined;
+    }
+    // Let alive bots cast votes if not yet resolved
+    const totalBotVotesCast = spy.players.reduce((s, p) => s + p.votes, 0) - spy.votedBy.length;
+    if (totalBotVotesCast <= 0) {
+      spy.players.forEach((b) => {
+        if (b.isBot && b.alive) {
+          const cands = spy.players.filter((c) => c.alive && c.userId !== b.userId);
+          const pick = cands[crypto.randomInt(0, cands.length)];
+          if (pick) pick.votes += 1;
+        }
+      });
+    }
+    const sorted = [...spy.players.filter((x) => x.alive)].sort((a, b) => b.votes - a.votes);
+    const eliminated = sorted[0];
+    if (eliminated) {
+      eliminated.alive = false;
+      spy.phase = "result";
+      room.gameState.status = "finished";
+      const spyCaught = eliminated.role === "spy";
+      room.gameState.winnerUserId = spyCaught ? null : spy.players.find((p) => p.role === "spy")?.userId || null;
+      room.gameState.winnerName = spyCaught ? "Civilians Squad" : spy.players.find((p) => p.role === "spy")?.fullName || "Spy";
+      room.gameState.summaryText = spyCaught
+        ? `🕵️ जासूस पकड़ा गया! ${eliminated.fullName} ही Spy थे (${spy.spyWord})!`
+        : `😈 ${eliminated.fullName} निर्दोष थे — असली Spy जीत गए!`;
+      spy.players.forEach((pl) => {
+        if (!pl.isBot) {
+          const won = spyCaught ? pl.role === "civilian" : pl.role === "spy";
+          const r = awardPlayerProgress(pl.userId, {
+            xpDelta: won ? 65 : 25,
+            coinsDelta: won ? 55 : 15,
+            isWin: won,
+            isGamePlayed: true,
+          });
+          broadcastPlayerGrowth(pl.userId, r.leveledUp);
+        }
+      });
+      broadcastLeaderboard();
+    }
+    broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+  };
+
+  const scheduleSpyVotingTimeout = (room: PartyRoomState) => {
+    if (room.auxTimer) clearTimeout(room.auxTimer);
+    room.auxTimer = setTimeout(() => resolveSpyVoting(room), 25000);
+  };
+
+  const resolveWerewolfVoting = (room: PartyRoomState) => {
+    const sw = room.gameState.spaceWerewolf;
+    if (!sw || room.gameState.activeGame !== "space_werewolf" || sw.phase !== "voting") return;
+    if (room.auxTimer) {
+      clearTimeout(room.auxTimer);
+      room.auxTimer = undefined;
+    }
+    // Let bots vote if they haven't voted this meeting
+    const botVotesExpected = sw.players.filter((b) => b.isBot && b.alive).length;
+    const currentVotesTotal = sw.players.reduce((sum, p) => sum + p.votes, 0);
+    if (currentVotesTotal - sw.votedBy.length < botVotesExpected) {
+      sw.players.forEach((b) => {
+        if (b.isBot && b.alive) {
+          const cands = sw.players.filter((c) => c.alive && c.userId !== b.userId);
+          const pick = cands[crypto.randomInt(0, cands.length)];
+          if (pick) pick.votes += 1;
+        }
+      });
+    }
+
+    const topSuspect = [...sw.players.filter((p) => p.alive)].sort((a, b) => b.votes - a.votes)[0];
+    if (topSuspect) {
+      topSuspect.alive = false;
+      const killerDead = topSuspect.role === "killer";
+      const aliveHumansAfterVote = sw.players.filter((p) => p.alive && !p.isBot).length;
+      if (killerDead || sw.players.filter((p) => p.alive).length <= 3 || aliveHumansAfterVote === 0) {
+        sw.phase = "result";
+        room.gameState.status = "finished";
+        room.gameState.winnerName = killerDead
+          ? "Space Crewmates"
+          : sw.players.find((p) => p.role === "killer")?.fullName || "Killer";
+        room.gameState.summaryText = killerDead
+          ? `🚀 Crewmates जीते! Seat #${topSuspect.seatNo} (${topSuspect.fullName}) ही Killer थे!`
+          : `🩸 Killer जीत गए! असली Killer बच निकले।`;
+        sw.players.forEach((pl) => {
+          if (!pl.isBot) {
+            const won = killerDead ? pl.role !== "killer" : pl.role === "killer";
+            const r = awardPlayerProgress(pl.userId, {
+              xpDelta: won ? 75 : 25,
+              coinsDelta: won ? 65 : 15,
+              isWin: won,
+              isGamePlayed: true,
+            });
+            broadcastPlayerGrowth(pl.userId, r.leveledUp);
+          }
+        });
+        broadcastLeaderboard();
+      } else {
+        sw.players.forEach((p) => (p.votes = 0));
+        sw.votedBy = [];
+        sw.phase = "night";
+        sw.round += 1;
+        sw.endsAt = Date.now() + 30000;
+        room.gameState.summaryText = `Seat #${topSuspect.seatNo} Crewmate निकले! Round ${sw.round} नाइट शुरू (30s)।`;
+        scheduleWerewolfNightTimeout(room);
+      }
+    }
+    broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+  };
+
+  const scheduleWerewolfVotingTimeout = (room: PartyRoomState) => {
+    if (room.auxTimer) clearTimeout(room.auxTimer);
+    room.auxTimer = setTimeout(() => resolveWerewolfVoting(room), 30000);
+  };
+
+  const scheduleWerewolfNightTimeout = (room: PartyRoomState) => {
+    if (room.auxTimer) clearTimeout(room.auxTimer);
+    room.auxTimer = setTimeout(() => {
+      const swCurr = room.gameState.spaceWerewolf;
+      if (
+        room.gameState.activeGame !== "space_werewolf" ||
+        room.gameState.status !== "playing" ||
+        !swCurr ||
+        swCurr.phase !== "night"
+      ) {
+        return;
+      }
+      const killer = swCurr.players.find((p) => p.role === "killer" && p.alive);
+      if (killer?.isBot) {
+        const victims = swCurr.players.filter((p) => p.alive && p.role !== "killer");
+        const v = victims[crypto.randomInt(0, victims.length)];
+        if (v) {
+          v.alive = false;
+          swCurr.lastNightEvent = `🚨 अलर्ट: रात में Seat #${v.seatNo} (${v.fullName}) अंतरिक्ष से बाहर कर दिए गए!`;
+        }
+      }
+      const aliveHumansLeft = swCurr.players.filter((p) => p.alive && !p.isBot).length;
+      if (aliveHumansLeft === 0 || swCurr.players.filter((p) => p.alive).length <= 2) {
+        const killerAlive = Boolean(swCurr.players.find((p) => p.role === "killer" && p.alive));
+        swCurr.phase = "result";
+        room.gameState.status = "finished";
+        room.gameState.winnerName = killerAlive
+          ? swCurr.players.find((p) => p.role === "killer")?.fullName || "Killer"
+          : "Space Crewmates";
+        room.gameState.summaryText = killerAlive
+          ? `🩸 Killer जीत गए! सभी सक्रिय खिलाड़ियों का मिशन समाप्त हुआ।`
+          : `🚀 Space Crewmates जीत गए!`;
+        swCurr.players.forEach((pl) => {
+          if (!pl.isBot) {
+            const won = !killerAlive ? pl.role !== "killer" : pl.role === "killer";
+            const r = awardPlayerProgress(pl.userId, {
+              xpDelta: won ? 75 : 25,
+              coinsDelta: won ? 65 : 15,
+              isWin: won,
+              isGamePlayed: true,
+            });
+            broadcastPlayerGrowth(pl.userId, r.leveledUp);
+          }
+        });
+        broadcastLeaderboard();
+        broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+        return;
+      }
+      swCurr.phase = "voting";
+      swCurr.endsAt = Date.now() + 30000;
+      room.gameState.summaryText = "⏰ इमरजेंसी मीटिंग! चर्चा करें और Killer को वोट करें।";
+      broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+      scheduleWerewolfVotingTimeout(room);
+    }, 30000);
+  };
+
   const runDiceTurnIfBot = (room: PartyRoomState) => {
     const dice = room.gameState.dice;
     if (!dice || room.gameState.activeGame !== "ludo_dice" || room.gameState.status !== "playing") return;
@@ -1283,6 +1775,7 @@ export function initGamingAndPartyEngine(
       let note = `🤖 ${activeP.fullName} ने 🎲 ${roll} फेंका`;
       if (nextPos > room.gameState.dice.target) {
         nextPos = activeP.position;
+        note += ` (ठीक ${room.gameState.dice.target} तक पहुँचने के लिए कम नंबर चाहिए)`;
       } else {
         if (nextPos === 7 || nextPos === 14 || nextPos === 21) {
           nextPos += 2;
@@ -1306,8 +1799,13 @@ export function initGamingAndPartyEngine(
             broadcastPlayerGrowth(pl.userId, r.leveledUp);
           }
         });
+        broadcastLeaderboard();
       } else {
-        room.gameState.dice.turnIndex = (room.gameState.dice.turnIndex + 1) % room.gameState.dice.players.length;
+        if (roll !== 6) {
+          room.gameState.dice.turnIndex = (room.gameState.dice.turnIndex + 1) % room.gameState.dice.players.length;
+        } else {
+          note += " 🎉 (6 आया — बोनस चांस!)";
+        }
         room.gameState.dice.lastEvent = note;
         const np = room.gameState.dice.players[room.gameState.dice.turnIndex];
         room.gameState.summaryText = `अब ${np.fullName} की बारी है`;
@@ -1349,6 +1847,7 @@ export function initGamingAndPartyEngine(
               broadcastPlayerGrowth(pl.userId, r.leveledUp);
             }
           });
+          broadcastLeaderboard();
           broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
           return;
         }
@@ -1431,6 +1930,17 @@ export function initGamingAndPartyEngine(
   const finishQuizRound = (room: PartyRoomState) => {
     if (!room.gameState.quiz || room.gameState.activeGame !== "quiz_battle") return;
     const quiz = room.gameState.quiz;
+
+    // Simulate AI challengers answering this question fairly
+    Object.values(quiz.scores).forEach((entry) => {
+      if (entry.userId.startsWith("BOT_QUIZ_") && !quiz.answeredThisRound.includes(entry.userId)) {
+        quiz.answeredThisRound.push(entry.userId);
+        if (Math.random() < 0.62) {
+          entry.score += 100 + crypto.randomInt(12, 46);
+        }
+      }
+    });
+
     quiz.revealCorrectIndex = quiz.correctIndex;
     broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
 
@@ -1448,9 +1958,10 @@ export function initGamingAndPartyEngine(
           : "क्विज़ राउंड समाप्त हुआ!";
 
         sorted.forEach((entry, idx) => {
+          if (entry.userId.startsWith("BOT_")) return;
           const isWin = idx === 0 && entry.score > 0;
           const res = awardPlayerProgress(entry.userId, {
-            xpDelta: isWin ? 65 : 20,
+            xpDelta: isWin ? 65 : 25,
             coinsDelta: isWin ? 55 : 15,
             isWin,
             isGamePlayed: true,
@@ -1462,7 +1973,7 @@ export function initGamingAndPartyEngine(
         return;
       }
 
-      const qBankItem = QUIZ_BANK[crypto.randomInt(0, QUIZ_BANK.length)];
+      const qBankItem = pickQuizQuestion();
       quiz.questionIndex = nextIdx;
       quiz.questionId = `q_${Date.now()}_${nextIdx}`;
       quiz.question = qBankItem.q;
@@ -1475,7 +1986,7 @@ export function initGamingAndPartyEngine(
 
       broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
       room.quizTimer = setTimeout(() => finishQuizRound(room), 14000);
-    }, 3000);
+    }, 2800);
   };
 
   const finishColorRound = (room: PartyRoomState) => {
@@ -1529,82 +2040,28 @@ export function initGamingAndPartyEngine(
   };
 
   // =========================================================================
-  // WebSocketServer (/ws/party)
+  // Shared Authoritative Room & Game Event Dispatcher (WebSocket + REST)
   // =========================================================================
-  const wss = new WebSocketServer({ noServer: true });
-  httpServer.on("upgrade", (request, socket, head) => {
-    try {
-      const reqPath = new URL(request.url || "/", "http://localhost").pathname;
-      if (reqPath === "/ws/party") {
-        wss.handleUpgrade(request, socket, head, (ws) => {
-          wss.emit("connection", ws, request);
-        });
-      }
-    } catch {
-      // ignore malformed upgrade URLs
-    }
-  });
+  type PartyClientSession = {
+    userId: string;
+    fullName: string;
+    username?: string;
+    photoUrl?: string;
+    roomId: string | null;
+  };
 
-  wss.on("connection", (ws: WebSocket) => {
-    socketToClient.set(ws, { userId: "", fullName: "Guest", roomId: null });
+  const dispatchRoomEvent = (
+    ws: WebSocket | null,
+    client: PartyClientSession,
+    event: string,
+    payload: any
+  ): { error?: string } => {
+    let dispatchError: string | undefined;
+    activeErrorCapture = (msg: string) => {
+      dispatchError = msg;
+    };
 
-    sendWs(ws, "rooms:list", {
-      rooms: Array.from(rooms.values())
-        .filter((r) => !r.isPrivate)
-        .map(serializeRoomSummary),
-    });
-
-    ws.on("message", (raw) => {
-      let msg: { event?: string; payload?: any };
-      try {
-        msg = JSON.parse(String(raw));
-      } catch {
-        return;
-      }
-      const event = String(msg?.event || "");
-      const payload = msg?.payload || {};
-      const client = socketToClient.get(ws);
-      if (!client) return;
-
-      if (event === "auth:hello") {
-        const uid = String(payload.userId || "").trim().toUpperCase();
-        if (!uid) return;
-
-        if (client.userId && userSockets.has(client.userId)) {
-          userSockets.get(client.userId)?.delete(ws);
-        }
-
-        const prog = ensurePlayerProgress(uid, {
-          fullName: payload.fullName,
-          username: payload.username,
-          photoUrl: payload.photoUrl,
-        });
-
-        client.userId = prog.userId;
-        client.fullName = prog.fullName;
-        client.username = prog.username;
-        client.photoUrl = prog.photoUrl;
-
-        if (!userSockets.has(prog.userId)) {
-          userSockets.set(prog.userId, new Set());
-        }
-        userSockets.get(prog.userId)!.add(ws);
-
-        sendWs(ws, "player:growth", { progress: prog, leveledUp: false });
-        sendWs(ws, "leaderboard:update", { leaderboard: getLeaderboard(25) });
-        sendWs(ws, "rooms:list", {
-          rooms: Array.from(rooms.values())
-            .filter((r) => !r.isPrivate)
-            .map(serializeRoomSummary),
-        });
-        return;
-      }
-
-      if (!client.userId) {
-        sendWs(ws, "error:notice", { message: "कृपया पहले Free Gamer या Member खाते से लॉगिन करें।" });
-        return;
-      }
-
+    const runEvent = () => {
       const uid = client.userId;
       const prog = ensurePlayerProgress(uid);
 
@@ -1648,7 +2105,7 @@ export function initGamingAndPartyEngine(
             {
               id: `sys_${Date.now()}`,
               userId: "SYSTEM",
-              fullName: "IOIS PLAY INDIA",
+              fullName: "IOIS GAMING INDIA",
               level: 99,
               text: `${prog.fullName} ने नया ${isPrivate ? "Private" : "Public"} पार्टी क्लब बनाया!`,
               type: "system",
@@ -1669,6 +2126,20 @@ export function initGamingAndPartyEngine(
           },
         };
         rooms.set(roomId, newRoom);
+        if (client.roomId && client.roomId !== roomId) {
+          leaveCurrentRoom(ws);
+        }
+        client.roomId = roomId;
+        newRoom.participants.set(uid, {
+          userId: uid,
+          fullName: prog.fullName,
+          username: prog.username,
+          photoUrl: prog.photoUrl,
+          avatarPreset: prog.avatarPreset,
+          level: prog.level,
+          rankTitle: prog.rankTitle,
+          accountType: prog.accountType,
+        });
         broadcastRoomsDirectory();
         sendWs(ws, "room:created", serializeRoomDetail(newRoom));
         return;
@@ -1700,6 +2171,32 @@ export function initGamingAndPartyEngine(
           rankTitle: prog.rankTitle,
           accountType: prog.accountType,
         });
+
+        if (targetRoom.gameState.activeGame === "tile_connect" && targetRoom.gameState.tileConnect) {
+          if (!targetRoom.gameState.tileConnect.scores[uid]) {
+            targetRoom.gameState.tileConnect.scores[uid] = {
+              userId: uid,
+              fullName: prog.fullName,
+              pairs: 0,
+              moves: 0,
+              score: 0,
+            };
+          }
+        }
+        if (targetRoom.gameState.activeGame === "reflex_math" && targetRoom.gameState.reflexMath) {
+          if (!targetRoom.gameState.reflexMath.scores[uid]) {
+            targetRoom.gameState.reflexMath.scores[uid] = {
+              userId: uid,
+              fullName: prog.fullName,
+              score: 0,
+              correct: 0,
+              total: 0,
+            };
+          }
+          if (!targetRoom.gameState.reflexMath.questionsByUser[uid]) {
+            targetRoom.gameState.reflexMath.questionsByUser[uid] = buildMathQuestion();
+          }
+        }
 
         sendWs(ws, "room:state", serializeRoomDetail(targetRoom));
         broadcastToRoom(targetRoom.roomId, "room:state", serializeRoomDetail(targetRoom), ws);
@@ -1922,11 +2419,34 @@ export function initGamingAndPartyEngine(
         return;
       }
 
-      // Voice Seats + WebRTC
+      // Voice Seats + Host Stage Controls + WebRTC
+      if (event === "room:topic") {
+        if (room.hostUserId !== uid) return;
+        const newTopic = String(payload.topic || "").trim().slice(0, 90);
+        if (!newTopic) return;
+        room.topic = newTopic;
+        appendRoomMessage(room, {
+          id: `sys_${Date.now()}_topic`,
+          userId: "SYSTEM",
+          fullName: "System",
+          level: 99,
+          text: `📢 ${prog.fullName} ने रूम टॉपिक अपडेट किया: "${newTopic}"`,
+          type: "system",
+          createdAt: new Date().toISOString(),
+        });
+        broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+        broadcastRoomsDirectory();
+        return;
+      }
+
       if (event === "seat:take") {
         const seatIndex = Number(payload.seatIndex);
         const seat = room.seats[seatIndex];
         if (!seat) return;
+        if (seat.locked && room.hostUserId !== uid) {
+          sendWs(ws, "error:notice", { message: "यह माइक सीट Host द्वारा लॉक की गई है।" });
+          return;
+        }
         if (seat.userId && seat.userId !== uid) {
           sendWs(ws, "error:notice", { message: "यह माइक सीट पहले से किसी अन्य खिलाड़ी के पास है।" });
           return;
@@ -1975,6 +2495,57 @@ export function initGamingAndPartyEngine(
         return;
       }
 
+      if (event === "seat:kick") {
+        if (room.hostUserId !== uid) return;
+        const seatIndex = Number(payload.seatIndex);
+        const seat = room.seats[seatIndex];
+        if (!seat || !seat.userId || seat.userId === uid) return;
+        const kickedName = seat.fullName || "Speaker";
+        seat.userId = null;
+        seat.fullName = undefined;
+        seat.username = undefined;
+        seat.photoUrl = undefined;
+        seat.avatarPreset = undefined;
+        seat.muted = false;
+        seat.speaking = false;
+        appendRoomMessage(room, {
+          id: `sys_${Date.now()}_kick`,
+          userId: "SYSTEM",
+          fullName: "Voice Stage",
+          level: 99,
+          text: `${kickedName} को Seat #${seatIndex + 1} से दर्शक गैलरी में भेजा गया`,
+          type: "system",
+          createdAt: new Date().toISOString(),
+        });
+        broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+        broadcastRoomsDirectory();
+        return;
+      }
+
+      if (event === "seat:lock") {
+        if (room.hostUserId !== uid) return;
+        const seatIndex = Number(payload.seatIndex);
+        const seat = room.seats[seatIndex];
+        if (!seat) return;
+        seat.locked = typeof payload.locked === "boolean" ? payload.locked : !seat.locked;
+        broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+        return;
+      }
+
+      if (event === "seat:request") {
+        appendRoomMessage(room, {
+          id: `sys_${Date.now()}_hand`,
+          userId: uid,
+          fullName: prog.fullName,
+          level: prog.level,
+          text: `✋ ${prog.fullName} ने Voice Mic सीट के लिए हाथ उठाया है!`,
+          type: "system",
+          createdAt: new Date().toISOString(),
+        });
+        broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+        return;
+      }
+
       if (event === "seat:mute") {
         const seatIndex = Number(payload.seatIndex);
         const seat = Number.isInteger(seatIndex)
@@ -2020,6 +2591,11 @@ export function initGamingAndPartyEngine(
       // =========================================================================
       if (event === "game:start") {
         const gType = String(payload.gameType || "draw_guess") as PartyGameType;
+        const nextRecent = [gType, ...(prog.recentlyPlayed || []).filter((x) => x !== gType)].slice(0, 6);
+        prog.recentlyPlayed = nextRecent;
+        progressMap.set(uid, prog);
+        saveProgressToDisk();
+        hooks.syncUserGamerStats(uid, prog);
         clearRoomTimers(room);
         const pMeta = room.participants.get(uid)!;
 
@@ -2080,7 +2656,7 @@ export function initGamingAndPartyEngine(
             appendRoomMessage(room, {
               id: `sys_${Date.now()}_dg_timeout`,
               userId: "SYSTEM",
-              fullName: "IOIS PLAY INDIA",
+              fullName: "IOIS GAMING INDIA",
               level: 99,
               text: `⏰ Draw & Guess समय समाप्त! सही शब्द था: ${dg.secretWord}`,
               type: "system",
@@ -2168,6 +2744,7 @@ export function initGamingAndPartyEngine(
             room.gameState.whosSpy.turnEndsAt = Date.now() + 25000;
             room.gameState.summaryText = "⏰ क्लू समय समाप्त! अब संदिग्ध जासूस को वोट करें।";
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            scheduleSpyVotingTimeout(room);
           }, 30000);
           return;
         }
@@ -2225,25 +2802,7 @@ export function initGamingAndPartyEngine(
               sendToUser(pl.userId, "werewolf:identity", { role: pl.role, seatNo: pl.seatNo });
             }
           });
-          room.auxTimer = setTimeout(() => {
-            const sw = room.gameState.spaceWerewolf;
-            if (room.gameState.activeGame !== "space_werewolf" || room.gameState.status !== "playing" || !sw || sw.phase !== "night") {
-              return;
-            }
-            const killer = sw.players.find((p) => p.role === "killer" && p.alive);
-            if (killer?.isBot) {
-              const victims = sw.players.filter((p) => p.alive && p.role !== "killer");
-              const v = victims[crypto.randomInt(0, victims.length)];
-              if (v) {
-                v.alive = false;
-                sw.lastNightEvent = `🚨 अलर्ट: रात में Seat #${v.seatNo} (${v.fullName}) अंतरिक्ष से बाहर कर दिए गए!`;
-              }
-            }
-            sw.phase = "voting";
-            sw.endsAt = Date.now() + 30000;
-            room.gameState.summaryText = "⏰ इमरजेंसी मीटिंग! चर्चा करें और Killer को वोट करें।";
-            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
-          }, 30000);
+          scheduleWerewolfNightTimeout(room);
           return;
         }
 
@@ -2272,16 +2831,19 @@ export function initGamingAndPartyEngine(
         }
 
         if (gType === "gobang") {
+          const secondHuman = Array.from(room.participants.values()).find((p) => p.userId !== uid) || null;
           room.gameState = {
             activeGame: "gobang",
-            status: "waiting",
+            status: secondHuman ? "playing" : "waiting",
             round: 1,
             winnerUserId: null,
             winnerName: null,
-            summaryText: `${pMeta.fullName} (Black) तैयार हैं — 2nd Player या AI Bot जोड़ें!`,
+            summaryText: secondHuman
+              ? `मुकाबला शुरू! ${pMeta.fullName} (Black) बनाम ${secondHuman.fullName} (White)`
+              : `${pMeta.fullName} (Black) तैयार हैं — 2nd Player या AI Bot जोड़ें!`,
             gobang: {
               size: 11,
-              players: { B: pMeta, W: null },
+              players: { B: pMeta, W: secondHuman },
               board: Array(121).fill(null),
               turn: "B",
               lastMove: null,
@@ -2368,15 +2930,18 @@ export function initGamingAndPartyEngine(
         }
 
         if (gType === "tic_tac_toe") {
+          const secondHuman = Array.from(room.participants.values()).find((p) => p.userId !== uid) || null;
           room.gameState = {
             activeGame: "tic_tac_toe",
-            status: "waiting",
+            status: secondHuman ? "playing" : "waiting",
             round: 1,
             winnerUserId: null,
             winnerName: null,
-            summaryText: `${pMeta.fullName} (X) प्रतीक्षा में हैं — 2nd Player या IOIS Bot जोड़ें!`,
+            summaryText: secondHuman
+              ? `1v1 मुकाबला शुरू! ${pMeta.fullName} (X) बनाम ${secondHuman.fullName} (O)`
+              : `${pMeta.fullName} (X) प्रतीक्षा में हैं — 2nd Player या IOIS Bot जोड़ें!`,
             ttt: {
-              players: { X: pMeta, O: null },
+              players: { X: pMeta, O: secondHuman },
               board: Array(9).fill(null),
               turn: "X",
             },
@@ -2386,26 +2951,41 @@ export function initGamingAndPartyEngine(
         }
 
         if (gType === "ludo_dice") {
+          const colors = ["#10b981", "#f59e0b", "#38bdf8", "#f43f5e"];
+          const roomHumans = Array.from(room.participants.values()).slice(0, 4);
+          const racePlayers = roomHumans.map((hp, idx) => ({
+            userId: hp.userId,
+            fullName: hp.fullName,
+            color: colors[idx] || "#a855f7",
+            position: 0,
+            lastRoll: null,
+          }));
+          if (!racePlayers.some((rp) => rp.userId === pMeta.userId)) {
+            racePlayers.unshift({
+              userId: pMeta.userId,
+              fullName: pMeta.fullName,
+              color: colors[0],
+              position: 0,
+              lastRoll: null,
+            });
+          }
+          const isReadyNow = racePlayers.length >= 2;
           room.gameState = {
             activeGame: "ludo_dice",
-            status: "waiting",
+            status: isReadyNow ? "playing" : "waiting",
             round: 1,
             winnerUserId: null,
             winnerName: null,
-            summaryText: "2-4 खिलाड़ी या AI Bots जोड़ें — 30 कदम तक पहले पहुँचने वाला विजेता!",
+            summaryText: isReadyNow
+              ? `${racePlayers[0].fullName} की बारी — 30 कदम की लाइव रेस शुरू!`
+              : "2-4 खिलाड़ी या AI Bots जोड़ें — 30 कदम तक पहले पहुँचने वाला विजेता!",
             dice: {
-              players: [
-                {
-                  userId: pMeta.userId,
-                  fullName: pMeta.fullName,
-                  color: "#10b981",
-                  position: 0,
-                  lastRoll: null,
-                },
-              ],
+              players: racePlayers.slice(0, 4),
               turnIndex: 0,
               target: 30,
-              lastEvent: `${pMeta.fullName} रेस लॉबी में शामिल हुए`,
+              lastEvent: isReadyNow
+                ? `${racePlayers.length} लाइव खिलाड़ियों के साथ रेस शुरू!`
+                : `${pMeta.fullName} रेस लॉबी में शामिल हुए`,
             },
           };
           broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
@@ -2413,7 +2993,17 @@ export function initGamingAndPartyEngine(
         }
 
         if (gType === "quiz_battle") {
-          const firstQ = QUIZ_BANK[crypto.randomInt(0, QUIZ_BANK.length)];
+          const firstQ = pickQuizQuestion();
+          const initialScores: Record<string, { userId: string; fullName: string; score: number }> = {
+            [uid]: { userId: uid, fullName: prog.fullName, score: 0 },
+            BOT_QUIZ_1: { userId: "BOT_QUIZ_1", fullName: "Ananya (AI)", score: 0 },
+            BOT_QUIZ_2: { userId: "BOT_QUIZ_2", fullName: "Kabir (AI)", score: 0 },
+          };
+          for (const part of room.participants.values()) {
+            if (!initialScores[part.userId]) {
+              initialScores[part.userId] = { userId: part.userId, fullName: part.fullName, score: 0 };
+            }
+          }
           room.gameState = {
             activeGame: "quiz_battle",
             status: "playing",
@@ -2430,7 +3020,7 @@ export function initGamingAndPartyEngine(
               correctIndex: firstQ.ans,
               revealCorrectIndex: null,
               roundEndsAt: Date.now() + 14000,
-              scores: { [uid]: { userId: uid, fullName: prog.fullName, score: 0 } },
+              scores: initialScores,
               answeredThisRound: [],
             },
           };
@@ -2459,6 +3049,103 @@ export function initGamingAndPartyEngine(
           room.colorTimer = setTimeout(() => finishColorRound(room), 18000);
           return;
         }
+
+        if (gType === "tile_connect") {
+          const emojis = ["🐥", "🐻", "🍓", "🦊", "🐼", "🍉", "🐸", "🦋"];
+          const deck = [...emojis, ...emojis]
+            .sort(() => Math.random() - 0.5)
+            .map((emoji, idx) => ({ id: idx, emoji, matched: false }));
+          const scores: Record<string, { userId: string; fullName: string; pairs: number; moves: number; score: number }> = {
+            [uid]: { userId: uid, fullName: prog.fullName, pairs: 0, moves: 0, score: 0 },
+          };
+          for (const part of room.participants.values()) {
+            if (!scores[part.userId]) {
+              scores[part.userId] = { userId: part.userId, fullName: part.fullName, pairs: 0, moves: 0, score: 0 };
+            }
+          }
+          room.gameState = {
+            activeGame: "tile_connect",
+            status: "playing",
+            round: (room.gameState.round || 0) + 1,
+            winnerUserId: null,
+            winnerName: null,
+            summaryText: "Tile Connect Live Arena शुरू — सबसे तेज़ 8 जोड़े मिलाएं!",
+            tileConnect: {
+              tiles: deck,
+              selectedByUser: {},
+              scores,
+              lastEvent: `${prog.fullName} ने नया Tile Board शुरू किया`,
+              startedAt: Date.now(),
+            },
+          };
+          broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+          return;
+        }
+
+        if (gType === "reflex_math") {
+          const startedAt = Date.now();
+          const endsAt = startedAt + 25000;
+          const scores: Record<string, { userId: string; fullName: string; score: number; correct: number; total: number; isBot?: boolean }> = {
+            [uid]: { userId: uid, fullName: prog.fullName, score: 0, correct: 0, total: 0 },
+            BOT_MATH_1: { userId: "BOT_MATH_1", fullName: "Ananya (AI)", score: 0, correct: 0, total: 0, isBot: true },
+            BOT_MATH_2: { userId: "BOT_MATH_2", fullName: "Kabir (AI)", score: 0, correct: 0, total: 0, isBot: true },
+          };
+          const questionsByUser: Record<string, { questionId: string; prompt: string; options: number[]; correctAnswer: number }> = {
+            [uid]: buildMathQuestion(),
+          };
+          for (const part of room.participants.values()) {
+            if (!scores[part.userId]) {
+              scores[part.userId] = { userId: part.userId, fullName: part.fullName, score: 0, correct: 0, total: 0 };
+            }
+            if (!questionsByUser[part.userId]) {
+              questionsByUser[part.userId] = buildMathQuestion();
+            }
+          }
+          room.gameState = {
+            activeGame: "reflex_math",
+            status: "playing",
+            round: (room.gameState.round || 0) + 1,
+            winnerUserId: null,
+            winnerName: null,
+            summaryText: "25 सेकंड Live Speed Math Sprint शुरू! हर सही उत्तर पर +25 Pts!",
+            reflexMath: {
+              endsAt,
+              startedAt,
+              questionsByUser,
+              scores,
+              lastEvent: "Live Sprint शुरू — तेज़ गणना करें!",
+            },
+          };
+          broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+          room.auxTimer = setInterval(() => {
+            const rm = room.gameState.reflexMath;
+            if (!rm || room.gameState.activeGame !== "reflex_math" || room.gameState.status !== "playing") {
+              if (room.auxTimer) clearInterval(room.auxTimer as any);
+              room.auxTimer = undefined;
+              return;
+            }
+            if (Date.now() >= rm.endsAt) {
+              finishReflexMathGame(room);
+              return;
+            }
+            let updatedBot = false;
+            for (const botId of ["BOT_MATH_1", "BOT_MATH_2"]) {
+              const bot = rm.scores[botId];
+              if (bot && Math.random() < 0.58) {
+                bot.total += 1;
+                if (Math.random() < 0.82) {
+                  bot.correct += 1;
+                  bot.score += 25;
+                }
+                updatedBot = true;
+              }
+            }
+            if (updatedBot) {
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            }
+          }, 2600) as unknown as NodeJS.Timeout;
+          return;
+        }
       }
 
       // =========================================================================
@@ -2476,6 +3163,61 @@ export function initGamingAndPartyEngine(
               .map((ch, idx) => (ch === " " ? "  " : idx === 0 || idx === dg.secretWord.length - 1 ? ch : "_"))
               .join(" ");
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            return;
+          }
+          if (action === "draw:guess" && room.gameState.status === "playing" && dg.drawerUserId !== uid) {
+            const guessText = String(payload.guess || "").trim().slice(0, 80);
+            const cleanGuess = guessText.toLowerCase().replace(/[^a-z0-9]/g, "");
+            const cleanSecret = dg.secretWord.toLowerCase().replace(/[^a-z0-9]/g, "");
+            if (cleanGuess && cleanGuess === cleanSecret && !dg.guessedUserIds.includes(uid)) {
+              dg.guessedUserIds.push(uid);
+              if (!dg.scores[uid]) dg.scores[uid] = { userId: uid, fullName: prog.fullName, score: 0 };
+              dg.scores[uid].score += 100;
+              if (dg.drawerUserId && !dg.drawerUserId.startsWith("BOT_")) {
+                if (!dg.scores[dg.drawerUserId]) {
+                  dg.scores[dg.drawerUserId] = { userId: dg.drawerUserId, fullName: dg.drawerName, score: 0 };
+                }
+                dg.scores[dg.drawerUserId].score += 40;
+              }
+              const gRes = awardPlayerProgress(uid, { xpDelta: 45, coinsDelta: 40, isWin: true, isGamePlayed: true });
+              broadcastPlayerGrowth(uid, gRes.leveledUp);
+              if (dg.drawerUserId && !dg.drawerUserId.startsWith("BOT_")) {
+                const dRes = awardPlayerProgress(dg.drawerUserId, { xpDelta: 25, coinsDelta: 20 });
+                broadcastPlayerGrowth(dg.drawerUserId, dRes.leveledUp);
+              }
+              if (room.auxTimer) {
+                clearTimeout(room.auxTimer);
+                room.auxTimer = undefined;
+              }
+              dg.revealedWord = dg.secretWord;
+              room.gameState.status = "finished";
+              room.gameState.winnerUserId = uid;
+              room.gameState.winnerName = prog.fullName;
+              room.gameState.summaryText = `🎉 ${prog.fullName} ने सही शब्द "${dg.secretWord}" पहचान लिया! (+45 XP, +40 Coins)`;
+              appendRoomMessage(room, {
+                id: `msg_${Date.now()}_guess`,
+                userId: uid,
+                fullName: prog.fullName,
+                level: prog.level,
+                text: `🎉 *** (सही शब्द पहचाना! +40 Coins)`,
+                type: "system",
+                createdAt: new Date().toISOString(),
+              });
+              broadcastLeaderboard();
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            } else if (guessText) {
+              appendRoomMessage(room, {
+                id: `msg_${Date.now()}_guess_try`,
+                userId: uid,
+                fullName: prog.fullName,
+                username: prog.username,
+                photoUrl: prog.photoUrl,
+                level: prog.level,
+                text: guessText,
+                type: "chat",
+                createdAt: new Date().toISOString(),
+              });
+            }
             return;
           }
           if (action === "draw:ai_guess") {
@@ -2534,6 +3276,7 @@ export function initGamingAndPartyEngine(
               spy.phase = "voting";
               spy.turnEndsAt = Date.now() + 25000;
               room.gameState.summaryText = "सभी क्लू आ चुके हैं! अब संदिग्ध जासूस को वोट करें।";
+              scheduleSpyVotingTimeout(room);
             }
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
             return;
@@ -2547,6 +3290,7 @@ export function initGamingAndPartyEngine(
             spy.turnEndsAt = Date.now() + 25000;
             room.gameState.summaryText = "वोटिंग शुरू! किसे बाहर करना है चुनें।";
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            scheduleSpyVotingTimeout(room);
             return;
           }
           if (action === "spy:vote" && spy.phase === "voting") {
@@ -2557,40 +3301,12 @@ export function initGamingAndPartyEngine(
             spy.votedBy.push(uid);
             target.votes += 1;
 
-            // Bots also vote for a non-bot or random suspect to resolve fast
-            spy.players.forEach((b) => {
-              if (b.isBot && b.alive) {
-                const cands = spy.players.filter((c) => c.alive && c.userId !== b.userId);
-                const pick = cands[crypto.randomInt(0, cands.length)];
-                if (pick) pick.votes += 1;
-              }
-            });
-
-            const sorted = [...spy.players.filter((x) => x.alive)].sort((a, b) => b.votes - a.votes);
-            const eliminated = sorted[0];
-            if (eliminated) {
-              eliminated.alive = false;
-              spy.phase = "result";
-              room.gameState.status = "finished";
-              const spyCaught = eliminated.role === "spy";
-              room.gameState.summaryText = spyCaught
-                ? `🕵️ जासूस पकड़ा गया! ${eliminated.fullName} ही Spy थे (${spy.spyWord})!`
-                : `😈 ${eliminated.fullName} निर्दोष थे — असली Spy जीत गए!`;
-              spy.players.forEach((pl) => {
-                if (!pl.isBot) {
-                  const won = spyCaught ? pl.role === "civilian" : pl.role === "spy";
-                  const r = awardPlayerProgress(pl.userId, {
-                    xpDelta: won ? 65 : 25,
-                    coinsDelta: won ? 55 : 15,
-                    isWin: won,
-                    isGamePlayed: true,
-                  });
-                  broadcastPlayerGrowth(pl.userId, r.leveledUp);
-                }
-              });
-              broadcastLeaderboard();
+            const aliveHumans = spy.players.filter((x) => x.alive && !x.isBot);
+            if (spy.votedBy.length >= aliveHumans.length) {
+              resolveSpyVoting(room);
+            } else {
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
             }
-            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
             return;
           }
         }
@@ -2599,11 +3315,12 @@ export function initGamingAndPartyEngine(
         if (room.gameState.activeGame === "space_werewolf" && room.gameState.spaceWerewolf) {
           const sw = room.gameState.spaceWerewolf;
           if (action === "sw:night_action" && sw.phase === "night") {
+            const me = sw.players.find((p) => p.userId === uid);
+            if (!me || !me.alive) return;
             if (room.auxTimer) {
               clearTimeout(room.auxTimer);
               room.auxTimer = undefined;
             }
-            const me = sw.players.find((p) => p.userId === uid);
             const targetSeat = Number(payload.targetSeatNo);
             const target = sw.players.find((p) => p.seatNo === targetSeat && p.alive);
             if (me && target) {
@@ -2626,85 +3343,56 @@ export function initGamingAndPartyEngine(
                 sw.lastNightEvent = `🚨 अलर्ट: रात में Seat #${v.seatNo} (${v.fullName}) अंतरिक्ष से बाहर कर दिए गए!`;
               }
             }
+            const aliveHumansAfterNight = sw.players.filter((p) => p.alive && !p.isBot).length;
+            if (aliveHumansAfterNight === 0 || sw.players.filter((p) => p.alive).length <= 2) {
+              const killerAlive = Boolean(sw.players.find((p) => p.role === "killer" && p.alive));
+              sw.phase = "result";
+              room.gameState.status = "finished";
+              room.gameState.winnerName = killerAlive
+                ? sw.players.find((p) => p.role === "killer")?.fullName || "Killer"
+                : "Space Crewmates";
+              room.gameState.summaryText = killerAlive
+                ? `🩸 Killer जीत गए! रात में अंतिम सक्रिय खिलाड़ी बाहर हो गए।`
+                : `🚀 Space Crewmates जीत गए!`;
+              sw.players.forEach((pl) => {
+                if (!pl.isBot) {
+                  const won = !killerAlive ? pl.role !== "killer" : pl.role === "killer";
+                  const r = awardPlayerProgress(pl.userId, {
+                    xpDelta: won ? 75 : 25,
+                    coinsDelta: won ? 65 : 15,
+                    isWin: won,
+                    isGamePlayed: true,
+                  });
+                  broadcastPlayerGrowth(pl.userId, r.leveledUp);
+                }
+              });
+              broadcastLeaderboard();
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+              return;
+            }
             sw.phase = "voting";
             sw.endsAt = Date.now() + 30000;
             room.gameState.summaryText = "इमरजेंसी मीटिंग! चर्चा करें और Killer को वोट करके बाहर करें।";
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            scheduleWerewolfVotingTimeout(room);
             return;
           }
 
           if (action === "sw:vote" && sw.phase === "voting") {
-            if (sw.votedBy.includes(uid)) return;
+            const me = sw.players.find((p) => p.userId === uid);
+            if (!me || !me.alive || sw.votedBy.includes(uid)) return;
             const targetSeat = Number(payload.targetSeatNo);
             const target = sw.players.find((p) => p.seatNo === targetSeat && p.alive);
             if (!target) return;
             sw.votedBy.push(uid);
             target.votes += 1;
 
-            sw.players.forEach((b) => {
-              if (b.isBot && b.alive) {
-                const cands = sw.players.filter((c) => c.alive && c.userId !== b.userId);
-                const pick = cands[crypto.randomInt(0, cands.length)];
-                if (pick) pick.votes += 1;
-              }
-            });
-
-            const topSuspect = [...sw.players.filter((p) => p.alive)].sort((a, b) => b.votes - a.votes)[0];
-            if (topSuspect) {
-              topSuspect.alive = false;
-              const killerDead = topSuspect.role === "killer";
-              if (killerDead || sw.players.filter((p) => p.alive).length <= 3) {
-                if (room.auxTimer) {
-                  clearTimeout(room.auxTimer);
-                  room.auxTimer = undefined;
-                }
-                sw.phase = "result";
-                room.gameState.status = "finished";
-                room.gameState.summaryText = killerDead
-                  ? `🚀 Crewmates जीते! Seat #${topSuspect.seatNo} (${topSuspect.fullName}) ही Killer थे!`
-                  : `🩸 Killer जीत गए! असली Killer बच निकले।`;
-                sw.players.forEach((pl) => {
-                  if (!pl.isBot) {
-                    const won = killerDead ? pl.role !== "killer" : pl.role === "killer";
-                    const r = awardPlayerProgress(pl.userId, {
-                      xpDelta: won ? 75 : 25,
-                      coinsDelta: won ? 65 : 15,
-                      isWin: won,
-                      isGamePlayed: true,
-                    });
-                    broadcastPlayerGrowth(pl.userId, r.leveledUp);
-                  }
-                });
-                broadcastLeaderboard();
-              } else {
-                sw.players.forEach((p) => (p.votes = 0));
-                sw.votedBy = [];
-                sw.phase = "night";
-                sw.round += 1;
-                sw.endsAt = Date.now() + 30000;
-                room.gameState.summaryText = `Seat #${topSuspect.seatNo} Crewmate निकले! Round ${sw.round} नाइट शुरू (30s)।`;
-                room.auxTimer = setTimeout(() => {
-                  const swCurr = room.gameState.spaceWerewolf;
-                  if (room.gameState.activeGame !== "space_werewolf" || room.gameState.status !== "playing" || !swCurr || swCurr.phase !== "night") {
-                    return;
-                  }
-                  const killer = swCurr.players.find((p) => p.role === "killer" && p.alive);
-                  if (killer?.isBot) {
-                    const victims = swCurr.players.filter((p) => p.alive && p.role !== "killer");
-                    const v = victims[crypto.randomInt(0, victims.length)];
-                    if (v) {
-                      v.alive = false;
-                      swCurr.lastNightEvent = `🚨 अलर्ट: रात में Seat #${v.seatNo} (${v.fullName}) अंतरिक्ष से बाहर कर दिए गए!`;
-                    }
-                  }
-                  swCurr.phase = "voting";
-                  swCurr.endsAt = Date.now() + 30000;
-                  room.gameState.summaryText = "⏰ इमरजेंसी मीटिंग! चर्चा करें और Killer को वोट करें।";
-                  broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
-                }, 30000);
-              }
+            const aliveHumans = sw.players.filter((p) => p.alive && !p.isBot);
+            if (sw.votedBy.length >= aliveHumans.length) {
+              resolveWerewolfVoting(room);
+            } else {
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
             }
-            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
             return;
           }
         }
@@ -2720,7 +3408,30 @@ export function initGamingAndPartyEngine(
             mg.lyrics = song.lyrics;
             mg.activeLineIndex = 0;
             mg.hpScore = 60;
+            mg.queue = mg.queue.filter((q) => q.userId !== uid);
             room.gameState.summaryText = `🎤 ${prog.fullName} ने माइक थाम लिया है — "${song.title}"`;
+            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            return;
+          }
+          if (action === "mic:next_song") {
+            const otherSongs = KARAOKE_SONGS.filter((s) => s.title !== mg.songTitle);
+            const song = otherSongs[crypto.randomInt(0, otherSongs.length)] || KARAOKE_SONGS[0];
+            mg.songTitle = song.title;
+            mg.lyrics = song.lyrics;
+            mg.activeLineIndex = 0;
+            room.gameState.summaryText = `🎵 नया गाना चुना गया: "${song.title}"`;
+            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            return;
+          }
+          if (action === "mic:join_queue") {
+            const exists = mg.queue.some((q) => q.userId === uid);
+            if (exists) {
+              mg.queue = mg.queue.filter((q) => q.userId !== uid);
+              room.gameState.summaryText = `${prog.fullName} सिंगिंग कतार से बाहर आए`;
+            } else {
+              mg.queue.push({ userId: uid, fullName: prog.fullName });
+              room.gameState.summaryText = `🎟️ ${prog.fullName} सिंगिंग कतार में जुड़े (#${mg.queue.length})`;
+            }
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
             return;
           }
@@ -2733,6 +3444,16 @@ export function initGamingAndPartyEngine(
               const r = awardPlayerProgress(uid, { xpDelta: 40, coinsDelta: 35, isWin: true, isGamePlayed: true });
               broadcastPlayerGrowth(uid, r.leveledUp);
               room.gameState.summaryText = `🌟 ${prog.fullName} ने शानदार परफॉर्मेंस पूरी की! (+40 XP, +35 Coins)`;
+              if (mg.queue.length > 0) {
+                const nextSinger = mg.queue.shift()!;
+                const nextSong = KARAOKE_SONGS[crypto.randomInt(0, KARAOKE_SONGS.length)];
+                mg.singerUserId = nextSinger.userId;
+                mg.singerName = nextSinger.fullName;
+                mg.songTitle = nextSong.title;
+                mg.lyrics = nextSong.lyrics;
+                mg.hpScore = 65;
+                room.gameState.summaryText = `🌟 गाना पूरा! अब कतार से ${nextSinger.fullName} स्टेज पर आए!`;
+              }
               broadcastLeaderboard();
             }
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
@@ -2808,10 +3529,7 @@ export function initGamingAndPartyEngine(
               gb.turn = mark === "B" ? "W" : "B";
               const nextP = gb.players[gb.turn];
               if (nextP?.userId === "BOT_GOBANG") {
-                // Bot replies nearby to lastMove or center
-                const empty = gb.board.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0);
-                const near = empty.filter((i) => Math.abs((i % gb.size) - (idx % gb.size)) <= 2 && Math.abs(Math.floor(i / gb.size) - Math.floor(idx / gb.size)) <= 2);
-                const botCell = near.length > 0 ? near[crypto.randomInt(0, near.length)] : empty[crypto.randomInt(0, empty.length)];
+                const botCell = pickGobangBotCell(gb.board, gb.size, idx);
                 if (botCell !== undefined) {
                   gb.board[botCell] = "W";
                   gb.lastMove = botCell;
@@ -2819,10 +3537,12 @@ export function initGamingAndPartyEngine(
                   if (botWin) {
                     gb.winningCells = botWin;
                     room.gameState.status = "finished";
+                    room.gameState.winnerUserId = nextP.userId;
                     room.gameState.winnerName = nextP.fullName;
                     room.gameState.summaryText = "🤖 Master AI ने 5-in-a-Row पूरा किया!";
                     const r = awardPlayerProgress(uid, { xpDelta: 20, coinsDelta: 15, isGamePlayed: true });
                     broadcastPlayerGrowth(uid, r.leveledUp);
+                    broadcastLeaderboard();
                   } else {
                     gb.turn = "B";
                     room.gameState.summaryText = `आपकी चाल (${gb.players.B?.fullName})`;
@@ -2859,6 +3579,19 @@ export function initGamingAndPartyEngine(
                 room.gameState.winnerUserId = win?.userId || null;
                 room.gameState.winnerName = win?.fullName || null;
                 room.gameState.summaryText = `🏆 ${win?.fullName} ने BOMB Cats जीत लिया!`;
+                bc.players.forEach((pl) => {
+                  if (!pl.isBot) {
+                    const won = pl.userId === win?.userId;
+                    const r = awardPlayerProgress(pl.userId, {
+                      xpDelta: won ? 70 : 25,
+                      coinsDelta: won ? 60 : 15,
+                      isWin: won,
+                      isGamePlayed: true,
+                    });
+                    broadcastPlayerGrowth(pl.userId, r.leveledUp);
+                  }
+                });
+                broadcastLeaderboard();
                 broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
                 return;
               }
@@ -2929,7 +3662,7 @@ export function initGamingAndPartyEngine(
           }
         }
 
-        // Tic-Tac-Toe actions (with Bot Support!)
+        // Tic-Tac-Toe actions (with Tactical Bot Support!)
         if (room.gameState.activeGame === "tic_tac_toe" && room.gameState.ttt) {
           const ttt = room.gameState.ttt;
           if (action === "ttt:join") {
@@ -2998,22 +3731,26 @@ export function initGamingAndPartyEngine(
               ttt.turn = currentMark === "X" ? "O" : "X";
               const nextP = ttt.players[ttt.turn];
               if (nextP?.userId === "BOT_TTT") {
-                const empty = ttt.board.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0);
-                const pick = empty.includes(4) ? 4 : empty[crypto.randomInt(0, empty.length)];
-                ttt.board[pick] = "O";
+                const pick = pickTttBotCell(ttt.board);
+                if (pick !== null) {
+                  ttt.board[pick] = "O";
+                }
                 const botWin = checkTtt();
                 if (botWin) {
                   ttt.winningLine = botWin;
                   room.gameState.status = "finished";
+                  room.gameState.winnerUserId = "BOT_TTT";
                   room.gameState.winnerName = "IOIS AI Bot";
                   room.gameState.summaryText = "🤖 IOIS Bot जीत गया — फिर से कोशिश करें!";
                   const r = awardPlayerProgress(uid, { xpDelta: 15, coinsDelta: 10, isGamePlayed: true });
                   broadcastPlayerGrowth(uid, r.leveledUp);
+                  broadcastLeaderboard();
                 } else if (ttt.board.every((c) => c !== null)) {
                   room.gameState.status = "finished";
                   room.gameState.summaryText = "🤝 बराबरी (Draw)! (+25 XP)";
                   const r = awardPlayerProgress(uid, { xpDelta: 25, coinsDelta: 20, isGamePlayed: true });
                   broadcastPlayerGrowth(uid, r.leveledUp);
+                  broadcastLeaderboard();
                 } else {
                   ttt.turn = "X";
                   room.gameState.summaryText = `${ttt.players.X?.fullName} (X) की चाल`;
@@ -3027,7 +3764,7 @@ export function initGamingAndPartyEngine(
           }
         }
 
-        // Ludo Dice Sprint (with Bot join support!)
+        // Ludo Dice Sprint (with 4-Racer Bot join support!)
         if (room.gameState.activeGame === "ludo_dice" && room.gameState.dice) {
           const dice = room.gameState.dice;
           const colors = ["#10b981", "#f59e0b", "#38bdf8", "#f43f5e"];
@@ -3048,11 +3785,12 @@ export function initGamingAndPartyEngine(
               room.gameState.summaryText = `${dice.players[dice.turnIndex].fullName} की बारी — पासा फेंकें!`;
             }
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            runDiceTurnIfBot(room);
             return;
           }
 
           if (action === "dice:bot_join") {
-            while (dice.players.length < 3) {
+            while (dice.players.length < 4) {
               const bName = BOT_NAMES[dice.players.length % BOT_NAMES.length];
               dice.players.push({
                 userId: `BOT_LUDO_${dice.players.length}`,
@@ -3066,6 +3804,7 @@ export function initGamingAndPartyEngine(
             room.gameState.status = "playing";
             room.gameState.summaryText = `${dice.players[dice.turnIndex].fullName} की बारी — पासा फेंकें!`;
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            runDiceTurnIfBot(room);
             return;
           }
 
@@ -3073,6 +3812,7 @@ export function initGamingAndPartyEngine(
             room.gameState.status = "playing";
             room.gameState.summaryText = `${dice.players[dice.turnIndex].fullName} की बारी — पासा फेंकें!`;
             broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            runDiceTurnIfBot(room);
             return;
           }
 
@@ -3173,7 +3913,203 @@ export function initGamingAndPartyEngine(
           broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
           return;
         }
+
+        // Tile Connect Live Multiplayer
+        if (room.gameState.activeGame === "tile_connect" && room.gameState.tileConnect && action === "tile:pick") {
+          const tc = room.gameState.tileConnect;
+          if (room.gameState.status !== "playing") return;
+          const idx = Number(payload.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= tc.tiles.length) return;
+          if (tc.tiles[idx].matched) return;
+
+          if (!tc.scores[uid]) {
+            tc.scores[uid] = { userId: uid, fullName: prog.fullName, pairs: 0, moves: 0, score: 0 };
+          }
+
+          const prevIdx = tc.selectedByUser[uid] ?? null;
+          if (prevIdx === null) {
+            tc.selectedByUser[uid] = idx;
+            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            return;
+          }
+          if (prevIdx === idx) {
+            tc.selectedByUser[uid] = null;
+            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            return;
+          }
+
+          tc.scores[uid].moves += 1;
+          const firstTile = tc.tiles[prevIdx];
+          const secondTile = tc.tiles[idx];
+
+          if (firstTile && !firstTile.matched && firstTile.emoji === secondTile.emoji) {
+            firstTile.matched = true;
+            firstTile.matchedBy = uid;
+            secondTile.matched = true;
+            secondTile.matchedBy = uid;
+            tc.selectedByUser[uid] = null;
+            tc.scores[uid].pairs += 1;
+            tc.scores[uid].score += 25;
+            tc.lastEvent = `✨ ${prog.fullName} ने ${secondTile.emoji} जोड़ा मिलाया! (+25 Pts)`;
+
+            // Clear stale selections pointing to matched tiles
+            for (const key of Object.keys(tc.selectedByUser)) {
+              if (tc.selectedByUser[key] === prevIdx || tc.selectedByUser[key] === idx) {
+                tc.selectedByUser[key] = null;
+              }
+            }
+
+            if (tc.tiles.every((t) => t.matched)) {
+              const ranked = Object.values(tc.scores).sort((a, b) => b.score - a.score);
+              const winner = ranked[0];
+              room.gameState.status = "finished";
+              room.gameState.winnerUserId = winner?.userId || uid;
+              room.gameState.winnerName = winner?.fullName || prog.fullName;
+              room.gameState.summaryText = `🏆 Tile Connect पूर्ण! विजेता: ${room.gameState.winnerName} (${winner?.score || 0} pts)`;
+              tc.lastEvent = room.gameState.summaryText;
+
+              for (const sc of ranked) {
+                const isWinner = sc.userId === room.gameState.winnerUserId;
+                const xpDelta = isWinner ? 50 : 25;
+                const coinsDelta = isWinner ? 40 : 20;
+                const gRes = awardPlayerProgress(sc.userId, {
+                  xpDelta,
+                  coinsDelta,
+                  isWin: isWinner,
+                  isGamePlayed: true,
+                  badge: sc.pairs >= 4 ? "tile_master" : undefined,
+                });
+                broadcastPlayerGrowth(sc.userId, gRes.leveledUp);
+              }
+              broadcastLeaderboard();
+            }
+          } else {
+            tc.selectedByUser[uid] = idx;
+            tc.lastEvent = `${prog.fullName} प्रयास कर रहे हैं...`;
+          }
+          broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+          return;
+        }
+
+        // Reflex Speed Math Live Multiplayer
+        if (room.gameState.activeGame === "reflex_math" && room.gameState.reflexMath && action === "math:answer") {
+          const rm = room.gameState.reflexMath;
+          if (room.gameState.status !== "playing") return;
+          if (Date.now() >= rm.endsAt) {
+            finishReflexMathGame(room);
+            return;
+          }
+          if (!rm.scores[uid]) {
+            rm.scores[uid] = { userId: uid, fullName: prog.fullName, score: 0, correct: 0, total: 0 };
+          }
+          if (!rm.questionsByUser[uid]) {
+            rm.questionsByUser[uid] = buildMathQuestion();
+            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            return;
+          }
+          const q = rm.questionsByUser[uid];
+          const option = Number(payload.option);
+          rm.scores[uid].total += 1;
+          if (option === q.correctAnswer) {
+            rm.scores[uid].correct += 1;
+            rm.scores[uid].score += 25;
+            rm.lastEvent = `⚡ ${prog.fullName} ने सही जवाब दिया (${rm.scores[uid].score} pts)`;
+          } else {
+            rm.lastEvent = `${prog.fullName} ने प्रयास किया — अगला सवाल!`;
+          }
+          rm.questionsByUser[uid] = buildMathQuestion();
+          broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+          return;
+        }
       }
+    };
+
+    try {
+      runEvent();
+    } finally {
+      activeErrorCapture = null;
+    }
+    return { error: dispatchError };
+  };
+
+  // =========================================================================
+  // WebSocketServer (/ws/party)
+  // =========================================================================
+  const wss = new WebSocketServer({ noServer: true });
+  httpServer.on("upgrade", (request, socket, head) => {
+    try {
+      const reqPath = new URL(request.url || "/", "http://localhost").pathname;
+      if (reqPath === "/ws/party") {
+        wss.handleUpgrade(request, socket, head, (ws) => {
+          wss.emit("connection", ws, request);
+        });
+      }
+    } catch {
+      // ignore malformed upgrade URLs
+    }
+  });
+
+  wss.on("connection", (ws: WebSocket) => {
+    socketToClient.set(ws, { userId: "", fullName: "Guest", roomId: null });
+
+    sendWs(ws, "rooms:list", {
+      rooms: Array.from(rooms.values())
+        .filter((r) => !r.isPrivate)
+        .map(serializeRoomSummary),
+    });
+
+    ws.on("message", (raw) => {
+      let msg: { event?: string; payload?: any };
+      try {
+        msg = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      const event = String(msg?.event || "");
+      const payload = msg?.payload || {};
+      const client = socketToClient.get(ws);
+      if (!client) return;
+
+      if (event === "auth:hello") {
+        const uid = String(payload.userId || "").trim().toUpperCase();
+        if (!uid) return;
+
+        if (client.userId && userSockets.has(client.userId)) {
+          userSockets.get(client.userId)?.delete(ws);
+        }
+
+        const prog = ensurePlayerProgress(uid, {
+          fullName: payload.fullName,
+          username: payload.username,
+          photoUrl: payload.photoUrl,
+        });
+
+        client.userId = prog.userId;
+        client.fullName = prog.fullName;
+        client.username = prog.username;
+        client.photoUrl = prog.photoUrl;
+
+        if (!userSockets.has(prog.userId)) {
+          userSockets.set(prog.userId, new Set());
+        }
+        userSockets.get(prog.userId)!.add(ws);
+
+        sendWs(ws, "player:growth", { progress: prog, tasks: buildTasksForPlayer(prog), leveledUp: false });
+        sendWs(ws, "leaderboard:update", { leaderboard: getLeaderboard(25) });
+        sendWs(ws, "rooms:list", {
+          rooms: Array.from(rooms.values())
+            .filter((r) => !r.isPrivate)
+            .map(serializeRoomSummary),
+        });
+        return;
+      }
+
+      if (!client.userId) {
+        sendWs(ws, "error:notice", { message: "कृपया पहले Free Gamer या Member खाते से लॉगिन करें।" });
+        return;
+      }
+
+      dispatchRoomEvent(ws, client, event, payload);
     });
 
     ws.on("close", () => {
@@ -3191,9 +4127,23 @@ export function initGamingAndPartyEngine(
   // =========================================================================
   const soloCooldowns = new Map<string, number>();
 
+  const sanitizePlayerStatsForRequest = (req: Request, uid: string, stats: GamerProgressData | null) => {
+    if (!stats) return null;
+    const isSelfOrAdmin = hooks.isMemberAuthorized ? hooks.isMemberAuthorized(req, uid) : true;
+    if (isSelfOrAdmin) return stats;
+    const { coins: _omittedCoins, ...publicView } = stats;
+    return publicView;
+  };
+
   app.get("/api/gaming/bootstrap", (req: Request, res: Response) => {
     const uid = String(req.query.userId || "").trim().toUpperCase();
-    const playerStats = uid ? ensurePlayerProgress(uid) : null;
+    const fullName = String(req.query.fullName || "").trim();
+    const username = String(req.query.username || "").trim();
+    const playerStats = uid
+      ? ensurePlayerProgress(uid, fullName || username ? { fullName: fullName || undefined, username: username || undefined } : undefined)
+      : null;
+    const safePlayerStats = uid ? sanitizePlayerStatsForRequest(req, uid, playerStats) : null;
+    const isAuthorized = uid && hooks.isMemberAuthorized ? hooks.isMemberAuthorized(req, uid) : Boolean(uid);
     const today = getTodayISTDateStr();
     return res.json({
       success: true,
@@ -3201,12 +4151,189 @@ export function initGamingAndPartyEngine(
       rooms: Array.from(rooms.values())
         .filter((r) => !r.isPrivate)
         .map(serializeRoomSummary),
-      playerStats,
-      tasks: playerStats ? buildTasksForPlayer(playerStats) : [],
-      canDailyCheckIn: playerStats ? playerStats.lastCheckInDate !== today : false,
-      canDailySpin: playerStats ? playerStats.lastSpinDate !== today : false,
+      playerStats: safePlayerStats,
+      tasks: isAuthorized && playerStats ? buildTasksForPlayer(playerStats) : [],
+      canDailyCheckIn: isAuthorized && playerStats ? playerStats.lastCheckInDate !== today : false,
+      canDailySpin: isAuthorized && playerStats ? playerStats.lastSpinDate !== today : false,
       gifts: PARTY_GIFT_CATALOG,
     });
+  });
+
+  app.get("/api/gaming/catalog", (_req: Request, res: Response) => {
+    const publicRooms = Array.from(rooms.values()).filter((r) => !r.isPrivate);
+    const totalLivePlayers = publicRooms.reduce((sum, r) => sum + r.participants.size, 0);
+    const activeByGame: Record<string, { activePlayers: number; liveRooms: number }> = {};
+    for (const r of publicRooms) {
+      const gid = r.gameState.activeGame || "party_club";
+      if (!activeByGame[gid]) activeByGame[gid] = { activePlayers: 0, liveRooms: 0 };
+      activeByGame[gid].activePlayers += r.participants.size;
+      activeByGame[gid].liveRooms += 1;
+    }
+    return res.json({
+      success: true,
+      totalLivePlayers,
+      totalRooms: publicRooms.length,
+      activeByGame,
+    });
+  });
+
+  app.get("/api/gaming/health", (_req: Request, res: Response) => {
+    const publicRooms = Array.from(rooms.values()).filter((r) => !r.isPrivate);
+    return res.json({
+      success: true,
+      status: "ok",
+      wsClients: socketToClient.size,
+      roomsCount: publicRooms.length,
+      liveTriviaCount: getCachedLiveTrivia().length,
+      externalGamesCount: getExternalGamesCacheCount(),
+    });
+  });
+
+  app.get("/api/gaming/live-trivia", async (req: Request, res: Response) => {
+    const force = String(req.query.refresh || "") === "1";
+    const questions = await refreshLiveTriviaCache(force);
+    return res.json({
+      success: true,
+      source: questions.length > 0 ? "opentdb" : "fallback",
+      count: questions.length,
+      questions: questions.map((q, idx) => ({
+        id: idx + 1,
+        question: q.q,
+        options: q.opts,
+        category: q.category || "General Knowledge",
+      })),
+    });
+  });
+
+  app.get("/api/gaming/live-external-games", async (req: Request, res: Response) => {
+    const force = String(req.query.refresh || "") === "1";
+    const data = await fetchLiveExternalBrowserGames(force);
+    return res.json({
+      success: true,
+      source: data.source,
+      count: data.games.length,
+      games: data.games,
+    });
+  });
+
+  app.get("/api/gaming/rooms", (_req: Request, res: Response) => {
+    const publicRooms = Array.from(rooms.values())
+      .filter((r) => !r.isPrivate)
+      .map(serializeRoomSummary);
+    return res.json({ success: true, rooms: publicRooms });
+  });
+
+  app.get("/api/gaming/rooms/:roomId", (req: Request, res: Response) => {
+    const room = rooms.get(String(req.params.roomId || ""));
+    if (!room) {
+      return res.status(404).json({ success: false, error: "पार्टी रूम नहीं मिला।" });
+    }
+    return res.json({ success: true, room: serializeRoomDetail(room) });
+  });
+
+  app.post("/api/gaming/rooms/:roomId/join", (req: Request, res: Response) => {
+    const roomId = String(req.params.roomId || "");
+    const room = rooms.get(roomId);
+    if (!room) {
+      return res.status(404).json({ success: false, error: "पार्टी रूम नहीं मिला।" });
+    }
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    }
+    const prog = ensurePlayerProgress(uid, {
+      fullName: req.body?.fullName,
+      username: req.body?.username,
+      photoUrl: req.body?.photoUrl,
+    });
+    const session: PartyClientSession = {
+      userId: prog.userId,
+      fullName: prog.fullName,
+      username: prog.username,
+      photoUrl: prog.photoUrl,
+      roomId: null,
+    };
+    const result = dispatchRoomEvent(null, session, "room:join", { roomId });
+    if (result.error) {
+      return res.status(400).json({ success: false, error: result.error });
+    }
+    return res.json({ success: true, room: serializeRoomDetail(room) });
+  });
+
+  app.post("/api/gaming/rooms/:roomId/start-game", (req: Request, res: Response) => {
+    const roomId = String(req.params.roomId || "");
+    const room = rooms.get(roomId);
+    if (!room) {
+      return res.status(404).json({ success: false, error: "पार्टी रूम नहीं मिला।" });
+    }
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    }
+    const prog = ensurePlayerProgress(uid, { fullName: req.body?.fullName });
+    if (!room.participants.has(uid)) {
+      room.participants.set(uid, {
+        userId: uid,
+        fullName: prog.fullName,
+        username: prog.username,
+        photoUrl: prog.photoUrl,
+        avatarPreset: prog.avatarPreset,
+        level: prog.level,
+        rankTitle: prog.rankTitle,
+        accountType: prog.accountType,
+      });
+    }
+    const session: PartyClientSession = {
+      userId: prog.userId,
+      fullName: prog.fullName,
+      username: prog.username,
+      photoUrl: prog.photoUrl,
+      roomId,
+    };
+    const result = dispatchRoomEvent(null, session, "game:start", {
+      gameType: String(req.body?.gameType || "quiz_battle"),
+    });
+    if (result.error) {
+      return res.status(400).json({ success: false, error: result.error });
+    }
+    return res.json({ success: true, room: serializeRoomDetail(room) });
+  });
+
+  app.post("/api/gaming/rooms/:roomId/action", (req: Request, res: Response) => {
+    const roomId = String(req.params.roomId || "");
+    const room = rooms.get(roomId);
+    if (!room) {
+      return res.status(404).json({ success: false, error: "पार्टी रूम नहीं मिला।" });
+    }
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    }
+    const prog = ensurePlayerProgress(uid, { fullName: req.body?.fullName });
+    if (!room.participants.has(uid)) {
+      room.participants.set(uid, {
+        userId: uid,
+        fullName: prog.fullName,
+        username: prog.username,
+        photoUrl: prog.photoUrl,
+        avatarPreset: prog.avatarPreset,
+        level: prog.level,
+        rankTitle: prog.rankTitle,
+        accountType: prog.accountType,
+      });
+    }
+    const session: PartyClientSession = {
+      userId: prog.userId,
+      fullName: prog.fullName,
+      username: prog.username,
+      photoUrl: prog.photoUrl,
+      roomId,
+    };
+    const result = dispatchRoomEvent(null, session, "game:action", req.body || {});
+    if (result.error) {
+      return res.status(400).json({ success: false, error: result.error });
+    }
+    return res.json({ success: true, room: serializeRoomDetail(room) });
   });
 
   app.get("/api/gaming/explore", (_req: Request, res: Response) => {
@@ -3219,8 +4346,8 @@ export function initGamingAndPartyEngine(
 
   app.post("/api/gaming/avatar-update", (req: Request, res: Response) => {
     const uid = String(req.body?.userId || "").trim().toUpperCase();
-    if (!uid) {
-      return res.status(400).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
     const rec = ensurePlayerProgress(uid);
     if (req.body?.bio !== undefined) {
@@ -3254,8 +4381,8 @@ export function initGamingAndPartyEngine(
   app.post("/api/gaming/claim-task", (req: Request, res: Response) => {
     const uid = String(req.body?.userId || "").trim().toUpperCase();
     const taskId = String(req.body?.taskId || "").trim();
-    if (!uid || !taskId) {
-      return res.status(400).json({ success: false, error: "अमान्य अनुरोध।" });
+    if (!uid || !taskId || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
     const rec = ensurePlayerProgress(uid);
     const tasks = buildTasksForPlayer(rec);
@@ -3285,16 +4412,11 @@ export function initGamingAndPartyEngine(
 
   app.post("/api/gaming/daily-checkin", (req: Request, res: Response) => {
     const uid = String(req.body?.userId || "").trim().toUpperCase();
-    if (!uid) {
-      return res.status(400).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
-    const users = hooks.loadUsers();
-    const userExists = users.some((u) => u?.userId && String(u.userId).toUpperCase() === uid);
-    if (!userExists) {
-      return res.status(404).json({ success: false, error: "उपयोगकर्ता खाता नहीं मिला।" });
-    }
-
-    const record = ensurePlayerProgress(uid);
+    const fullName = String(req.body?.fullName || "").trim();
+    const record = ensurePlayerProgress(uid, fullName ? { fullName } : undefined);
     const today = getTodayISTDateStr();
     if (record.lastCheckInDate === today) {
       return res.status(409).json({
@@ -3330,16 +4452,11 @@ export function initGamingAndPartyEngine(
 
   app.post("/api/gaming/lucky-spin", (req: Request, res: Response) => {
     const uid = String(req.body?.userId || "").trim().toUpperCase();
-    if (!uid) {
-      return res.status(400).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
-    const users = hooks.loadUsers();
-    const userExists = users.some((u) => u?.userId && String(u.userId).toUpperCase() === uid);
-    if (!userExists) {
-      return res.status(404).json({ success: false, error: "उपयोगकर्ता खाता नहीं मिला।" });
-    }
-
-    const record = ensurePlayerProgress(uid);
+    const fullName = String(req.body?.fullName || "").trim();
+    const record = ensurePlayerProgress(uid, fullName ? { fullName } : undefined);
     const today = getTodayISTDateStr();
     if (record.lastSpinDate === today) {
       return res.status(409).json({
@@ -3395,8 +4512,8 @@ export function initGamingAndPartyEngine(
 
   app.post("/api/gaming/free-coin-refill", (req: Request, res: Response) => {
     const uid = String(req.body?.userId || "").trim().toUpperCase();
-    if (!uid) {
-      return res.status(400).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
     const record = ensurePlayerProgress(uid);
     if (record.coins >= 40) {
@@ -3414,8 +4531,8 @@ export function initGamingAndPartyEngine(
     const uid = String(req.body?.userId || "").trim().toUpperCase();
     const score = Math.max(0, Math.min(500, Math.round(Number(req.body?.score) || 0)));
     const gameId = String(req.body?.gameId || "reflex_math").slice(0, 40);
-    if (!uid) {
-      return res.status(400).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
 
     const lastAt = soloCooldowns.get(uid) || 0;
@@ -3454,6 +4571,219 @@ export function initGamingAndPartyEngine(
       tasks: buildTasksForPlayer(updated.progress),
       leaderboard: getLeaderboard(25),
     });
+  });
+
+  // =========================================================================
+  // WEEKLY REWARDS LIVE API (Once per IST Day Auto-Popup + Direct Profile Credit)
+  // =========================================================================
+  const computeWeeklyStatus = (rec: GamerProgressData) => {
+    const today = getTodayISTDateStr();
+    const yesterday = getYesterdayISTDateStr();
+    const claimedToday = rec.lastWeeklyClaimDate === today;
+    const prevDay = Math.max(0, Math.min(7, Number(rec.weeklyStreakDay || 0)));
+    let activeDay = 1;
+    if (claimedToday) {
+      activeDay = Math.max(1, prevDay || 1);
+    } else if (rec.lastWeeklyClaimDate === yesterday && prevDay > 0) {
+      activeDay = (prevDay % 7) + 1;
+    } else {
+      activeDay = 1;
+    }
+    const shouldAutoPopupToday = !claimedToday && rec.weeklyPopupSeenDate !== today;
+    return {
+      today,
+      claimedToday,
+      canClaimToday: !claimedToday,
+      shouldAutoPopupToday,
+      activeDay,
+      coins: Number(rec.coins || 0),
+      lastWeeklyClaimDate: rec.lastWeeklyClaimDate || "",
+      weeklyStreakDay: prevDay,
+      lastMysteryCoins: rec.lastMysteryCoins,
+      rewards: WEEKLY_REWARD_SCHEDULE,
+    };
+  };
+
+  const canActForUser = (req: Request, uid: string): boolean => {
+    if (!uid) return false;
+    if (!hooks.isMemberAuthorized) return true;
+    return hooks.isMemberAuthorized(req, uid);
+  };
+
+  app.get("/api/gaming/weekly-rewards/status", (req: Request, res: Response) => {
+    const uid = String(req.query.userId || "").trim().toUpperCase();
+    if (!uid || !canActForUser(req, uid)) {
+      return res.json({
+        success: true,
+        today: getTodayISTDateStr(),
+        claimedToday: false,
+        canClaimToday: false,
+        shouldAutoPopupToday: false,
+        activeDay: 1,
+        coins: 0,
+        rewards: WEEKLY_REWARD_SCHEDULE,
+      });
+    }
+    const rec = ensurePlayerProgress(uid);
+    return res.json({
+      success: true,
+      ...computeWeeklyStatus(rec),
+      progress: rec,
+    });
+  });
+
+  app.post("/api/gaming/weekly-rewards/mark-seen", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    }
+    const rec = ensurePlayerProgress(uid);
+    const today = getTodayISTDateStr();
+    rec.weeklyPopupSeenDate = today;
+    rec.updatedAt = new Date().toISOString();
+    progressMap.set(uid, rec);
+    saveProgressToDisk();
+    hooks.syncUserGamerStats(uid, rec);
+    return res.json({
+      success: true,
+      ...computeWeeklyStatus(rec),
+    });
+  });
+
+  app.post("/api/gaming/weekly-rewards/claim", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    }
+    const fullName = String(req.body?.fullName || "").trim();
+    const rec = ensurePlayerProgress(uid, fullName ? { fullName } : undefined);
+    const today = getTodayISTDateStr();
+    const yesterday = getYesterdayISTDateStr();
+
+    if (rec.lastWeeklyClaimDate === today) {
+      return res.status(409).json({
+        success: false,
+        error: "आज का Weekly Reward पहले ही क्लेम हो चुका है। कल नया इनाम मिलेगा!",
+        ...computeWeeklyStatus(rec),
+        progress: rec,
+      });
+    }
+
+    const prevDay = Math.max(0, Math.min(7, Number(rec.weeklyStreakDay || 0)));
+    const claimDay =
+      rec.lastWeeklyClaimDate === yesterday && prevDay > 0 ? (prevDay % 7) + 1 : 1;
+
+    const scheduleItem = WEEKLY_REWARD_SCHEDULE[claimDay - 1] || WEEKLY_REWARD_SCHEDULE[0];
+    const isMystery = Boolean(scheduleItem.isMystery);
+    const awardedCoins = isMystery ? crypto.randomInt(65, 151) : scheduleItem.coins;
+    const awardedXp = isMystery ? 75 : 25 + claimDay * 5;
+
+    rec.weeklyStreakDay = claimDay;
+    rec.lastWeeklyClaimDate = today;
+    rec.weeklyPopupSeenDate = today;
+    rec.lastCheckInDate = today;
+    rec.streakDays = Math.max(1, (rec.streakDays || 0) + 1);
+    if (isMystery) {
+      rec.lastMysteryCoins = awardedCoins;
+    }
+
+    const updated = awardPlayerProgress(uid, {
+      coinsDelta: awardedCoins,
+      xpDelta: awardedXp,
+      badge: isMystery ? "weekly_mystery_champ" : rec.streakDays >= 3 ? "streak_3_days" : undefined,
+    });
+
+    broadcastPlayerGrowth(uid, updated.leveledUp);
+    broadcastLeaderboard();
+
+    return res.json({
+      success: true,
+      claimedDay: claimDay,
+      awardedCoins,
+      awardedXp,
+      isMystery,
+      leveledUp: updated.leveledUp,
+      progress: updated.progress,
+      ...computeWeeklyStatus(updated.progress),
+      tasks: buildTasksForPlayer(updated.progress),
+    });
+  });
+
+  // =========================================================================
+  // RECENTLY PLAYED & PLAYER MOMENTS GALLERY LIVE API
+  // =========================================================================
+  app.post("/api/gaming/recently-played", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    const gameId = String(req.body?.gameId || "").trim().slice(0, 40);
+    if (!uid || !gameId || !canActForUser(req, uid)) {
+      return res.status(400).json({ success: false, error: "अमान्य अनुरोध।" });
+    }
+    const rec = ensurePlayerProgress(uid);
+    const next = [gameId, ...(rec.recentlyPlayed || []).filter((g) => g !== gameId)].slice(0, 6);
+    rec.recentlyPlayed = next;
+    rec.updatedAt = new Date().toISOString();
+    progressMap.set(uid, rec);
+    saveProgressToDisk();
+    hooks.syncUserGamerStats(uid, rec);
+    return res.json({ success: true, recentlyPlayed: next, progress: rec });
+  });
+
+  app.get("/api/gaming/moments", (req: Request, res: Response) => {
+    const uid = String(req.query.userId || "").trim().toUpperCase();
+    if (uid) {
+      const rec = ensurePlayerProgress(uid);
+      return res.json({ success: true, moments: Array.isArray(rec.moments) ? rec.moments : [] });
+    }
+    const feed: MomentPostData[] = [];
+    for (const p of progressMap.values()) {
+      if (Array.isArray(p.moments)) {
+        feed.push(...p.moments);
+      }
+    }
+    feed.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return res.json({ success: true, moments: feed.slice(0, 30) });
+  });
+
+  app.post("/api/gaming/moments", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    const caption = String(req.body?.caption || "").trim().slice(0, 180);
+    const rawImageUrl = String(req.body?.imageUrl || "").trim();
+    const themeColor = String(req.body?.themeColor || "").trim().slice(0, 32);
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    }
+    if (!caption && !rawImageUrl) {
+      return res.status(400).json({ success: false, error: "मोमेंट पोस्ट करने के लिए कैप्शन या फोटो चुनें।" });
+    }
+    let safeImg = "";
+    if (rawImageUrl) {
+      const valid = hooks.isSafeImageUrl
+        ? hooks.isSafeImageUrl(rawImageUrl)
+        : rawImageUrl.startsWith("https://") || rawImageUrl.startsWith("data:image/");
+      if (!valid) {
+        return res.status(400).json({ success: false, error: "अमान्य इमेज URL।" });
+      }
+      safeImg = rawImageUrl;
+    }
+
+    const rec = ensurePlayerProgress(uid);
+    const post: MomentPostData = {
+      id: `mom_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+      userId: uid,
+      fullName: rec.fullName,
+      caption: caption || "New Gaming Moment!",
+      ...(safeImg ? { imageUrl: safeImg } : {}),
+      ...(themeColor ? { themeColor } : {}),
+      likes: 0,
+      createdAt: new Date().toISOString(),
+    };
+    rec.moments = [post, ...(Array.isArray(rec.moments) ? rec.moments : [])].slice(0, 24);
+    rec.updatedAt = new Date().toISOString();
+    progressMap.set(uid, rec);
+    saveProgressToDisk();
+    broadcastPlayerGrowth(uid, false);
+    broadcastLeaderboard();
+    return res.status(201).json({ success: true, moment: post, moments: rec.moments, progress: rec });
   });
 
   return {

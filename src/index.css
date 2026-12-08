@@ -11,15 +11,18 @@
   }
 
   :root {
-    --bg-main: #020617;
-    --card-bg: rgba(15, 23, 42, 0.85);
-    --surface-bg: #090d16;
+    --bg-main: #07051d;
+    --card-bg: rgba(18, 12, 48, 0.86);
+    --surface-bg: rgba(11, 8, 36, 0.94);
+    --btn-surface: rgba(24, 17, 62, 0.88);
+    --btn-surface-hover: rgba(41, 29, 98, 0.95);
+    --btn-border: rgba(192, 132, 252, 0.38);
     --text-primary: #f8fafc;
-    --text-secondary: #94a3b8;
-    --text-muted: #64748b;
-    --border-color: rgba(212, 175, 55, 0.35);
-    --accent-color: #f59e0b;
-    --accent-glow: rgba(245, 158, 11, 0.4);
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --border-color: rgba(192, 132, 252, 0.38);
+    --accent-color: #c084fc;
+    --accent-glow: rgba(192, 132, 252, 0.45);
     --saffron: #FF9933;
     --green: #138808;
     --gold: #D4AF37;
@@ -47,21 +50,139 @@
   /* Light Mode Root Overrides */
   html.light,
   :root[data-mode="light"] {
-    --bg-main: #f8fafc;
-    --card-bg: #ffffff;
-    --surface-bg: #f1f5f9;
+    --bg-main: #f4f3ff;
+    --card-bg: rgba(255, 255, 255, 0.94);
+    --surface-bg: rgba(238, 242, 255, 0.96);
     --btn-surface: #ffffff;
-    --btn-surface-hover: #f1f5f9;
-    --btn-border: #cbd5e1;
+    --btn-surface-hover: #eef2ff;
+    --btn-border: rgba(124, 58, 237, 0.25);
     --text-primary: #0f172a;
     --text-secondary: #475569;
     --text-muted: #64748b;
-    --border-color: rgba(217, 119, 6, 0.25);
-    --accent-color: #d97706;
-    --accent-glow: rgba(245, 158, 11, 0.2);
+    --border-color: rgba(124, 58, 237, 0.25);
+    --accent-color: #7c3aed;
+    --accent-glow: rgba(139, 92, 246, 0.22);
   }
 
-  /* 1. Theme Presets - Dark Mode */
+  /* 0. Cosmic Voice Room Signature Presets - Dark Mode */
+  html.dark.theme-starry-castle,
+  :root[data-mode="dark"][data-theme="starry-castle"] {
+    --bg-main: #07051d;
+    --card-bg: rgba(20, 14, 54, 0.86);
+    --surface-bg: rgba(12, 9, 38, 0.94);
+    --btn-surface: rgba(30, 22, 74, 0.88);
+    --btn-surface-hover: rgba(49, 35, 114, 0.95);
+    --btn-border: rgba(192, 132, 252, 0.38);
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --border-color: rgba(192, 132, 252, 0.42);
+    --accent-color: #c084fc;
+    --accent-glow: rgba(192, 132, 252, 0.45);
+  }
+
+  html.dark.theme-neon-heart,
+  :root[data-mode="dark"][data-theme="neon-heart"] {
+    --bg-main: #1b0438;
+    --card-bg: rgba(46, 10, 88, 0.86);
+    --surface-bg: rgba(32, 6, 66, 0.94);
+    --btn-surface: rgba(65, 14, 116, 0.88);
+    --btn-surface-hover: rgba(94, 21, 158, 0.95);
+    --btn-border: rgba(244, 114, 182, 0.45);
+    --text-primary: #fdf4ff;
+    --text-secondary: #f5d0fe;
+    --border-color: rgba(244, 114, 182, 0.45);
+    --accent-color: #f472b6;
+    --accent-glow: rgba(244, 114, 182, 0.5);
+  }
+
+  html.dark.theme-royal-celebration,
+  :root[data-mode="dark"][data-theme="royal-celebration"] {
+    --bg-main: #0e1e52;
+    --card-bg: rgba(23, 47, 112, 0.84);
+    --surface-bg: rgba(17, 36, 92, 0.92);
+    --btn-surface: rgba(30, 64, 145, 0.88);
+    --btn-surface-hover: rgba(37, 80, 178, 0.95);
+    --btn-border: rgba(125, 211, 252, 0.45);
+    --text-primary: #f0f9ff;
+    --text-secondary: #bae6fd;
+    --border-color: rgba(125, 211, 252, 0.45);
+    --accent-color: #60a5fa;
+    --accent-glow: rgba(96, 165, 250, 0.45);
+  }
+
+  html.dark.theme-cinema-watch,
+  :root[data-mode="dark"][data-theme="cinema-watch"] {
+    --bg-main: #030e29;
+    --card-bg: rgba(7, 26, 66, 0.86);
+    --surface-bg: rgba(4, 17, 46, 0.94);
+    --btn-surface: rgba(12, 42, 96, 0.88);
+    --btn-surface-hover: rgba(18, 60, 132, 0.95);
+    --btn-border: rgba(56, 189, 248, 0.42);
+    --text-primary: #f0f9ff;
+    --text-secondary: #bae6fd;
+    --border-color: rgba(56, 189, 248, 0.42);
+    --accent-color: #38bdf8;
+    --accent-glow: rgba(56, 189, 248, 0.48);
+  }
+
+  /* Cosmic Voice Room Signature Presets - Light Mode */
+  html.light.theme-starry-castle,
+  :root[data-mode="light"][data-theme="starry-castle"] {
+    --bg-main: #f5f3ff;
+    --card-bg: rgba(255, 255, 255, 0.92);
+    --surface-bg: #ede9fe;
+    --btn-surface: #ffffff;
+    --btn-surface-hover: #e0e7ff;
+    --btn-border: rgba(124, 58, 237, 0.28);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --border-color: rgba(124, 58, 237, 0.3);
+    --accent-color: #7c3aed;
+  }
+
+  html.light.theme-neon-heart,
+  :root[data-mode="light"][data-theme="neon-heart"] {
+    --bg-main: #fdf4ff;
+    --card-bg: rgba(255, 255, 255, 0.92);
+    --surface-bg: #fae8ff;
+    --btn-surface: #ffffff;
+    --btn-surface-hover: #f5d0fe;
+    --btn-border: rgba(217, 70, 239, 0.3);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --border-color: rgba(217, 70, 239, 0.32);
+    --accent-color: #c026d3;
+  }
+
+  html.light.theme-royal-celebration,
+  :root[data-mode="light"][data-theme="royal-celebration"] {
+    --bg-main: #eff6ff;
+    --card-bg: rgba(255, 255, 255, 0.92);
+    --surface-bg: #dbeafe;
+    --btn-surface: #ffffff;
+    --btn-surface-hover: #bfdbfe;
+    --btn-border: rgba(59, 130, 246, 0.3);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --border-color: rgba(59, 130, 246, 0.35);
+    --accent-color: #2563eb;
+  }
+
+  html.light.theme-cinema-watch,
+  :root[data-mode="light"][data-theme="cinema-watch"] {
+    --bg-main: #f0f9ff;
+    --card-bg: rgba(255, 255, 255, 0.92);
+    --surface-bg: #e0f2fe;
+    --btn-surface: #ffffff;
+    --btn-surface-hover: #bae6fd;
+    --btn-border: rgba(2, 132, 199, 0.3);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --border-color: rgba(2, 132, 199, 0.32);
+    --accent-color: #0284c7;
+  }
+
+  /* 1. Classic Theme Presets - Dark Mode */
   html.dark.theme-royal-gold,
   :root[data-mode="dark"][data-theme="royal-gold"] {
     --bg-main: #060913;
@@ -2510,6 +2631,7 @@ html, body, #root {
 @media (prefers-reduced-motion: reduce) {
   .iois-confetti-piece,
   .iois-skeleton-shimmer,
+  .iois-logo-spin-3d,
   .animate-marquee,
   .animate-pulse,
   .animate-bounce,
@@ -2518,5 +2640,35 @@ html, body, #root {
     animation-iteration-count: 1 !important;
   }
 }
+
+@keyframes ioisLogoSpin3D {
+  0% {
+    transform: perspective(600px) rotateY(0deg) rotateX(4deg);
+  }
+  50% {
+    transform: perspective(600px) rotateY(180deg) rotateX(-4deg);
+  }
+  100% {
+    transform: perspective(600px) rotateY(360deg) rotateX(4deg);
+  }
+}
+
+.iois-logo-spin-3d {
+  animation: ioisLogoSpin3D 10s linear infinite;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.iois-bg-stars {
+  width: 100%;
+  height: 100%;
+  background-image:
+    radial-gradient(1.5px 1.5px at 20px 30px, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(1.5px 1.5px at 80px 110px, rgba(251, 191, 36, 0.7), transparent),
+    radial-gradient(1px 1px at 140px 60px, rgba(125, 211, 252, 0.75), transparent),
+    radial-gradient(1.5px 1.5px at 190px 160px, rgba(255, 255, 255, 0.65), transparent);
+  background-size: 220px 220px;
+}
+
 
 

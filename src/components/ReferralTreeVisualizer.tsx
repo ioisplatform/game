@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { UserProfile, Plan } from '../types';
 import { getPlanById } from '../data/plansData';
 import { maskMobile } from '../services/userService';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
 import {
   Network,
   Users,
@@ -32,8 +33,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 
-const FALLBACK_AVATAR =
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80';
+const FALLBACK_AVATAR = DEFAULT_AVATAR_SVG;
 
 export interface ReferralTreeNode {
   user: UserProfile;

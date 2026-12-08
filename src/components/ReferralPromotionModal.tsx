@@ -1,8 +1,10 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import html2canvas from 'html2canvas';
 import { UserProfile, PageType } from '../types';
 import { PLANS, OFFICIAL_PHONE } from '../data/plansData';
 import { OFFICIAL_ROOT_SPONSOR_ID, OFFICIAL_ROOT_SPONSOR_NAME, getReferralLinks } from '../services/userService';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 import { 
   Share2, 
   Copy, 
@@ -63,11 +65,20 @@ export const ReferralPromotionModal: React.FC<ReferralPromotionModalProps> = ({
 
   const posterRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const effectiveSponsorId = currentUser?.userId || OFFICIAL_ROOT_SPONSOR_ID;
   const effectiveUserName = currentUser?.fullName || OFFICIAL_ROOT_SPONSOR_NAME;
-  const effectivePhoto = currentUser?.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80';
+  const effectivePhoto = currentUser?.photoUrl || DEFAULT_AVATAR_SVG;
   const effectiveUserPlan = PLANS.find((p) => p.id === (currentUser?.selectedPlanId || 7)) || PLANS[6];
 
   const refLinks = getReferralLinks(effectiveSponsorId, currentUser?.username || (effectiveSponsorId === OFFICIAL_ROOT_SPONSOR_ID ? 'vikaskumar' : undefined));
@@ -107,13 +118,13 @@ export const ReferralPromotionModal: React.FC<ReferralPromotionModalProps> = ({
   const handleWhatsAppShare = () => {
     const unamePart = usernameReferralUrl ? `\n🔗 *Username लिंक:* ${usernameReferralUrl}` : '';
     const message = `🇮🇳 *भारतीय ऑनलाइन आय एवं स्वावलंबन मिशन (IOIS 2026)* 📚✨\n\nनमस्ते! मैंने IOIS डिजिटल प्लेटफॉर्म जॉइन किया है जहाँ मात्र ₹10 से ₹999 में बेहतरीन स्टडी नोट्स, RTPS सेवाएं व करियर टूल्स मिलते हैं और प्रत्येक रेफरल पर *50% से 70% तक इंस्टेंट पेआउट* सीधे UPI/खाते में आता है।\n\n👉 *मेरी स्पॉन्सर लिंक से अभी जुड़ें व ID कार्ड पाएं:*\n🔗 *Unique ID लिंक:* ${referralUrl}${unamePart}\n\n🏷️ *Sponsor ID:* ${effectiveSponsorId}${refLinks.username ? ` (@${refLinks.username})` : ''}\n👤 *प्रमोटर:* ${effectiveUserName}\n\n✅ 100% पारदर्शी, सुरक्षित एवं आधिकारिक पोर्टल।`;
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`, '_blank');
+    openExternalUrlSafe(`https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`);
   };
 
   // Telegram Share
   const handleTelegramShare = () => {
     const text = `IOIS डिजिटल प्लेटफॉर्म: 50% से 70% इंसेंटिव आय एवं सम्पूर्ण डिजिटल सेवाएं। मेरी Sponsor ID [${effectiveSponsorId}${refLinks.username ? ` / @${refLinks.username}` : ''}] से अभी जुड़ें: ${referralUrl}`;
-    window.open(`https://t.me/share/url?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(text)}`, '_blank');
+    openExternalUrlSafe(`https://t.me/share/url?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(text)}`);
   };
 
   // Web Share API
@@ -780,10 +791,10 @@ export const ReferralPromotionModal: React.FC<ReferralPromotionModalProps> = ({
                       </div>
                       <div>
                         <h4 className="text-xs font-black tracking-wider gold-text uppercase">
-                          IOIS DIGITAL PORTAL
+                          IOIS GAMING INDIA
                         </h4>
                         <span className="text-[7.5px] uppercase text-slate-300 font-bold block">
-                          Indian Online Integrated Services • 2026
+                          IOISPLATFORM.github.io • Official 2026
                         </span>
                       </div>
                     </div>

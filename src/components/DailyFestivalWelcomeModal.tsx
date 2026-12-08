@@ -17,6 +17,7 @@ import {
 } from '../services/festivalPanchangService';
 import { toLocalIsoDateKey } from '../data/homeSliderData';
 import { PageType } from '../types';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 
 interface DailyFestivalWelcomeModalProps {
   festival?: DayFestivalInfo;
@@ -82,6 +83,15 @@ export const DailyFestivalWelcomeModal: React.FC<DailyFestivalWelcomeModalProps>
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const safeFestival: DayFestivalInfo =
@@ -90,7 +100,7 @@ export const DailyFestivalWelcomeModal: React.FC<DailyFestivalWelcomeModalProps>
   const handleShareOnWhatsApp = () => {
     const text = `*IOIS INDIA की ओर से हार्दिक बधाई एवं शुभकामनाएं*\n\n*${safeFestival.nameHindi}*\n${safeFestival.tagline}\n\n📅 *तिथि:* ${safeFestival.dateStr}\n⏰ *शुभ मुहूर्त:* ${safeFestival.shubhMuhurat}\n\n${safeFestival.greetingsMessage}\n\n👉 संपूर्ण दैनिक पंचांग व शुभ मुहूर्त देखें: ${window.location.origin}`;
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
+    openExternalUrlSafe(url);
   };
 
   const handleCopyGreeting = () => {

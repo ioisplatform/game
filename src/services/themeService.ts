@@ -1,11 +1,17 @@
+import { UserProfile } from '../types';
+
 export type ThemeMode = 'dark' | 'light';
 
-export type ThemePreset = 
-  | 'royal-gold' 
-  | 'ocean-blue' 
-  | 'emerald-green' 
-  | 'crimson-ruby' 
-  | 'amethyst-purple' 
+export type ThemePreset =
+  | 'starry-castle'
+  | 'neon-heart'
+  | 'royal-celebration'
+  | 'cinema-watch'
+  | 'royal-gold'
+  | 'ocean-blue'
+  | 'emerald-green'
+  | 'crimson-ruby'
+  | 'amethyst-purple'
   | 'midnight-dark';
 
 export interface ThemeConfig {
@@ -19,6 +25,42 @@ export interface ThemeConfig {
 }
 
 export const THEME_PRESETS: ThemeConfig[] = [
+  {
+    id: 'starry-castle',
+    name: 'Starry Castle (Moon Night)',
+    nameHi: 'तारों भरा महल (Starry Castle)',
+    accent: '#c084fc',
+    gradient: 'from-indigo-500 via-purple-500 to-amber-300',
+    borderGlow: 'rgba(192, 132, 252, 0.5)',
+    previewBg: '#0c0829',
+  },
+  {
+    id: 'neon-heart',
+    name: 'Neon Heart Party',
+    nameHi: 'नियॉन हार्ट (पर्पल-पिंक)',
+    accent: '#f472b6',
+    gradient: 'from-fuchsia-500 via-pink-500 to-purple-600',
+    borderGlow: 'rgba(244, 114, 182, 0.5)',
+    previewBg: '#23064a',
+  },
+  {
+    id: 'royal-celebration',
+    name: 'Royal Sky Hall',
+    nameHi: 'रॉयल स्काई हॉल (ब्लू-पर्ल)',
+    accent: '#60a5fa',
+    gradient: 'from-sky-400 via-blue-500 to-indigo-500',
+    borderGlow: 'rgba(96, 165, 250, 0.48)',
+    previewBg: '#17367d',
+  },
+  {
+    id: 'cinema-watch',
+    name: 'Starry Pier & Watch',
+    nameHi: 'चांदनी समंदर (Starry Pier)',
+    accent: '#38bdf8',
+    gradient: 'from-cyan-400 via-sky-500 to-blue-700',
+    borderGlow: 'rgba(56, 189, 248, 0.48)',
+    previewBg: '#051538',
+  },
   {
     id: 'royal-gold',
     name: 'Royal Gold & Tiranga',
@@ -75,26 +117,22 @@ export const THEME_PRESETS: ThemeConfig[] = [
   },
 ];
 
-const STORAGE_MODE_KEY = 'iois_theme_mode';
-const STORAGE_PRESET_KEY = 'iois_theme_preset';
+export type TextScalingMode = 'compact' | 'auto-adjust';
 
-export const getSavedThemeMode = (): ThemeMode => {
-  if (typeof window === 'undefined') return 'dark';
-  const saved = localStorage.getItem(STORAGE_MODE_KEY);
-  if (saved === 'light' || saved === 'dark') return saved;
-  return 'dark'; // Default luxury dark
-};
+// In-memory runtime cache synced to UserProfile on server (zero localStorage usage)
+let runtimeMode: ThemeMode = 'dark';
+let runtimePreset: ThemePreset = 'starry-castle';
+let runtimeScaling: TextScalingMode = 'auto-adjust';
 
-export const getSavedThemePreset = (): ThemePreset => {
-  if (typeof window === 'undefined') return 'royal-gold';
-  const saved = localStorage.getItem(STORAGE_PRESET_KEY);
-  if (saved && THEME_PRESETS.some((p) => p.id === saved)) return saved as ThemePreset;
-  return 'royal-gold';
-};
+export const getSavedThemeMode = (): ThemeMode => runtimeMode;
+
+export const getSavedThemePreset = (): ThemePreset => runtimePreset;
 
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const applyThemeToDocument = (mode: ThemeMode, preset: ThemePreset) => {
+  runtimeMode = mode;
+  runtimePreset = preset;
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
 
@@ -109,15 +147,12 @@ export const applyThemeToDocument = (mode: ThemeMode, preset: ThemePreset) => {
       themeTransitionTimer = null;
     }
     root.classList.add('theme-transitioning');
-    // Ensure transition rules are computed before flipping theme classes/attributes
     void root.offsetHeight;
   }
 
-  // 1. Remove previous classes
   root.classList.remove('dark', 'light');
   THEME_PRESETS.forEach((p) => root.classList.remove(`theme-${p.id}`));
 
-  // 2. Add current mode and preset
   root.classList.add(mode);
   root.classList.add(`theme-${preset}`);
   root.setAttribute('data-theme', preset);
@@ -130,16 +165,9 @@ export const applyThemeToDocument = (mode: ThemeMode, preset: ThemePreset) => {
     }, 460);
   }
 
-  // 3. Save to localStorage
-  try {
-    localStorage.setItem(STORAGE_MODE_KEY, mode);
-    localStorage.setItem(STORAGE_PRESET_KEY, preset);
-  } catch (e) {}
-
-  // 4. Update browser theme-color meta tag & colorScheme
   try {
     document.body.style.colorScheme = mode;
-  } catch (e) {}
+  } catch {}
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
@@ -151,28 +179,15 @@ export const applyThemeToDocument = (mode: ThemeMode, preset: ThemePreset) => {
     }
   }
 
-  // 5. Dispatch custom event for reactive listeners
   try {
     window.dispatchEvent(new CustomEvent('iois-theme-changed', { detail: { mode, preset } }));
-  } catch (e) {}
+  } catch {}
 };
 
-export type TextScalingMode = 'compact' | 'auto-adjust';
-
-const STORAGE_SCALING_KEY = 'iois_text_scaling_mode';
-
-export const getSavedTextScaling = (): TextScalingMode => {
-  if (typeof window === 'undefined') return 'auto-adjust';
-  try {
-    const saved = localStorage.getItem(STORAGE_SCALING_KEY);
-    if (saved === 'compact' || saved === 'auto-adjust') return saved;
-    return 'auto-adjust'; // Default to auto-adjust for perfect mobile scaling
-  } catch {
-    return 'auto-adjust';
-  }
-};
+export const getSavedTextScaling = (): TextScalingMode => runtimeScaling;
 
 export const applyTextScalingToDocument = (scaling: TextScalingMode) => {
+  runtimeScaling = scaling;
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.setAttribute('data-text-scaling', scaling);
@@ -184,8 +199,27 @@ export const applyTextScalingToDocument = (scaling: TextScalingMode) => {
     root.classList.remove('text-scaling-auto');
   }
   try {
-    localStorage.setItem(STORAGE_SCALING_KEY, scaling);
     window.dispatchEvent(new CustomEvent('iois-scaling-changed', { detail: { scaling } }));
-  } catch (e) {}
+  } catch {}
 };
 
+export const hydrateThemeFromUser = (
+  user?: Pick<UserProfile, 'themeMode' | 'themePreset' | 'textScaling'> | null
+): { mode: ThemeMode; preset: ThemePreset; scaling: TextScalingMode } => {
+  if (!user) {
+    return { mode: runtimeMode, preset: runtimePreset, scaling: runtimeScaling };
+  }
+  const nextMode: ThemeMode = user.themeMode === 'light' || user.themeMode === 'dark' ? user.themeMode : runtimeMode;
+  const nextPreset: ThemePreset =
+    user.themePreset && THEME_PRESETS.some((p) => p.id === user.themePreset)
+      ? (user.themePreset as ThemePreset)
+      : runtimePreset;
+  const nextScaling: TextScalingMode =
+    user.textScaling === 'compact' || user.textScaling === 'auto-adjust'
+      ? user.textScaling
+      : runtimeScaling;
+
+  applyThemeToDocument(nextMode, nextPreset);
+  applyTextScalingToDocument(nextScaling);
+  return { mode: nextMode, preset: nextPreset, scaling: nextScaling };
+};

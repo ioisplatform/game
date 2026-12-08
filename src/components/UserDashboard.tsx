@@ -30,6 +30,8 @@ import { AdminHomePhotoPopup } from './AdminHomePhotoPopup';
 import { PROFILE_FRAMES, getProfileFrameById, SHAPE_LABELS } from '../data/profileFramesData';
 import { getUserUnreadCount, markChatMessagesAsRead } from '../services/notificationService';
 import { fetchSocialBootstrapAsync, getSocialUnreadCache } from '../services/socialChatService';
+import { DEFAULT_AVATAR_SVG, PRESET_AVATARS } from '../utils/defaultAvatar';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 import {
   User,
   CreditCard,
@@ -74,8 +76,7 @@ import {
   Gamepad2,
 } from 'lucide-react';
 
-const FALLBACK_AVATAR =
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=85';
+const FALLBACK_AVATAR = DEFAULT_AVATAR_SVG;
 
 type FeaturePopupKey =
   | 'referral'
@@ -305,14 +306,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
   const selectedPlan = getPlanById(user.selectedPlanId);
   const gamerStats = user.gamerStats || {
-    xp: 50,
+    xp: 0,
     level: 1,
     rankTitle: 'Rookie Gamer',
-    coins: 100,
+    coins: 0,
     wins: 0,
     gamesPlayed: 0,
     voiceMinutes: 0,
-    streakDays: 1,
+    streakDays: 0,
     badges: [],
   };
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ioisplatform.github.io';
@@ -358,17 +359,15 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     const sponsorTag = user.username ? `@${user.username} (ID: ${user.userId})` : user.userId;
     const extraUnameLine = user.username ? `\n🔗 *Username लिंक:* ${usernameLink}` : '';
     const text = `🇮🇳 *भारतीय ऑनलाइन शिक्षा एवं स्वावलंबन मिशन (IOIS)* 📚\n\nनमस्ते! मैंने IOIS डिजिटल एजुकेशन मिशन ज्वाइन किया है। यहाँ मात्र ₹10 से ₹999 में NCERT डिजिटल नोट्स, 700+ पेज किट व डिजिटल ID कार्ड मिलता है।\n\n👉 *मेरी स्पॉन्सर लिंक से अभी जुड़ें:*\n🔗 *Unique ID लिंक:* ${userIdLink}${extraUnameLine}\n\n🏷️ *Sponsor:* ${sponsorTag}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    openExternalUrlSafe(`https://wa.me/?text=${encodeURIComponent(text)}`);
   };
 
   const handleShareTelegram = () => {
     const text = `🇮🇳 भारतीय ऑनलाइन शिक्षा एवं स्वावलंबन मिशन (IOIS) 📚\nमेरे आधिकारिक स्पॉन्सर कोड से जुड़ें: ${
       user.username ? `@${user.username}` : user.userId
     }`;
-    window.open(
-      `https://t.me/share/url?url=${encodeURIComponent(activeReferralUrl)}&text=${encodeURIComponent(text)}`,
-      '_blank',
-      'noopener,noreferrer'
+    openExternalUrlSafe(
+      `https://t.me/share/url?url=${encodeURIComponent(activeReferralUrl)}&text=${encodeURIComponent(text)}`
     );
   };
 
@@ -1877,19 +1876,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               <div className="space-y-1.5">
                 <span className="text-[11px] text-slate-400 font-bold">या तैयार अवतार चुनें:</span>
                 <div className="grid grid-cols-4 gap-2">
-                  {[
-                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-                    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-                    'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80',
-                    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
-                  ].map((presetUrl, idx) => (
+                  {PRESET_AVATARS.slice(0, 4).map((preset, idx) => (
                     <button
-                      key={idx}
+                      key={preset.id}
                       type="button"
-                      onClick={() => setCustomPhotoUrl(presetUrl)}
+                      onClick={() => setCustomPhotoUrl(preset.url)}
                       className="w-full aspect-square rounded-xl overflow-hidden border-2 border-slate-700 hover:border-amber-400 transition cursor-pointer"
                     >
-                      <img src={presetUrl} alt={`Avatar ${idx + 1}`} className="w-full h-full object-cover object-top" />
+                      <img src={preset.url} alt={preset.label || `Avatar ${idx + 1}`} className="w-full h-full object-cover object-top" />
                     </button>
                   ))}
                 </div>

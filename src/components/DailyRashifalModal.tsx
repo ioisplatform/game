@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { getDetailedRashiHoroscope } from '../services/festivalPanchangService';
 import { DailyRashiForecast } from '../services/vedicAstrologyEngine';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 
 interface DailyRashifalModalProps {
   isOpen: boolean;
@@ -83,6 +84,15 @@ export const DailyRashifalModal: React.FC<DailyRashifalModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const currentRashi = allRashis.find(r => r.id === selectedRashiId) || allRashis[0];
@@ -96,7 +106,7 @@ export const DailyRashifalModal: React.FC<DailyRashifalModalProps> = ({
   const handleShareOnWhatsApp = () => {
     const text = `🔮 *दैनिक राशिफल (${liveDateLabelHi}): ${currentRashi.nameHindi}* 🔮\n✨ लकी नंबर: ${currentRashi.luckyNumber} | शुभ रंग: ${currentRashi.luckyColor}\n⏰ शुभ समय: ${currentRashi.luckyTime}\n\n🌟 *आज का फल:* ${currentRashi.overview}\n\n💼 *कैरियर व धन:* ${currentRashi.careerFinance}\n\n🌿 *आज का उपाय:* ${currentRashi.remedy}\n\n👉 अपनी राशि का दैनिक भविष्यफल देखें: ${window.location.origin}`;
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
+    openExternalUrlSafe(url);
   };
 
   const handleCopyText = () => {

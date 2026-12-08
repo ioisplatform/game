@@ -17,6 +17,8 @@ import {
 } from '../services/userService';
 import { PromotionalPosterStudio } from './PromotionalPosterStudio';
 import { ReferralTreeVisualizer } from './ReferralTreeVisualizer';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 import { 
   Share2, 
   Copy, 
@@ -244,7 +246,7 @@ export const StudentReferralHub: React.FC<StudentReferralHubProps> = ({
 
   const handleWhatsAppShare = (msg: string) => {
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    openExternalUrlSafe(url);
   };
 
     const handleWithdrawalSubmit = (e: React.FormEvent) => {
@@ -1106,7 +1108,7 @@ export const StudentReferralHub: React.FC<StudentReferralHubProps> = ({
                         <td className="p-3.5">
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-full overflow-hidden border border-amber-400/50 bg-slate-900 shrink-0">
-                              <img src={item.user.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt="" className="w-full h-full object-cover" />
+                              <img src={item.user.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt="" className="w-full h-full object-cover" />
                             </div>
                             <div>
                               <div className="font-bold text-white group-hover:text-amber-300 transition">
@@ -1215,7 +1217,7 @@ export const StudentReferralHub: React.FC<StudentReferralHubProps> = ({
 
             <div className="flex items-center gap-4 border-b border-slate-800 pb-4">
               <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-amber-400 shrink-0 shadow-lg">
-                <img src={selectedDownline.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} alt="" className="w-full h-full object-cover" />
+                <img src={selectedDownline.photoUrl?.trim() || DEFAULT_AVATAR_SVG} alt="" className="w-full h-full object-cover" />
               </div>
               <div className="space-y-1">
                 <h3 className="text-lg font-black text-white">{selectedDownline.fullName}</h3>

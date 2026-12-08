@@ -18,6 +18,7 @@ import {
 import { SmartFileUpload } from './SmartFileUpload';
 import { Plan3DSelector } from './Plan3DSelector';
 import { IDCardGenerator } from './IDCardGenerator';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
 import { 
   ShieldCheck, 
   Lock, 
@@ -144,7 +145,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
     }, 400);
   };
 
-  const [photoUrl, setPhotoUrl] = useState<string>('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80');
+  const [photoUrl, setPhotoUrl] = useState<string>(DEFAULT_AVATAR_SVG);
   const [googleDrivePhotoLink, setGoogleDrivePhotoLink] = useState<string>('');
 
   const [paymentScreenshotUrl, setPaymentScreenshotUrl] = useState<string>('');
@@ -179,12 +180,16 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
   }, [initialPlanId, isOpen]);
 
   useEffect(() => {
-    if (isOpen) {
-      setCurrentStep(1);
-      setCreatedUser(null);
-      setErrorMsg('');
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    setCurrentStep(1);
+    setCreatedUser(null);
+    setErrorMsg('');
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     let initialSponsor = initialSponsorId;
@@ -549,7 +554,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
         sponsorId: sponsorId.trim().toUpperCase() || 'IOIS999VK01',
         paymentUtr: isFreeGamer ? '' : paymentUtr.trim(),
         paymentMode: isFreeGamer ? 'FREE_GAMER_PASS' : 'UPI',
-        photoUrl: photoUrl.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+        photoUrl: photoUrl.trim() || DEFAULT_AVATAR_SVG,
         googleDrivePhotoLink: googleDrivePhotoLink.trim() || undefined,
         paymentScreenshotUrl: isFreeGamer ? undefined : (paymentScreenshotUrl.trim() || undefined),
         googleDrivePaymentLink: isFreeGamer ? undefined : (googleDrivePaymentLink.trim() || undefined),

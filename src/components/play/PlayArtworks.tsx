@@ -120,11 +120,25 @@ export const AvatarCharacter: React.FC<{
   );
 };
 
-export const GameCardArtwork: React.FC<{ gameId: PartyGameId | 'party_club'; className?: string }> = ({
+export const GameCardArtwork: React.FC<{ gameId: PartyGameId | 'party_club' | 'hide_seek'; className?: string }> = ({
   gameId,
   className = '',
 }) => {
   switch (gameId) {
+    case 'hide_seek':
+      return (
+        <svg viewBox="0 0 100 100" className={`w-16 h-16 sm:w-20 sm:h-20 drop-shadow-xl ${className}`}>
+          <rect x="34" y="18" width="46" height="64" rx="10" fill="#cbd5e1" stroke="#475569" strokeWidth="2.5" />
+          <path d="M18 46 C18 30 30 22 36 30 L36 74 L22 74 Z" fill="#0f172a" />
+          <circle cx="29" cy="37" r="3" fill="#ffffff" />
+          <circle cx="58" cy="48" r="17" fill="#ffffff" stroke="#334155" strokeWidth="2.5" />
+          <circle cx="53" cy="44" r="2.6" fill="#0f172a" />
+          <circle cx="63" cy="44" r="2.6" fill="#0f172a" />
+          <ellipse cx="58" cy="54" rx="4" ry="5.5" fill="#fb7185" />
+          <rect x="44" y="64" width="28" height="14" rx="7" fill="#fed7aa" stroke="#9a3412" strokeWidth="2" />
+        </svg>
+      );
+
     case 'party_club':
       return (
         <svg viewBox="0 0 100 100" className={`w-16 h-16 sm:w-20 sm:h-20 drop-shadow-xl ${className}`}>
@@ -300,20 +314,37 @@ export const RoomThemeBackdrop: React.FC<{ theme: RoomThemeId }> = ({ theme }) =
   if (theme === 'neon_heart') {
     return (
       <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-2xl bg-gradient-to-b from-fuchsia-700 via-purple-800 to-indigo-950">
-        <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full bg-pink-500/30 blur-3xl" />
-        <svg viewBox="0 0 400 220" className="w-full h-full opacity-55">
+        <div className="absolute -top-10 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full bg-pink-500/40 blur-3xl" />
+        <div className="absolute bottom-0 inset-x-0 h-28 bg-gradient-to-t from-fuchsia-950/80 to-transparent" />
+        <svg viewBox="0 0 400 240" className="w-full h-full opacity-80">
+          {/* Outer & Inner Concentric Neon Heart Rings */}
           <path
-            d="M200 190 C130 140 65 95 92 48 C115 12 172 20 200 58 C228 20 285 12 308 48 C335 95 270 140 200 190 Z"
+            d="M200 218 C112 154 38 98 72 40 C102 -2 170 14 200 58 C230 14 298 -2 328 40 C362 98 288 154 200 218 Z"
             fill="none"
             stroke="#f472b6"
-            strokeWidth="3"
+            strokeWidth="3.5"
           />
           <path
-            d="M200 172 C145 130 92 94 114 57 C131 28 175 34 200 66 C225 34 269 28 286 57 C308 94 255 130 200 172 Z"
+            d="M200 194 C132 142 70 96 98 50 C122 14 174 26 200 66 C226 26 278 14 302 50 C330 96 268 142 200 194 Z"
             fill="none"
             stroke="#e879f9"
-            strokeWidth="1.8"
+            strokeWidth="2.2"
           />
+          <path
+            d="M200 172 C152 132 106 96 124 62 C142 32 178 40 200 72 C222 40 258 32 276 62 C294 96 248 132 200 172 Z"
+            fill="none"
+            stroke="#f9a8d4"
+            strokeWidth="1.2"
+            strokeDasharray="4 4"
+          />
+          {/* Central Neon Star Stage */}
+          <polygon
+            points="200,72 214,104 248,108 222,130 230,164 200,146 170,164 178,130 152,108 186,104"
+            fill="rgba(236,72,153,0.22)"
+            stroke="#f9a8d4"
+            strokeWidth="2.5"
+          />
+          <circle cx="200" cy="122" r="14" fill="#fce7f3" opacity="0.9" />
         </svg>
       </div>
     );
@@ -321,10 +352,17 @@ export const RoomThemeBackdrop: React.FC<{ theme: RoomThemeId }> = ({ theme }) =
 
   if (theme === 'royal_celebration') {
     return (
-      <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-2xl bg-gradient-to-b from-sky-600 via-blue-700 to-indigo-900">
-        <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/25 to-transparent" />
-        <div className="absolute top-2 left-1/2 -translate-x-1/2 w-56 h-24 rounded-full bg-amber-300/25 blur-2xl" />
-        <div className="absolute bottom-0 inset-x-12 h-24 bg-gradient-to-t from-sky-400/20 to-transparent rounded-t-full" />
+      <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-2xl bg-gradient-to-b from-sky-400 via-blue-500 to-indigo-700">
+        <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-white/40 to-transparent" />
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 w-64 h-28 rounded-full bg-amber-200/40 blur-2xl" />
+        {/* Cathedral Arch, Golden Crown Ring & Royal Stage Carpet */}
+        <svg viewBox="0 0 400 240" className="w-full h-full opacity-55">
+          <path d="M40 240 L40 58 Q200 -14 360 58 L360 240 Z" fill="none" stroke="#ffffff" strokeWidth="2.5" />
+          <path d="M72 240 L72 72 Q200 12 328 72 L328 240 Z" fill="none" stroke="#dbeafe" strokeWidth="1.5" />
+          <polygon points="154,240 178,94 222,94 246,240" fill="rgba(255,255,255,0.24)" />
+          <circle cx="200" cy="36" r="17" fill="none" stroke="#fef08a" strokeWidth="3" />
+          <circle cx="200" cy="36" r="8" fill="#fef08a" opacity="0.65" />
+        </svg>
       </div>
     );
   }
@@ -332,9 +370,18 @@ export const RoomThemeBackdrop: React.FC<{ theme: RoomThemeId }> = ({ theme }) =
   if (theme === 'cinema_watch') {
     return (
       <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-2xl bg-gradient-to-b from-slate-950 via-blue-950 to-cyan-950">
-        <div className="absolute top-4 right-10 w-16 h-16 rounded-full bg-sky-200/30 blur-md" />
-        <div className="absolute top-6 right-12 w-12 h-12 rounded-full bg-amber-100/80 shadow-[0_0_30px_rgba(254,243,199,0.5)]" />
-        <div className="absolute bottom-0 inset-x-0 h-16 bg-gradient-to-t from-cyan-500/25 to-transparent" />
+        <div className="absolute top-3 right-10 w-24 h-24 rounded-full bg-sky-200/35 blur-md" />
+        <div className="absolute top-5 right-12 w-14 h-14 rounded-full bg-amber-50/95 shadow-[0_0_40px_rgba(254,243,199,0.7)]" />
+        {/* Night Ocean, Moon Reflection, Sailboat & Lighthouse Beam */}
+        <svg viewBox="0 0 400 240" className="absolute bottom-0 inset-x-0 w-full h-40 opacity-65">
+          <rect x="0" y="95" width="400" height="50" fill="rgba(14,165,233,0.28)" />
+          <path d="M0,104 Q100,98 200,104 T400,104" fill="none" stroke="#bae6fd" strokeWidth="1.5" opacity="0.65" />
+          <path d="M58 108 L128 108 L114 124 L72 124 Z" fill="#0f172a" stroke="#7dd3fc" strokeWidth="1.5" />
+          <polygon points="92,106 92,58 124,100" fill="#bae6fd" opacity="0.88" />
+          <rect x="330" y="62" width="12" height="48" fill="#1e293b" stroke="#7dd3fc" strokeWidth="1" />
+          <circle cx="336" cy="58" r="6" fill="#fef08a" />
+          <polygon points="336,58 245,38 245,76" fill="rgba(254,240,138,0.16)" />
+        </svg>
       </div>
     );
   }
@@ -342,15 +389,26 @@ export const RoomThemeBackdrop: React.FC<{ theme: RoomThemeId }> = ({ theme }) =
   // starry_castle default
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-2xl bg-gradient-to-b from-indigo-950 via-purple-950 to-slate-950">
-      <div className="absolute top-4 right-8 w-14 h-14 rounded-full bg-amber-100/90 shadow-[0_0_35px_rgba(253,230,138,0.6)]" />
-      <div className="absolute top-10 left-8 w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+      <div className="absolute top-3 right-7 w-20 h-20 rounded-full bg-amber-200/25 blur-md" />
+      <div className="absolute top-4 right-8 w-14 h-14 rounded-full bg-amber-100/95 shadow-[0_0_45px_rgba(253,230,138,0.75)]" />
+      <div className="absolute top-8 left-10 w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
       <div className="absolute top-16 left-28 w-1 h-1 rounded-full bg-amber-200 animate-pulse" />
-      <div className="absolute top-8 left-1/2 w-1.5 h-1.5 rounded-full bg-sky-200 animate-pulse" />
-      <svg viewBox="0 0 400 140" className="absolute bottom-0 inset-x-0 w-full h-32 opacity-40">
-        <polygon points="140,140 140,65 155,40 170,65 170,140" fill="#4f46e5" />
-        <polygon points="180,140 180,35 200,8 220,35 220,140" fill="#6366f1" />
-        <polygon points="230,140 230,65 245,40 260,65 260,140" fill="#4f46e5" />
-        <rect x="130" y="95" width="140" height="45" fill="#312e81" />
+      <div className="absolute top-7 left-1/2 w-1.5 h-1.5 rounded-full bg-sky-200 animate-pulse" />
+      <div className="absolute top-20 right-24 w-1.5 h-1.5 rounded-full bg-pink-200 animate-pulse" />
+      <svg viewBox="0 0 400 170" className="absolute bottom-0 inset-x-0 w-full h-40 opacity-65">
+        <defs>
+          <radialGradient id="roomCastleGlow" cx="50%" cy="90%" r="45%">
+            <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.6" />
+            <stop offset="65%" stopColor="#f472b6" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#312e81" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="200" cy="155" rx="140" ry="50" fill="url(#roomCastleGlow)" />
+        <polygon points="132,170 132,74 150,42 168,74 168,170" fill="#4f46e5" />
+        <polygon points="175,170 175,38 200,8 225,38 225,170" fill="#6366f1" />
+        <polygon points="232,170 232,74 250,42 268,74 268,170" fill="#4f46e5" />
+        <rect x="120" y="110" width="160" height="60" fill="#312e81" />
+        <ellipse cx="200" cy="148" rx="18" ry="22" fill="#fbbf24" opacity="0.58" />
       </svg>
     </div>
   );
@@ -387,3 +445,210 @@ export const GiftRocketOverlay: React.FC<{
     </div>
   );
 };
+
+export const GameArenaBackdrop: React.FC<{ gameId: PartyGameId }> = ({ gameId }) => {
+  switch (gameId) {
+    case 'draw_guess':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-950"
+        >
+          <div
+            className="absolute inset-0 opacity-20"
+            style={{
+              backgroundImage: 'radial-gradient(rgba(167,243,208,0.45) 1px, transparent 1px)',
+              backgroundSize: '20px 20px',
+            }}
+          />
+          <div className="absolute -top-16 -right-12 w-56 h-56 rounded-full bg-emerald-400/15 blur-3xl" />
+          <div className="absolute -bottom-16 -left-12 w-56 h-56 rounded-full bg-teal-400/15 blur-3xl" />
+        </div>
+      );
+
+    case 'whos_spy':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-sky-950 to-indigo-950"
+        >
+          <div
+            className="absolute inset-0 opacity-15"
+            style={{
+              backgroundImage:
+                'linear-gradient(rgba(125,211,252,0.28) 1px, transparent 1px), linear-gradient(90deg, rgba(125,211,252,0.28) 1px, transparent 1px)',
+              backgroundSize: '28px 28px',
+            }}
+          />
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full bg-sky-400/15 blur-3xl" />
+        </div>
+      );
+
+    case 'space_werewolf':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-b from-slate-950 via-indigo-950 to-slate-950"
+        >
+          <div
+            className="absolute inset-0 opacity-35"
+            style={{
+              backgroundImage:
+                'radial-gradient(rgba(255,255,255,0.65) 1px, transparent 1px), radial-gradient(rgba(165,180,252,0.5) 1px, transparent 1px)',
+              backgroundSize: '36px 36px, 22px 22px',
+              backgroundPosition: '0 0, 11px 14px',
+            }}
+          />
+          <div className="absolute -top-12 right-8 w-44 h-44 rounded-full bg-indigo-500/20 blur-3xl" />
+        </div>
+      );
+
+    case 'mic_grab':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-fuchsia-950 via-purple-950 to-slate-950"
+        >
+          <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-80 h-52 rounded-full bg-pink-500/20 blur-3xl" />
+          <div className="absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-purple-500/15 to-transparent" />
+        </div>
+      );
+
+    case 'gobang':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-stone-900 via-amber-950/90 to-stone-950"
+        >
+          <div
+            className="absolute inset-0 opacity-15"
+            style={{
+              backgroundImage: 'repeating-linear-gradient(90deg, rgba(251,191,36,0.22) 0 1px, transparent 1px 28px)',
+            }}
+          />
+          <div className="absolute top-6 right-8 w-48 h-48 rounded-full bg-amber-500/10 blur-3xl" />
+        </div>
+      );
+
+    case 'ludo_dice':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-cyan-950 to-slate-950"
+        >
+          <div
+            className="absolute inset-0 opacity-15"
+            style={{
+              backgroundImage:
+                'linear-gradient(45deg, rgba(56,189,248,0.25) 25%, transparent 25%, transparent 75%, rgba(56,189,248,0.25) 75%)',
+              backgroundSize: '32px 32px',
+            }}
+          />
+          <div className="absolute -bottom-10 right-6 w-52 h-52 rounded-full bg-cyan-400/15 blur-3xl" />
+        </div>
+      );
+
+    case 'bomb_cats':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-rose-950/85 to-slate-900"
+        >
+          <div className="absolute -top-12 right-6 w-56 h-56 rounded-full bg-orange-500/15 blur-3xl" />
+          <div className="absolute -bottom-12 left-6 w-52 h-52 rounded-full bg-rose-500/15 blur-3xl" />
+        </div>
+      );
+
+    case 'oh_my_card':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-950"
+        >
+          <div
+            className="absolute inset-0 opacity-15"
+            style={{
+              backgroundImage: 'radial-gradient(circle at 2px 2px, rgba(94,234,212,0.45) 1px, transparent 0)',
+              backgroundSize: '22px 22px',
+            }}
+          />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full bg-teal-400/10 blur-3xl" />
+        </div>
+      );
+
+    case 'tic_tac_toe':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-950 to-emerald-950"
+        >
+          <div
+            className="absolute inset-0 opacity-15"
+            style={{
+              backgroundImage:
+                'linear-gradient(rgba(16,185,129,0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(16,185,129,0.3) 1px, transparent 1px)',
+              backgroundSize: '26px 26px',
+            }}
+          />
+        </div>
+      );
+
+    case 'quiz_battle':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-950 via-slate-900 to-amber-950/60"
+        >
+          <div className="absolute -top-14 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full bg-amber-400/15 blur-3xl" />
+        </div>
+      );
+
+    case 'color_arena':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-zinc-900 to-emerald-950"
+        >
+          <div className="absolute -top-12 -left-10 w-48 h-48 rounded-full bg-rose-500/12 blur-3xl" />
+          <div className="absolute -bottom-12 -right-10 w-48 h-48 rounded-full bg-emerald-500/15 blur-3xl" />
+        </div>
+      );
+
+    case 'tile_connect':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-violet-950 to-slate-950"
+        >
+          <div
+            className="absolute inset-0 opacity-15"
+            style={{
+              backgroundImage: 'radial-gradient(rgba(196,181,253,0.45) 1px, transparent 1px)',
+              backgroundSize: '20px 20px',
+            }}
+          />
+          <div className="absolute -top-12 right-6 w-52 h-52 rounded-full bg-violet-400/15 blur-3xl" />
+        </div>
+      );
+
+    case 'reflex_math':
+    default:
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-sky-950 to-indigo-950"
+        >
+          <div
+            className="absolute inset-0 opacity-15"
+            style={{
+              backgroundImage:
+                'linear-gradient(rgba(56,189,248,0.28) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.28) 1px, transparent 1px)',
+              backgroundSize: '24px 24px',
+            }}
+          />
+          <div className="absolute -bottom-12 left-8 w-56 h-48 rounded-full bg-sky-400/15 blur-3xl" />
+        </div>
+      );
+  }
+};
+

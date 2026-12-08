@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { UserProfile } from '../types';
 import { IDCardGenerator } from './IDCardGenerator';
-import { getReferralLinks, getSponsorUserAsync, OFFICIAL_ROOT_SPONSOR_USER } from '../services/userService';
+import { getReferralLinks, getSponsorUserAsync } from '../services/userService';
+import { MASKED_PRIVACY_AVATAR_SVG, getSafeAvatarUrl } from '../utils/defaultAvatar';
 import { 
   ShieldCheck, 
   UserCheck, 
@@ -75,16 +76,24 @@ export const SponsorCardModal: React.FC<SponsorCardModalProps> = ({
     };
   }, [isOpen, sponsorUser, sponsorId]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const activeSponsor = resolvedSponsor || sponsorUser;
   const effectiveId = (activeSponsor?.userId || sponsorId || 'IOIS999VK01').trim().toUpperCase();
   const links = getReferralLinks(effectiveId, activeSponsor?.username);
-  const showSponsorPhoto = activeSponsor?.privacySettings?.showPhoto ?? true;
-  const displaySponsorAvatar =
-    showSponsorPhoto && activeSponsor?.photoUrl && activeSponsor.photoUrl.trim()
-      ? activeSponsor.photoUrl.trim()
-      : OFFICIAL_ROOT_SPONSOR_USER.photoUrl;
+  const showSponsorPhoto = activeSponsor?.privacySettings?.showPhoto === true;
+  const displaySponsorAvatar = showSponsorPhoto
+    ? getSafeAvatarUrl(activeSponsor?.photoUrl, MASKED_PRIVACY_AVATAR_SVG)
+    : MASKED_PRIVACY_AVATAR_SVG;
 
   const handleCopyValue = async (text: string, key: 'id' | 'id_link' | 'uname_link') => {
     try {
@@ -94,15 +103,21 @@ export const SponsorCardModal: React.FC<SponsorCardModalProps> = ({
     } catch {}
   };
 
-  const handleShareWhatsApp = () => {
+  const whatsappShareUrl = (() => {
     const unameLine = links.usernameLink ? `\n🔗 *Username लिंक:* ${links.usernameLink}` : '';
     const text = `🇮🇳 *भारतीय ऑनलाइन शिक्षा एवं स्वावलंबन मिशन (IOIS)* 📚\n\nसत्यापित स्पॉन्सर: *${activeSponsor?.fullName || 'Official Sponsor'}* (ID: *${effectiveId}*${links.username ? ` • @${links.username}` : ''})\n\n👉 *इस स्पॉन्सर के तहत सीधे रजिस्टर करने के लिए लिंक खोलें:*\n🔗 *Unique ID लिंक:* ${links.userIdLink}${unameLine}\n\n🏷️ *Sponsor ID:* ${effectiveId}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-  };
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  })();
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md overflow-y-auto animate-fadeIn">
-      <div className="bg-slate-900 border-2 border-amber-500/50 w-full max-w-4xl rounded-3xl p-4 sm:p-6 shadow-[0_25px_80px_rgba(245,158,11,0.25)] relative text-white my-4 max-h-[95vh] overflow-y-auto space-y-5">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-slate-900 border-2 border-amber-500/50 w-full max-w-4xl rounded-3xl p-4 sm:p-6 shadow-[0_25px_80px_rgba(245,158,11,0.25)] relative text-white my-4 max-h-[95vh] overflow-y-auto space-y-5"
+      >
         
         {/* Close Button */}
         <button
@@ -132,7 +147,7 @@ export const SponsorCardModal: React.FC<SponsorCardModalProps> = ({
                 src={displaySponsorAvatar}
                 alt={activeSponsor?.fullName || 'Verified Sponsor'}
                 onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = OFFICIAL_ROOT_SPONSOR_USER.photoUrl;
+                  (e.currentTarget as HTMLImageElement).src = MASKED_PRIVACY_AVATAR_SVG;
                 }}
                 className="w-full h-full object-cover object-top"
               />
@@ -185,14 +200,15 @@ export const SponsorCardModal: React.FC<SponsorCardModalProps> = ({
             </div>
 
             {/* Direct WhatsApp Share */}
-            <button
-              type="button"
-              onClick={handleShareWhatsApp}
+            <a
+              href={whatsappShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 transition cursor-pointer shadow-md active:scale-95"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>WhatsApp पर भेजें</span>
-            </button>
+            </a>
           </div>
 
           {/* Dual Referral Links (Both IOIS Unique ID & Username Links) */}

@@ -7,6 +7,7 @@ import {
   SocialSenderUnreadSummary,
 } from '../types';
 import { getProfileFrameById } from '../data/profileFramesData';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
 import {
   getDirectThreadId,
   getGroupThreadId,
@@ -468,7 +469,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                   >
                     <div className={`w-10 h-10 shrink-0 ${getProfileFrameById(mySponsor.profileFrameId).cssClass || getProfileFrameById(mySponsor.profileFrameId).effectClass}`}>
                       <img
-                        src={mySponsor.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
+                        src={mySponsor.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
                         alt={mySponsor.fullName}
                         className="w-full h-full object-cover rounded-full"
                       />
@@ -512,7 +513,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                       >
                         <div className={`w-10 h-10 shrink-0 ${getProfileFrameById(u.profileFrameId).cssClass || getProfileFrameById(u.profileFrameId).effectClass}`}>
                           <img
-                            src={u.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
+                            src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
                             alt={u.fullName}
                             className="w-full h-full object-cover rounded-full"
                           />
@@ -615,7 +616,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                               src={
                                 sender?.photoUrl ||
                                 req.fromUserPhotoUrl ||
-                                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100'
+                                DEFAULT_AVATAR_SVG
                               }
                               alt={sender?.fullName || req.fromUserId}
                               className="w-8 h-8 rounded-full object-cover shrink-0"
@@ -697,7 +698,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                       >
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <img
-                            src={f.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
+                            src={f.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
                             alt={f.fullName}
                             className="w-8 h-8 rounded-full object-cover shrink-0"
                           />
@@ -758,7 +759,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                       <div className="flex items-center gap-2.5">
                         <div className={`w-10 h-10 shrink-0 ${getProfileFrameById(u.profileFrameId).cssClass || getProfileFrameById(u.profileFrameId).effectClass}`}>
                           <img
-                            src={u.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
+                            src={u.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
                             alt={u.fullName}
                             className="w-full h-full object-cover rounded-full"
                           />
@@ -851,7 +852,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                         }`}
                       >
                         <img
-                          src={activePeerUser.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
+                          src={activePeerUser.photoUrl?.trim() || DEFAULT_AVATAR_SVG}
                           alt={activePeerUser.fullName}
                           className="w-full h-full object-cover rounded-full"
                         />

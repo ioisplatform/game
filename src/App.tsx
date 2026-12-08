@@ -5,12 +5,16 @@ import { Footer } from './components/Footer';
 import { 
   ThemeMode, 
   ThemePreset, 
+  TextScalingMode,
   getSavedThemeMode, 
   getSavedThemePreset, 
   applyThemeToDocument,
   getSavedTextScaling,
-  applyTextScalingToDocument
+  applyTextScalingToDocument,
+  hydrateThemeFromUser
 } from './services/themeService';
+import { hydrateScreenBackgroundsFromUser } from './services/backgroundService';
+import { ScreenBackgroundEngine } from './components/ScreenBackgroundEngine';
 
 import { calculateLiveVedicPanchang } from './services/festivalPanchangService';
 import { LockedFooterDock } from './components/LockedFooterDock';
@@ -20,6 +24,7 @@ import { RegistrationModal } from './components/RegistrationModal';
 import { GuestPortalPopupModal } from './components/GuestPortalPopupModal';
 import { OfflineIndicator } from './components/PWAInstallBanner';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { updateUserProfileAsync } from './services/userService';
 
 // Lazy-Loaded Route Pages & Heavy Modals with Retry & Stale-Chunk Recovery
 const ThemeSelectorModal = lazyWithRetry(() => import('./components/ThemeSelector').then((m) => ({ default: m.ThemeSelectorModal })));
@@ -64,12 +69,18 @@ const PublicProfileModal = lazyWithRetry(() => import('./components/PublicProfil
 const IoisChatHelpHub = lazyWithRetry(() => import('./components/IoisChatHelpHub').then((m) => ({ default: m.IoisChatHelpHub })));
 const GoogleMapsExplorer = lazyWithRetry(() => import('./components/GoogleMapsExplorer').then((m) => ({ default: m.GoogleMapsExplorer })));
 const GamingPartyHub = lazyWithRetry(() => import('./components/GamingPartyHub').then((m) => ({ default: m.GamingPartyHub })));
+const ScreenBackgroundStudioModal = lazyWithRetry(() => import('./components/ScreenBackgroundStudioModal').then((m) => ({ default: m.ScreenBackgroundStudioModal })));
+const WeeklyRewardsModal = lazyWithRetry(() => import('./components/play/WeeklyRewardsModal').then((m) => ({ default: m.WeeklyRewardsModal })));
+const GamingJoinPopupModal = lazyWithRetry(() => import('./components/GamingJoinPopupModal').then((m) => ({ default: m.GamingJoinPopupModal })));
+import { ConfettiBurst } from './components/play/ConfettiBurst';
 import { getAdminUnreadCount, getUserUnreadCount, markChatMessagesAsRead } from './services/notificationService';
 import { fetchSocialBootstrapAsync, getSocialUnreadCache } from './services/socialChatService';
 import { getProfileFrameById } from './data/profileFramesData';
 import { Plan, UserProfile, PageType } from './types';
+import { PartyGameId, WeeklyRewardsStatus } from './types/playHub';
 import { 
   getCurrentUser, 
+  hydrateCurrentUserAsync,
   logoutUser, 
   fetchUsersFromServer, 
   refreshCurrentUserFullAsync,
@@ -77,6 +88,7 @@ import {
   mergeUserLists,
   setCurrentUser as persistCurrentUser, 
   findUserById,
+  getAuthHeaders,
   getSponsorUserAsync,
   validateSponsorIdAsync,
   extractReferralFromUrl,
@@ -134,10 +146,11 @@ export default function App() {
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
   const [chatInitialQuery, setChatInitialQuery] = useState<string>('');
 
-  // Theme Customization & Light/Dark Mode State
+  // Theme Customization & Light/Dark Mode State (Hydrated from UserProfile for cross-device consistency)
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getSavedThemeMode());
   const [themePreset, setThemePreset] = useState<ThemePreset>(() => getSavedThemePreset());
   const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
+  const [isBackgroundStudioOpen, setIsBackgroundStudioOpen] = useState<boolean>(false);
 
   useEffect(() => {
     applyThemeToDocument(themeMode, themePreset);
@@ -152,24 +165,88 @@ export default function App() {
     return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
   }, []);
 
+  const syncThemePreferencesToAccount = (
+    nextMode: ThemeMode,
+    nextPreset: ThemePreset,
+    nextScaling?: TextScalingMode
+  ) => {
+    if (!currentUser) return;
+    void updateUserProfileAsync({
+      ...currentUser,
+      themeMode: nextMode,
+      themePreset: nextPreset,
+      ...(nextScaling ? { textScaling: nextScaling } : {}),
+    })
+      .then((updated) => {
+        setCurrentUser(updated);
+        persistCurrentUser(updated);
+      })
+      .catch(() => {});
+  };
+
   const handleToggleMode = () => {
-    setThemeMode((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      applyThemeToDocument(next, themePreset);
-      return next;
-    });
+    const next: ThemeMode = themeMode === 'dark' ? 'light' : 'dark';
+    setThemeMode(next);
+    applyThemeToDocument(next, themePreset);
+    syncThemePreferencesToAccount(next, themePreset);
   };
 
   const handlePresetChange = (preset: ThemePreset) => {
     setThemePreset(preset);
     applyThemeToDocument(themeMode, preset);
+    syncThemePreferencesToAccount(themeMode, preset);
   };
 
   // User Authentication & Session State
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => getCurrentUser());
+  const [adminLoggedIn, setAdminLoggedIn] = useState<boolean>(() => isAdminLoggedIn());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalInitialMode, setAuthModalInitialMode] = useState<'login' | 'forgot_user_id' | 'forgot_password'>('login');
   const [authModalPrefill, setAuthModalPrefill] = useState<{ identifier?: string; mobile?: string; userId?: string }>({});
+
+  const applyHydratedUserVisuals = (user: UserProfile | null) => {
+    if (!user) return;
+    const syncedTheme = hydrateThemeFromUser(user);
+    setThemeMode(syncedTheme.mode);
+    setThemePreset(syncedTheme.preset);
+    hydrateScreenBackgroundsFromUser(user);
+  };
+
+  useEffect(() => {
+    let active = true;
+    void hydrateCurrentUserAsync().then((restored) => {
+      if (active && restored) {
+        setCurrentUser((prev) => prev || restored);
+        applyHydratedUserVisuals(restored);
+      }
+    });
+    const refreshSessionFlags = () => {
+      if (!active) return;
+      setAdminLoggedIn(isAdminLoggedIn());
+      const memOrLocal = getCurrentUser();
+      if (memOrLocal) {
+        setCurrentUser((prev) => prev || memOrLocal);
+      }
+    };
+    window.addEventListener('storage', refreshSessionFlags);
+    window.addEventListener('focus', refreshSessionFlags);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', refreshSessionFlags);
+      window.removeEventListener('focus', refreshSessionFlags);
+    };
+  }, [popupPage, currentPage]);
+
+  const effectiveGamingUser: UserProfile | null = React.useMemo(() => {
+    if (currentUser) return currentUser;
+    if (adminLoggedIn || isAdminLoggedIn()) {
+      return {
+        ...OFFICIAL_ROOT_SPONSOR_USER,
+        fullName: 'IOIS Official Admin Host',
+      };
+    }
+    return null;
+  }, [currentUser, adminLoggedIn]);
 
   // Dedicated Dialog Box Popups (Registration, Dashboard, ID Card, Services, Referral Promotion, Sponsor Onboarding, Public Profile, Security Alert)
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState<boolean>(false);
@@ -190,6 +267,103 @@ export default function App() {
   const [isDailyRashifalOpen, setIsDailyRashifalOpen] = useState<boolean>(false);
   const [isPhotoCompressorOpen, setIsPhotoCompressorOpen] = useState<boolean>(false);
   const [isGuestWelcomeOpen, setIsGuestWelcomeOpen] = useState<boolean>(false);
+
+  // IOIS GAMING INDIA: Live Once-Per-Day Weekly Rewards & Gaming-Only Join Popup State
+  const getTodayISTClientStr = () => {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+    } catch {
+      return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+  };
+
+  const [isWeeklyRewardsOpen, setIsWeeklyRewardsOpen] = useState<boolean>(false);
+  const [weeklyClaimConfetti, setWeeklyClaimConfetti] = useState<boolean>(false);
+  const [weeklyRewardsStatus, setWeeklyRewardsStatus] = useState<WeeklyRewardsStatus | null>(null);
+  const [hasUnclaimedWeekly, setHasUnclaimedWeekly] = useState<boolean>(false);
+  const [gamingJoinState, setGamingJoinState] = useState<{
+    isOpen: boolean;
+    initialTab: 'register' | 'login';
+    targetLabel: string | null;
+    pendingTarget: string | null;
+  }>({
+    isOpen: false,
+    initialTab: 'register',
+    targetLabel: null,
+    pendingTarget: null,
+  });
+
+  const hasClaimedWeeklyToday = Boolean(
+    currentUser &&
+      (weeklyRewardsStatus?.claimedToday ||
+        (currentUser.gamerStats?.lastWeeklyClaimDate &&
+          currentUser.gamerStats.lastWeeklyClaimDate ===
+            (weeklyRewardsStatus?.today || getTodayISTClientStr())))
+  );
+
+  // Live API check for once-per-day Weekly Rewards auto-popup (Never re-shows on same IST day after claim)
+  useEffect(() => {
+    if (!currentUser?.userId || currentUser.mustChangePassword) {
+      if (!currentUser?.userId) {
+        setWeeklyRewardsStatus(null);
+        setHasUnclaimedWeekly(false);
+        setIsWeeklyRewardsOpen(false);
+      }
+      return;
+    }
+    let active = true;
+    const uid = currentUser.userId;
+    fetch(`/api/gaming/weekly-rewards/status?userId=${encodeURIComponent(uid)}`, {
+      credentials: 'include',
+      headers: { ...getAuthHeaders(false) },
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active || !data?.success) return;
+        const todayStr = String(data.today || getTodayISTClientStr());
+        const alreadyClaimedLocally = Boolean(
+          currentUser.gamerStats?.lastWeeklyClaimDate &&
+            currentUser.gamerStats.lastWeeklyClaimDate === todayStr
+        );
+        const claimedToday = Boolean(data.claimedToday) || alreadyClaimedLocally;
+        const statusObj: WeeklyRewardsStatus = {
+          today: todayStr,
+          claimedToday,
+          canClaimToday: !claimedToday,
+          shouldAutoPopupToday: !claimedToday && Boolean(data.shouldAutoPopupToday),
+          activeDay: Number(data.activeDay || 1),
+          coins: Number(data.coins ?? 0),
+          lastWeeklyClaimDate: data.lastWeeklyClaimDate,
+          weeklyStreakDay: data.weeklyStreakDay,
+          lastMysteryCoins: data.lastMysteryCoins,
+          rewards: Array.isArray(data.rewards) ? data.rewards : [],
+        };
+        setWeeklyRewardsStatus(statusObj);
+        setHasUnclaimedWeekly(!claimedToday);
+
+        if (claimedToday) {
+          setIsWeeklyRewardsOpen(false);
+        } else if (statusObj.shouldAutoPopupToday) {
+          setIsWeeklyRewardsOpen(true);
+          fetch('/api/gaming/weekly-rewards/mark-seen', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+            credentials: 'include',
+            body: JSON.stringify({ userId: uid }),
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.userId, currentUser?.mustChangePassword, currentUser?.gamerStats?.lastWeeklyClaimDate]);
 
   useEffect(() => {
     if (isFestivalWelcomeOpen) {
@@ -235,18 +409,22 @@ export default function App() {
   // Single-Device Session Security Enforcement: auto-logout + warning modal on new-device login
   useEffect(() => {
     if (!currentUser?.userId) return;
-    const unsubscribe = subscribeToSessionValidity(currentUser.userId, ({ newDevice, newLoginAt }) => {
-      logoutUser();
-      setCurrentUser(null);
-      setIsDashboardModalOpen(false);
-      setIsSponsorAddMemberOpen(false);
-      setPopupPage(null);
-      setIsIdCardModalOpen(false);
-      setIsReferralModalOpen(false);
-      setSecurityAlertState({ isOpen: true, newDevice, newLoginAt });
-    });
+    const unsubscribe = subscribeToSessionValidity(
+      currentUser.userId,
+      ({ newDevice, newLoginAt }) => {
+        logoutUser();
+        setCurrentUser(null);
+        setIsDashboardModalOpen(false);
+        setIsSponsorAddMemberOpen(false);
+        setPopupPage(null);
+        setIsIdCardModalOpen(false);
+        setIsReferralModalOpen(false);
+        setSecurityAlertState({ isOpen: true, newDevice, newLoginAt });
+      },
+      currentUser.lastLoginAt
+    );
     return () => unsubscribe();
-  }, [currentUser?.userId]);
+  }, [currentUser?.userId, currentUser?.lastLoginAt]);
 
   // Sponsor Referral Visitor State & Modal
   const [sponsorReferralId, setSponsorReferralId] = useState<string>(() => {
@@ -270,26 +448,6 @@ export default function App() {
       return false;
     }
   });
-
-  // If a guest arrives without logging in, show the clean 1-page welcome popup once per session
-  useEffect(() => {
-    if (currentUser || isResolvingUrlReferral) return;
-    try {
-      if (sessionStorage.getItem('iois_guest_welcome_popup_seen_v1')) return;
-    } catch {}
-    const timer = window.setTimeout(() => {
-      if (
-        !currentUser &&
-        !isSponsorModalOpen &&
-        !isAuthModalOpen &&
-        !isRegisterModalOpen &&
-        !popupPage
-      ) {
-        setIsGuestWelcomeOpen(true);
-      }
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [currentUser, isResolvingUrlReferral, isSponsorModalOpen, isAuthModalOpen, isRegisterModalOpen, popupPage]);
 
   const dismissGuestWelcomePopup = () => {
     setIsGuestWelcomeOpen(false);
@@ -341,8 +499,14 @@ export default function App() {
 
           if (isRegisterRoute && !getCurrentUser()) {
             setIsRegisterModalOpen(true);
-          } else {
-            setIsSponsorModalOpen(true);
+          } else if (!getCurrentUser() && !roomParam && !profileHandle) {
+            let alreadySeen = false;
+            try {
+              alreadySeen = sessionStorage.getItem(`iois_sponsor_card_seen_${realSponsor.userId}`) === '1';
+            } catch {}
+            if (!alreadySeen) {
+              setIsSponsorModalOpen(true);
+            }
           }
         } else {
           // Strictly reject random/fake IDs: default to official root sponsor without fake cards
@@ -386,6 +550,7 @@ export default function App() {
             const fullSelf = await refreshCurrentUserFullAsync(currentUser.userId);
             if (isMounted && fullSelf) {
               setCurrentUser(fullSelf);
+              applyHydratedUserVisuals(fullSelf);
               return;
             }
           }
@@ -404,6 +569,8 @@ export default function App() {
                 mergedSelf.verifiedAt !== base.verifiedAt ||
                 mergedSelf.payoutUpi !== base.payoutUpi ||
                 mergedSelf.mustChangePassword !== base.mustChangePassword ||
+                (mergedSelf.gamerStats?.coins ?? 0) !== (base.gamerStats?.coins ?? 0) ||
+                mergedSelf.gamerStats?.lastWeeklyClaimDate !== base.gamerStats?.lastWeeklyClaimDate ||
                 (mergedSelf.editHistory?.length || 0) !== (base.editHistory?.length || 0) ||
                 (mergedSelf.withdrawals?.length || 0) !== (base.withdrawals?.length || 0);
               if (changed) {
@@ -532,24 +699,32 @@ export default function App() {
   const handleLogout = () => {
     logoutUser();
     setCurrentUser(null);
+    hydrateScreenBackgroundsFromUser(null);
     setIsDashboardModalOpen(false);
     setIsSponsorAddMemberOpen(false);
+    setIsBackgroundStudioOpen(false);
     navigateTo('home');
   };
 
   const handleLoginSuccess = (user: UserProfile) => {
     setCurrentUser(user);
+    applyHydratedUserVisuals(user);
     setIsAuthModalOpen(false);
-    setDashboardInitialTab('referral');
-    // Open the member dashboard dialog box window directly!
-    setIsDashboardModalOpen(true);
+    setIsGuestWelcomeOpen(false);
+    // Block dashboard pop-up when account still requires first-login mandatory password change
+    if (user.mustChangePassword) {
+      setIsDashboardModalOpen(false);
+      return;
+    }
+    setCurrentPage('home');
   };
 
   const handleRegisterSuccess = (user: UserProfile) => {
     setCurrentUser(user);
+    applyHydratedUserVisuals(user);
     setIsRegisterModalOpen(false);
+    setIsGuestWelcomeOpen(false);
     setDashboardInitialTab('referral');
-    // Open the member dashboard dialog box window directly!
     setIsDashboardModalOpen(true);
   };
 
@@ -562,14 +737,97 @@ export default function App() {
     setIsRegisterModalOpen(true);
   };
 
+  const handleOpenGamingJoin = (
+    targetLabel?: string,
+    pendingTarget?: string,
+    initialTab: 'register' | 'login' = 'register'
+  ) => {
+    setIsGuestWelcomeOpen(false);
+    setGamingJoinState({
+      isOpen: true,
+      initialTab,
+      targetLabel: targetLabel || null,
+      pendingTarget: pendingTarget || null,
+    });
+  };
+
+  const executePendingGamingTarget = (target?: string | null) => {
+    if (!target) return;
+    if (target === 'rooms') {
+      setInitialRoomTarget('rooms');
+      setPopupPage('gaming-club');
+    } else if (target.startsWith('game:') || target.startsWith('modal:')) {
+      setInitialRoomTarget(target);
+      setPopupPage('gaming-club');
+    } else if (target === 'chat-help') {
+      setPopupPage('chat-help');
+    } else if (target === 'profile') {
+      setDashboardInitialTab('profile');
+      setIsDashboardModalOpen(true);
+    } else {
+      setInitialRoomTarget(target);
+      setPopupPage('gaming-club');
+    }
+  };
+
+  const handleOpenVoiceRoom = () => {
+    if (!effectiveGamingUser) {
+      handleOpenGamingJoin('Voice Room', 'club-official-voice');
+      return;
+    }
+    setInitialRoomTarget('club-official-voice');
+    setPopupPage('gaming-club');
+  };
+
+  const handleOpenWeeklyRewardsSafe = () => {
+    if (!currentUser) {
+      handleOpenGamingJoin('Weekly Rewards');
+      return;
+    }
+    if (hasClaimedWeeklyToday || weeklyRewardsStatus?.claimedToday) {
+      setIsWeeklyRewardsOpen(false);
+      setInitialRoomTarget('modal:tasks');
+      setPopupPage('gaming-club');
+      return;
+    }
+    setIsWeeklyRewardsOpen(true);
+  };
+
+  const handleOpenTasksHub = () => {
+    if (!effectiveGamingUser) {
+      handleOpenGamingJoin('Arena Tasks & Events', 'modal:tasks');
+      return;
+    }
+    setInitialRoomTarget('modal:tasks');
+    setPopupPage('gaming-club');
+  };
+
+  const handleLaunchGame = (gameId: PartyGameId | 'party_club', roomId?: string) => {
+    const cleanRoom = roomId || 'club-official-voice';
+    const targetToken = gameId === 'party_club' ? cleanRoom : `game:${gameId}@${cleanRoom}`;
+    if (!effectiveGamingUser) {
+      const label = gameId === 'party_club' ? 'Voice Room' : gameId.replace(/_/g, ' ');
+      handleOpenGamingJoin(label, targetToken);
+      return;
+    }
+    setInitialRoomTarget(targetToken);
+    setPopupPage('gaming-club');
+  };
+
   return (
     <div 
-      className="h-screen h-dvh max-h-dvh w-full overflow-hidden flex flex-col transition-colors duration-300 selection:bg-amber-500 selection:text-black"
+      className="relative h-screen h-dvh max-h-dvh w-full overflow-hidden flex flex-col transition-colors duration-300 selection:bg-amber-500 selection:text-black"
       style={{
         backgroundColor: 'var(--bg-main)',
         color: 'var(--text-primary)',
       }}
     >
+      <ScreenBackgroundEngine
+        currentPage={popupPage || currentPage}
+        themeMode={themeMode}
+        themePreset={themePreset}
+        screenBackgrounds={currentUser?.screenBackgrounds}
+      />
       <OfflineIndicator />
       {gmpQuotaExceeded && (
         <div
@@ -590,52 +848,68 @@ export default function App() {
           </span>
         </div>
       )}
-      {/* 1. Header & Navigation + Live News Ticker (Locked Top Shell - Never Scrolls) */}
-      <div 
-        className="shrink-0 w-full shadow-2xl border-b transition-colors duration-200"
-        style={{
-          backgroundColor: 'var(--surface-bg)',
-          borderColor: 'var(--btn-border)',
-        }}
-      >
-        <Navbar
-          currentUser={currentUser}
-          currentPage={currentPage}
-          onNavigate={navigateTo}
-          onOpenChat={() => {
-            setChatInitialQuery('');
-            setIsChatOpen(true);
+      {/* 1. Header & Navigation + Live News Ticker (Shown on sub-pages; Home renders its own crisp Locked Header) */}
+      {currentPage !== 'home' && (
+        <div 
+          className="shrink-0 w-full shadow-2xl border-b transition-colors duration-200"
+          style={{
+            backgroundColor: 'var(--surface-bg)',
+            borderColor: 'var(--btn-border)',
           }}
-          onOpenServices={() => setIsServicesModalOpen(true)}
-          onOpenLogin={() => handleOpenLogin('login')}
-          onOpenRegister={() => handleOpenRegister()}
-          onOpenSponsorAddMember={handleOpenSponsorAddMember}
-          onOpenSocialChatHub={handleOpenSocialChatHub}
-          onOpenDashboard={handleOpenDashboard}
-          onOpenIdCard={handleOpenIdCard}
-          onOpenAdminLogin={() => navigateTo('admin')}
-          onOpenNotifications={() => setIsAppNotificationModalOpen(true)}
-          unreadCount={appUnreadCount}
-          onLogout={handleLogout}
-          currentMode={themeMode}
-          onToggleMode={handleToggleMode}
-          onOpenThemeModal={() => setIsThemeModalOpen(true)}
-          onOpenReferralModal={() => setIsReferralModalOpen(true)}
-          onOpenPopupPage={(page) => setPopupPage(page)}
-          onOpenFestivalModal={() => setIsFestivalWelcomeOpen(true)}
-          onOpenRashifalModal={() => setIsDailyRashifalOpen(true)}
-          onOpenPhotoCompressor={() => setIsPhotoCompressorOpen(true)}
-          onOpenGamingClub={() => setPopupPage('gaming-club')}
-        />
-      </div>
+        >
+          <Navbar
+            currentUser={currentUser}
+            currentPage={currentPage}
+            onNavigate={navigateTo}
+            onOpenChat={() => {
+              setChatInitialQuery('');
+              setIsChatOpen(true);
+            }}
+            onOpenServices={() => setIsServicesModalOpen(true)}
+            onOpenLogin={() => handleOpenLogin('login')}
+            onOpenRegister={() => handleOpenRegister()}
+            onOpenSponsorAddMember={handleOpenSponsorAddMember}
+            onOpenSocialChatHub={handleOpenSocialChatHub}
+            onOpenDashboard={handleOpenDashboard}
+            onOpenIdCard={handleOpenIdCard}
+            onOpenAdminLogin={() => navigateTo('admin')}
+            onOpenNotifications={() => setIsAppNotificationModalOpen(true)}
+            unreadCount={appUnreadCount}
+            onLogout={handleLogout}
+            currentMode={themeMode}
+            onToggleMode={handleToggleMode}
+            onOpenThemeModal={() => setIsThemeModalOpen(true)}
+            onOpenBackgroundStudio={() => setIsBackgroundStudioOpen(true)}
+            onOpenReferralModal={() => setIsReferralModalOpen(true)}
+            onOpenPopupPage={(page) => setPopupPage(page)}
+            onOpenFestivalModal={() => setIsFestivalWelcomeOpen(true)}
+            onOpenRashifalModal={() => setIsDailyRashifalOpen(true)}
+            onOpenPhotoCompressor={() => setIsPhotoCompressorOpen(true)}
+            onOpenGamingClub={() => {
+              if (!effectiveGamingUser) {
+                handleOpenGamingJoin('IOIS Gaming Arena');
+                return;
+              }
+              setPopupPage('gaming-club');
+            }}
+            onOpenVoiceRoom={handleOpenVoiceRoom}
+            onOpenWeeklyRewards={handleOpenWeeklyRewardsSafe}
+            hasUnclaimedWeekly={!hasClaimedWeeklyToday && hasUnclaimedWeekly}
+          />
+        </div>
+      )}
 
-      {/* 2. Independently Scrollable Middle Content Viewport (Keeps Header & Dock Locked) */}
+      {/* 2. Middle Content Shell (Home locks top header + bottom 5-tab bar and scrolls ONLY Games inside) */}
       <div
         id="app-scroll-container"
-        className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden flex flex-col scroll-smooth relative z-10"
+        className={`flex-1 min-h-0 w-full flex flex-col relative z-10 ${
+          currentPage === 'home'
+            ? 'overflow-hidden'
+            : 'overflow-y-auto overflow-x-hidden scroll-smooth'
+        }`}
       >
-      {/* 2.5 Active Verified Sponsor Invitation Bar (ACC India / SWACCDK01 Style) */}
-      {sponsorUser && sponsorReferralId && !currentUser && (
+      {/* 2.5 Active Verified Sponsor Invitation Bar (Sub-pages; Home renders compact strip inside scrollable body) */}
+      {currentPage !== 'home' && sponsorUser && sponsorReferralId && !currentUser && (
         <div className="bg-gradient-to-r from-amber-950 via-slate-950 to-amber-950 border-y border-amber-500/40 py-2.5 px-3 text-xs text-white shadow-lg relative z-30 backdrop-blur-md">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5 text-center sm:text-left">
             <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
@@ -672,131 +946,109 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. Main Dynamic Content Area based on Current Page - Full width & responsive */}
-      <main className="w-full max-w-7xl mx-auto px-2 sm:px-4 md:px-6 py-4 sm:py-10 space-y-6 sm:space-y-12 flex-1 pb-6 sm:pb-10">
+      {/* 3. Main Dynamic Content Area */}
+      <main
+        className={`w-full mx-auto flex-1 ${
+          currentPage === 'home'
+            ? 'max-w-7xl min-h-0 px-1 sm:px-4 py-1 sm:py-2 flex flex-col overflow-hidden'
+            : 'max-w-7xl px-2 sm:px-4 md:px-6 py-4 sm:py-8 space-y-6 sm:space-y-10'
+        }`}
+      >
         <Suspense fallback={<PageFallbackLoader />}>
         
-        {/* ================= PAGE 1: HOME PAGE (Central Dashboard with all section buttons) ================= */}
+        {/* ================= PAGE 1: HOME PAGE (3 Role Screens fitting 1 Screen cleanly) ================= */}
         {currentPage === 'home' && (
-          <div className="space-y-12">
-            {/* If logged in, show quick dashboard notice with 3D animated profile frame */}
-            {currentUser && (() => {
-              const homeFrame = getProfileFrameById(currentUser.profileFrameId || 'iois-spinning-orbit-rainbow');
-              return (
-                <div className="p-3.5 sm:p-5 rounded-3xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
-                  <div className="flex items-center gap-3 text-center sm:text-left">
-                    <div
-                      onClick={() => handleOpenPublicProfile(currentUser)}
-                      className={`relative p-1.5 rounded-full cursor-pointer shrink-0 ${homeFrame.cssClass || homeFrame.effectClass}`}
-                      title={`${homeFrame.nameHi} (${homeFrame.dimension}) — अपनी पब्लिक प्रोफाइल देखें`}
-                    >
-                      <div className="relative z-10 w-12 h-12 rounded-full overflow-hidden border border-slate-900 bg-slate-900">
-                        <img
-                          src={currentUser.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80'}
-                          alt={currentUser.fullName}
-                          onError={(e) => {
-                            e.currentTarget.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80';
-                          }}
-                          className="w-full h-full object-cover object-top"
-                        />
-                      </div>
-                      {homeFrame.badgeIcon && (
-                        <span className="absolute -bottom-1 -right-1 z-20 w-5 h-5 rounded-full bg-slate-950 border border-amber-400 text-[10px] flex items-center justify-center shadow pointer-events-none">
-                          {homeFrame.badgeIcon}
-                        </span>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center justify-center sm:justify-start gap-1.5 flex-wrap">
-                        <span className="text-[11px] text-amber-500 font-bold">सक्रिय लॉगिन सत्र</span>
-                        {currentUser.username && (
-                          <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${themeMode === 'light' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'}`}>
-                            @{currentUser.username}
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-sm sm:text-lg font-black truncate" style={{ color: 'var(--text-primary)' }}>{currentUser.fullName} ({currentUser.userId})</h3>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto">
-                    <button
-                      onClick={() => {
-                        setDashboardInitialTab('referral');
-                        handleOpenDashboard();
-                      }}
-                      className="btn-3d-rainbow-special px-3 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs cursor-pointer shadow-md flex items-center gap-1.5 shrink-0 active:scale-95"
-                    >
-                      <LayoutDashboard className="w-3.5 h-3.5 text-black shrink-0" />
-                      <span className="text-black font-black">मेरा डैशबोर्ड</span>
-                    </button>
-                    <button
-                      onClick={handleOpenSocialChatHub}
-                      className="btn-3d-gold px-3 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs cursor-pointer shadow-md flex items-center gap-1.5 shrink-0 active:scale-95"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-                      <span className="text-slate-950 font-black">IOIS CHAT & HELP</span>
-                    </button>
-                    <button
-                      onClick={() => handleOpenSponsorAddMember(1)}
-                      className="btn-3d-silver px-3 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs cursor-pointer shadow-md flex items-center gap-1.5 shrink-0 active:scale-95"
-                    >
-                      <UserPlus className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-                      <span className="text-slate-950 font-black">नया सदस्य जोड़ें</span>
-                    </button>
-                    <button
-                      onClick={() => handleOpenPublicProfile(currentUser)}
-                      className="btn-3d-platinum px-3 py-2 rounded-xl text-[11px] sm:text-xs cursor-pointer flex items-center gap-1 shrink-0 active:scale-95"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-                      <span className="text-slate-950 font-black">मेरी प्रोफाइल</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Central Navigation Hub with Live Dual Clocks, Guided Purpose Welcome & Complete IOIS Overview */}
-            <HomePageDashboard
-              currentUser={currentUser}
-              onNavigate={navigateTo}
-              onOpenLogin={() => handleOpenLogin('login')}
-              onOpenRegister={handleOpenRegister}
-              onOpenSponsorAddMember={handleOpenSponsorAddMember}
-              onOpenChatHelp={handleOpenSocialChatHub}
-              onOpenDashboard={handleOpenDashboard}
-              onOpenIdCard={handleOpenIdCard}
-              onOpenAiChat={() => {
-                setChatInitialQuery('');
-                setIsChatOpen(true);
-              }}
-              onSelectPlanForRegister={handleSelectPlanForRegister}
-              onOpenFestivalWelcome={() => setIsFestivalWelcomeOpen(true)}
-              onOpenPopupPage={(page) => setPopupPage(page)}
-              onOpenFestivalModal={() => setIsFestivalWelcomeOpen(true)}
-              onOpenRashifalModal={() => setIsDailyRashifalOpen(true)}
-              onOpenPhotoCompressor={() => setIsPhotoCompressorOpen(true)}
-              suppressHomePopup={
-                isSponsorModalOpen ||
-                isResolvingUrlReferral ||
-                isDashboardModalOpen ||
-                popupPage !== null ||
-                isAuthModalOpen ||
-                isRegisterModalOpen ||
-                isSponsorAddMemberOpen ||
-                isPublicProfileOpen ||
-                isIdCardModalOpen ||
-                isServicesModalOpen ||
-                isReferralModalOpen ||
-                isThemeModalOpen ||
-                isAppNotificationModalOpen ||
-                isFestivalWelcomeOpen ||
-                isDailyRashifalOpen ||
-                isPhotoCompressorOpen ||
-                isGuestWelcomeOpen
+          <HomePageDashboard
+            currentUser={currentUser}
+            sponsorId={sponsorReferralId}
+            sponsorUser={sponsorUser}
+            onNavigate={navigateTo}
+            onOpenLogin={() => handleOpenLogin('login')}
+            onOpenRegister={(planId, spId) => {
+              if (spId) {
+                setSponsorReferralId(spId.trim().toUpperCase());
               }
-            />
-          </div>
+              handleOpenRegister(planId);
+            }}
+            onOpenSponsorAddMember={handleOpenSponsorAddMember}
+            onOpenChatHelp={handleOpenSocialChatHub}
+            onOpenDashboard={handleOpenDashboard}
+            onOpenProfileEdit={() => {
+              if (!currentUser) {
+                handleOpenLogin('login');
+                return;
+              }
+              setDashboardInitialTab('profile');
+              setIsDashboardModalOpen(true);
+            }}
+            onOpenPublicProfile={handleOpenPublicProfile}
+            onOpenIdCard={handleOpenIdCard}
+            onOpenSponsorCard={() => setIsSponsorModalOpen(true)}
+            onSetSponsorId={async (newSponsorId) => {
+              const resolved = await getSponsorUserAsync(newSponsorId);
+              if (resolved) {
+                setSponsorReferralId(resolved.userId);
+                setSponsorUser(resolved);
+                try {
+                  sessionStorage.setItem('iois_pending_sponsor_id', resolved.userId);
+                } catch {}
+              }
+            }}
+            onClearSponsorId={() => {
+              setSponsorReferralId('');
+              setSponsorUser(null);
+              try {
+                sessionStorage.removeItem('iois_pending_sponsor_id');
+              } catch {}
+            }}
+            onOpenBackgroundStudio={() => setIsBackgroundStudioOpen(true)}
+            onOpenThemeModal={() => setIsThemeModalOpen(true)}
+            onOpenAiChat={() => {
+              setChatInitialQuery('');
+              setIsChatOpen(true);
+            }}
+            onSelectPlanForRegister={handleSelectPlanForRegister}
+            onOpenFestivalWelcome={() => setIsFestivalWelcomeOpen(true)}
+            onOpenPopupPage={(page) => setPopupPage(page)}
+            onOpenFestivalModal={() => setIsFestivalWelcomeOpen(true)}
+            onOpenRashifalModal={() => setIsDailyRashifalOpen(true)}
+            onOpenPhotoCompressor={() => setIsPhotoCompressorOpen(true)}
+            onOpenGamingJoin={handleOpenGamingJoin}
+            onOpenVoiceRoom={handleOpenVoiceRoom}
+            onOpenGameRooms={() => executePendingGamingTarget('rooms')}
+            onOpenRanking={() => executePendingGamingTarget('modal:ranking')}
+            onOpenWeeklyRewards={handleOpenWeeklyRewardsSafe}
+            onOpenTasksHub={handleOpenTasksHub}
+            hasUnclaimedWeekly={!hasClaimedWeeklyToday && hasUnclaimedWeekly}
+            onLaunchGame={handleLaunchGame}
+            currentMode={themeMode}
+            onToggleMode={handleToggleMode}
+            unreadCount={appUnreadCount}
+            onOpenNotifications={() => setIsAppNotificationModalOpen(true)}
+            onOpenServicesModal={() => setIsServicesModalOpen(true)}
+            suppressHomePopup={
+              isSponsorModalOpen ||
+              isResolvingUrlReferral ||
+              isDashboardModalOpen ||
+              popupPage !== null ||
+              isAuthModalOpen ||
+              isRegisterModalOpen ||
+              isSponsorAddMemberOpen ||
+              isPublicProfileOpen ||
+              isIdCardModalOpen ||
+              isServicesModalOpen ||
+              isReferralModalOpen ||
+              isThemeModalOpen ||
+              isBackgroundStudioOpen ||
+              isAppNotificationModalOpen ||
+              isFestivalWelcomeOpen ||
+              isDailyRashifalOpen ||
+              isPhotoCompressorOpen ||
+              isGuestWelcomeOpen ||
+              isWeeklyRewardsOpen ||
+              gamingJoinState.isOpen
+            }
+          />
         )}
 
         {/* ================= PAGE 2: 7 MASTER PLANS PAGE ================= */}
@@ -1166,11 +1418,15 @@ export default function App() {
               subtitle="फ्री गेमर खाता (₹0), लाइव वॉइस रूम, मल्टीप्लेयर गेम्स, पार्टी गिफ्ट्स व रैंक/XP सिस्टम"
             />
             <GamingPartyHub
-              currentUser={currentUser}
+              currentUser={effectiveGamingUser}
               initialRoomTarget={initialRoomTarget}
-              onUserUpdated={(updated) => setCurrentUser(updated)}
-              onOpenFreeRegister={() => handleOpenRegister(0)}
-              onOpenLogin={() => handleOpenLogin('login')}
+              onUserUpdated={(updated) => {
+                setCurrentUser(updated);
+                persistCurrentUser(updated);
+              }}
+              onOpenFreeRegister={() => handleOpenGamingJoin('IOIS Gaming Club')}
+              onOpenPaidRegister={() => handleOpenRegister(1)}
+              onOpenLogin={() => handleOpenGamingJoin('IOIS Gaming Login', undefined, 'login')}
               onOpenEntertainmentPage={() => navigateTo('entertainment')}
               onOpenPublicProfile={handleOpenPublicProfile}
             />
@@ -1219,55 +1475,69 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* 4. Official Footer with AdSense Compliance Navigation & Locked Options Hub */}
-      <Footer 
-        currentPage={currentPage}
-        onNavigate={navigateTo}
-        currentUser={currentUser}
-        sponsorId={sponsorReferralId}
-        onOpenLogin={handleOpenLogin}
-        onOpenRegister={handleOpenRegister}
-        onOpenSponsorAddMember={handleOpenSponsorAddMember}
-        onOpenChatHelp={handleOpenSocialChatHub}
-        onOpenDashboard={handleOpenDashboard}
-        onOpenIdCard={handleOpenIdCard}
-        onOpenSponsorCard={() => setIsSponsorModalOpen(true)}
-      />
+      {/* 4. Official Footer (Shown on sub-pages; Home displays its own Locked 5-Tab Bottom Bar) */}
+      {currentPage !== 'home' && (
+        <Footer 
+          currentPage={currentPage}
+          onNavigate={navigateTo}
+          currentUser={currentUser}
+          sponsorId={sponsorReferralId}
+          onOpenLogin={handleOpenLogin}
+          onOpenRegister={handleOpenRegister}
+          onOpenSponsorAddMember={handleOpenSponsorAddMember}
+          onOpenChatHelp={handleOpenSocialChatHub}
+          onOpenDashboard={handleOpenDashboard}
+          onOpenIdCard={handleOpenIdCard}
+          onOpenSponsorCard={() => setIsSponsorModalOpen(true)}
+        />
+      )}
       </div>
 
-      {/* 5. Permanently Locked Bottom Options Dock Bar (Outside Scroll Container - Never Scrolls) */}
-      <LockedFooterDock
-        currentUser={currentUser}
-        sponsorId={sponsorReferralId}
-        currentPage={currentPage}
-        onNavigate={navigateTo}
-        onOpenLogin={handleOpenLogin}
-        onOpenRegister={handleOpenRegister}
-        onOpenSponsorAddMember={handleOpenSponsorAddMember}
-        onOpenChatHelp={handleOpenSocialChatHub}
-        onOpenGamingClub={() => setPopupPage('gaming-club')}
-        onOpenDashboard={handleOpenDashboard}
-        onOpenIdCard={handleOpenIdCard}
-        onOpenSponsorCard={() => setIsSponsorModalOpen(true)}
-        onOpenReferralModal={() => setIsReferralModalOpen(true)}
-        onSetSponsorId={async (newSponsorId) => {
-          const resolved = await getSponsorUserAsync(newSponsorId);
-          if (resolved) {
-            setSponsorReferralId(resolved.userId);
-            setSponsorUser(resolved);
-            try {
-              sessionStorage.setItem('iois_pending_sponsor_id', resolved.userId);
-            } catch {}
-          } else {
-            const cleanUpper = newSponsorId.trim().replace(/^@/, '').toUpperCase();
-            setSponsorReferralId(cleanUpper);
-            setSponsorUser(findUserById(cleanUpper) || OFFICIAL_ROOT_SPONSOR_USER);
-          }
-        }}
-      />
+      {/* 5. Permanently Locked Bottom Options Dock Bar (Sub-pages; Home has dedicated 5-Tab Footer) */}
+      {currentPage !== 'home' && (
+        <LockedFooterDock
+          currentUser={currentUser}
+          sponsorId={sponsorReferralId}
+          currentPage={currentPage}
+          onNavigate={navigateTo}
+          onOpenLogin={handleOpenLogin}
+          onOpenRegister={handleOpenRegister}
+          onOpenSponsorAddMember={handleOpenSponsorAddMember}
+          onOpenChatHelp={handleOpenSocialChatHub}
+          onOpenGamingClub={() => {
+            if (!effectiveGamingUser) {
+              handleOpenGamingJoin('IOIS Gaming Club');
+              return;
+            }
+            setPopupPage('gaming-club');
+          }}
+          onOpenDashboard={handleOpenDashboard}
+          onOpenIdCard={handleOpenIdCard}
+          onOpenSponsorCard={() => setIsSponsorModalOpen(true)}
+          onOpenReferralModal={() => setIsReferralModalOpen(true)}
+          onSetSponsorId={async (newSponsorId) => {
+            const resolved = await getSponsorUserAsync(newSponsorId);
+            if (resolved) {
+              setSponsorReferralId(resolved.userId);
+              setSponsorUser(resolved);
+              try {
+                sessionStorage.setItem('iois_pending_sponsor_id', resolved.userId);
+              } catch {}
+            } else {
+              const cleanUpper = newSponsorId.trim().replace(/^@/, '').toUpperCase();
+              setSponsorReferralId(cleanUpper);
+              setSponsorUser(findUserById(cleanUpper) || OFFICIAL_ROOT_SPONSOR_USER);
+            }
+          }}
+        />
+      )}
 
-      {/* 6. Floating AI Chatbot Launcher Button - Positioned safely above dock with full clearance */}
-      <div className="fixed bottom-24 right-3 sm:right-6 z-40 flex items-center gap-2">
+      {/* 6. Floating AI Chatbot Launcher Button */}
+      <div
+        className={`fixed right-3 sm:right-6 z-40 flex items-center gap-2 ${
+          currentPage === 'home' ? 'bottom-16 sm:bottom-20' : 'bottom-24'
+        }`}
+      >
         <button
           type="button"
           onClick={() => {
@@ -1282,7 +1552,6 @@ export default function App() {
           }}
           title="आज का दिन तुरंत पूछें"
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
           <span>📅 आज का दिन पूछें</span>
         </button>
 
@@ -1292,15 +1561,11 @@ export default function App() {
             setChatInitialQuery('');
             setIsChatOpen(true);
           }}
-          className="btn-3d-pulse-hover relative bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 px-3.5 sm:px-4 py-2.5 sm:py-3.5 rounded-full font-black text-xs sm:text-sm shadow-[0_10px_35px_rgba(212,175,55,0.45)] flex items-center gap-1.5 sm:gap-2 cursor-pointer border-2 border-white/60 group"
+          className="btn-3d-pulse-hover relative bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-full font-black text-xs sm:text-sm shadow-[0_10px_35px_rgba(212,175,55,0.45)] flex items-center gap-1.5 cursor-pointer border-2 border-white/60 group"
           title="Open Live AI Assistant (चिंटू AI)"
         >
-          <Sparkles className="w-4 h-4 text-black animate-spin" style={{ animationDuration: '4s' }} />
+          <Sparkles className="w-4 h-4 text-black shrink-0" />
           <span>Ask IOIS AI</span>
-          <span className="absolute -top-1 -right-1 flex h-3 w-3">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
-          </span>
         </button>
       </div>
 
@@ -1367,7 +1632,14 @@ export default function App() {
       {isSponsorModalOpen && (
         <SponsorCardModal
           isOpen={isSponsorModalOpen}
-          onClose={() => setIsSponsorModalOpen(false)}
+          onClose={() => {
+            setIsSponsorModalOpen(false);
+            if (sponsorReferralId) {
+              try {
+                sessionStorage.setItem(`iois_sponsor_card_seen_${sponsorReferralId}`, '1');
+              } catch {}
+            }
+          }}
           sponsorUser={sponsorUser}
           sponsorId={sponsorReferralId}
           onOpenRegisterWithSponsor={handleOpenRegisterWithSponsor}
@@ -1449,8 +1721,27 @@ export default function App() {
           onModeChange={(mode) => {
             setThemeMode(mode);
             applyThemeToDocument(mode, themePreset);
+            syncThemePreferencesToAccount(mode, themePreset);
           }}
           onPresetChange={handlePresetChange}
+          onScalingChange={(scaling) => {
+            syncThemePreferencesToAccount(themeMode, themePreset, scaling);
+          }}
+        />
+      )}
+
+      {/* 13.5 Per-Screen Natural, Live & Custom Background Studio Modal */}
+      {isBackgroundStudioOpen && (
+        <ScreenBackgroundStudioModal
+          isOpen={isBackgroundStudioOpen}
+          onClose={() => setIsBackgroundStudioOpen(false)}
+          currentPage={popupPage || currentPage}
+          currentUser={currentUser}
+          onUserUpdated={(updated) => {
+            setCurrentUser(updated);
+            persistCurrentUser(updated);
+            hydrateScreenBackgroundsFromUser(updated);
+          }}
         />
       )}
 
@@ -1462,7 +1753,7 @@ export default function App() {
             setPopupPage(null);
             setInitialRoomTarget(null);
           }}
-          currentUser={currentUser}
+          currentUser={popupPage === 'gaming-club' ? effectiveGamingUser : currentUser}
           initialRoomTarget={initialRoomTarget}
           onOpenLogin={(mode) => {
             setPopupPage(null);
@@ -1497,6 +1788,10 @@ export default function App() {
           }}
           sponsorReferralId={sponsorReferralId}
           onRegisterSuccess={handleRegisterSuccess}
+          onUserUpdated={(updated) => {
+            setCurrentUser(updated);
+            persistCurrentUser(updated);
+          }}
         />
       )}
 
@@ -1588,7 +1883,10 @@ export default function App() {
           onUpdated={(updatedUser) => {
             setCurrentUser(updatedUser);
             persistCurrentUser(updatedUser);
+            setDashboardInitialTab('profile');
+            setIsDashboardModalOpen(true);
           }}
+          onSwitchAccount={handleLogout}
         />
       )}
 
@@ -1623,6 +1921,90 @@ export default function App() {
               setIsDashboardModalOpen(true);
             } else {
               handleOpenLogin('login');
+            }
+          }}
+        />
+      )}
+
+      {/* 22.1 IOIS GAMING INDIA: Once-Per-Day Live Weekly Rewards Modal + Canvas Confetti */}
+      <ConfettiBurst
+        active={weeklyClaimConfetti}
+        durationMs={2600}
+        onComplete={() => setWeeklyClaimConfetti(false)}
+      />
+      {isWeeklyRewardsOpen && (
+        <WeeklyRewardsModal
+          isOpen={isWeeklyRewardsOpen}
+          onClose={() => setIsWeeklyRewardsOpen(false)}
+          currentUser={currentUser}
+          initialStatus={weeklyRewardsStatus}
+          onOpenGamingJoin={() => {
+            setIsWeeklyRewardsOpen(false);
+            handleOpenGamingJoin('Weekly Rewards');
+          }}
+          onClaimed={(payload) => {
+            setWeeklyClaimConfetti(true);
+            setHasUnclaimedWeekly(false);
+            setWeeklyRewardsStatus((prev) => ({
+              today: payload.today || prev?.today || getTodayISTClientStr(),
+              claimedToday: true,
+              canClaimToday: false,
+              shouldAutoPopupToday: false,
+              activeDay: payload.claimedDay,
+              coins: payload.coins,
+              weeklyStreakDay: payload.weeklyStreakDay,
+              lastWeeklyClaimDate: payload.lastWeeklyClaimDate,
+              lastMysteryCoins: prev?.lastMysteryCoins,
+              rewards: prev?.rewards || [],
+            }));
+            if (currentUser) {
+              const updated: UserProfile = {
+                ...currentUser,
+                gamerStats: {
+                  ...(currentUser.gamerStats || {}),
+                  coins: payload.coins,
+                  xp: payload.xp,
+                  streakDays: payload.streakDays,
+                  weeklyStreakDay: payload.weeklyStreakDay,
+                  lastWeeklyClaimDate: payload.lastWeeklyClaimDate,
+                },
+              };
+              setCurrentUser(updated);
+              persistCurrentUser(updated);
+            }
+            setPopupPage(null);
+            setCurrentPage('home');
+          }}
+        />
+      )}
+
+      {/* 22.2 IOIS GAMING INDIA: Gaming-Only Registration / Login Popup (₹0 Free + IOISPLATFORM.github.io redirect) */}
+      {gamingJoinState.isOpen && (
+        <GamingJoinPopupModal
+          isOpen={gamingJoinState.isOpen}
+          onClose={() =>
+            setGamingJoinState((prev) => ({
+              ...prev,
+              isOpen: false,
+            }))
+          }
+          initialTab={gamingJoinState.initialTab}
+          sponsorId={sponsorReferralId}
+          targetLabel={gamingJoinState.targetLabel}
+          pendingTarget={gamingJoinState.pendingTarget}
+          onSuccess={(user, pendingTarget) => {
+            setCurrentUser(user);
+            persistCurrentUser(user);
+            applyHydratedUserVisuals(user);
+            setGamingJoinState({
+              isOpen: false,
+              initialTab: 'register',
+              targetLabel: null,
+              pendingTarget: null,
+            });
+            setIsGuestWelcomeOpen(false);
+            if (pendingTarget) {
+              executePendingGamingTarget(pendingTarget);
             }
           }}
         />

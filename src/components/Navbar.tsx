@@ -37,11 +37,17 @@ import {
   MessageCircle,
   MapPin,
   Gamepad2,
-  Search
+  Search,
+  Mic,
+  Gift,
+  Coins,
+  ExternalLink
 } from 'lucide-react';
 import { MultiHeaderPopupNav } from './MultiHeaderPopupNav';
 import { PWAInstallButton } from './PWAInstallBanner';
+import { IoisOfficialLogo } from './IoisOfficialLogo';
 import { scrollAppToTop } from '../utils/scrollUtils';
+import { getSafeAvatarUrl } from '../utils/defaultAvatar';
 
 interface NavbarProps {
   currentUser: UserProfile | null;
@@ -62,12 +68,16 @@ interface NavbarProps {
   currentMode?: 'dark' | 'light';
   onToggleMode?: () => void;
   onOpenThemeModal?: () => void;
+  onOpenBackgroundStudio?: () => void;
   onOpenReferralModal?: () => void;
   onOpenPopupPage?: (page: PageType) => void;
   onOpenFestivalModal?: () => void;
   onOpenRashifalModal?: () => void;
   onOpenPhotoCompressor?: () => void;
   onOpenGamingClub?: () => void;
+  onOpenVoiceRoom?: () => void;
+  onOpenWeeklyRewards?: () => void;
+  hasUnclaimedWeekly?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ 
@@ -89,16 +99,29 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentMode = 'dark',
   onToggleMode,
   onOpenThemeModal,
+  onOpenBackgroundStudio,
   onOpenReferralModal,
   onOpenPopupPage,
   onOpenFestivalModal,
   onOpenRashifalModal,
   onOpenPhotoCompressor,
   onOpenGamingClub,
+  onOpenVoiceRoom,
+  onOpenWeeklyRewards,
+  hasUnclaimedWeekly = false,
 }) => {
   // "More" Modal state & Instant Quick Search filter
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const [moreSearchQuery, setMoreSearchQuery] = useState<string>('');
+
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMoreMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMoreMenuOpen]);
 
   // Ticker running speed state: default to calm 'slow' (90s) for comfortable reading
   const [tickerSpeed, setTickerSpeed] = useState<'normal' | 'slow' | 'fast' | 'paused'>('slow');
@@ -364,42 +387,34 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 {/* Track Set 1 */}
                 <div className="flex items-center gap-6 shrink-0">
-                  <span className="text-amber-300 flex items-center gap-1.5 shrink-0">
+                  <span className="text-sky-300 flex items-center gap-1.5 shrink-0">
                     <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" />
-                    <span>IOIS डिजिटल पोर्टल 2026: 7 मास्टर प्लान्स (₹10 से ₹999) में 50% से 70% तुरंत दैनिक इंसेंटिव</span>
+                    <span>IOIS GAMING INDIA: फ्री गेमिंग रजिस्ट्रेशन (₹0) • 14+ लाइव मल्टीप्लेयर गेम्स व 8-सीट वॉइस रूम</span>
+                  </span>
+                  <span className="text-slate-400 shrink-0">•</span>
+                  <span className="text-amber-300 shrink-0">
+                    🎁 डेली लॉगिन पर Weekly Rewards क्लेम करें (Day 1–7 कॉइन्स व Mystery Gift सीधे प्रोफाइल में)
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                   <span className="text-emerald-300 shrink-0">
-                    🛡️ 256-Bit एन्क्रिप्टेड वेरिफाइड डिजिटल ID कार्ड तुरंत जनरेट करें
-                  </span>
-                  <span className="text-slate-400 shrink-0">•</span>
-                  <span className="text-sky-300 shrink-0">
-                    🌤️ लाइव पंचांग, शुभ मुहूर्त, दैनिक 12 राशिफल, मौसम व RTPS नागरिक सेवाएं 24x7 उपलब्ध!
-                  </span>
-                  <span className="text-slate-400 shrink-0">•</span>
-                  <span className="text-amber-200 shrink-0">
-                    ⚡ पारदर्शी व सुरक्षित — 0% कटौती, सीधा आपके UPI खाते में दैनिक भुगतान!
+                    🌐 असली IOIS इनकम प्लान्स के लिए विज़िट करें: IOISPLATFORM.github.io
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                 </div>
 
                 {/* Track Set 2 (Seamless Infinite Running Loop) */}
                 <div className="flex items-center gap-6 shrink-0" aria-hidden="true">
-                  <span className="text-amber-300 flex items-center gap-1.5 shrink-0">
+                  <span className="text-sky-300 flex items-center gap-1.5 shrink-0">
                     <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" />
-                    <span>IOIS डिजिटल पोर्टल 2026: 7 मास्टर प्लान्स (₹10 से ₹999) में 50% से 70% तुरंत दैनिक इंसेंटिव</span>
+                    <span>IOIS GAMING INDIA: फ्री गेमिंग रजिस्ट्रेशन (₹0) • 14+ लाइव मल्टीप्लेयर गेम्स व 8-सीट वॉइस रूम</span>
+                  </span>
+                  <span className="text-slate-400 shrink-0">•</span>
+                  <span className="text-amber-300 shrink-0">
+                    🎁 डेली लॉगिन पर Weekly Rewards क्लेम करें (Day 1–7 कॉइन्स व Mystery Gift सीधे प्रोफाइल में)
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                   <span className="text-emerald-300 shrink-0">
-                    🛡️ 256-Bit एन्क्रिप्टेड वेरिफाइड डिजिटल ID कार्ड तुरंत जनरेट करें
-                  </span>
-                  <span className="text-slate-400 shrink-0">•</span>
-                  <span className="text-sky-300 shrink-0">
-                    🌤️ लाइव पंचांग, शुभ मुहूर्त, दैनिक 12 राशिफल, मौसम व RTPS नागरिक सेवाएं 24x7 उपलब्ध!
-                  </span>
-                  <span className="text-slate-400 shrink-0">•</span>
-                  <span className="text-amber-200 shrink-0">
-                    ⚡ पारदर्शी व सुरक्षित — 0% कटौती, सीधा आपके UPI खाते में दैनिक भुगतान!
+                    🌐 असली IOIS इनकम प्लान्स के लिए विज़िट करें: IOISPLATFORM.github.io
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                 </div>
@@ -432,44 +447,100 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="px-2 sm:px-4 py-1.5 sm:py-2.5 flex flex-col gap-1.5 sm:gap-2 overflow-hidden">
             
             {/* LINE 2: Platform Name + Theme & Utility Controls */}
-            <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
               
-              {/* Platform Brand Title */}
-              <div 
-                className="flex items-center gap-1.5 sm:gap-2 cursor-pointer select-none min-w-0 flex-1 overflow-hidden"
+              {/* Platform Brand Title + Mascot Logo */}
+              <div
+                className="flex items-center gap-2 cursor-pointer select-none min-w-0 flex-1 overflow-hidden"
                 onClick={() => {
                   onNavigate('home');
                   scrollAppToTop();
                 }}
-                title="मुख्य होम पेज पर जाएं"
+                title="IOIS GAMING INDIA मुख्य होम पेज"
               >
-                <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl logo-3d-box p-0.5 shadow-md flex items-center justify-center shrink-0 border border-amber-400/80">
-                  <div className="w-full h-full rounded-md sm:rounded-lg bg-slate-950 flex flex-col items-center justify-center text-center">
-                    <span className="text-[8px] sm:text-[10px] font-black text-amber-400 leading-none">IOIS</span>
-                    <span className="text-[5.5px] sm:text-[6px] text-green-400 font-bold leading-none mt-0.5">INDIA</span>
-                  </div>
-                </div>
+                <IoisOfficialLogo size={36} variant="badge" className="shrink-0" />
 
                 <div className="flex flex-col justify-center min-w-0 flex-1 overflow-hidden">
                   <div className="flex items-center gap-1.5 flex-nowrap min-w-0">
-                    <h1 className="text-[11px] sm:text-base md:text-lg font-black tracking-tight leading-none truncate">
-                      <span className="text-amber-400">IOIS</span>{' '}
-                      <span style={{ color: 'var(--text-primary, #ffffff)' }}>DIGITAL PORTAL</span>
+                    <h1 className="text-xs sm:text-base md:text-lg font-black tracking-tight leading-none truncate">
+                      <span className="text-sky-400">IOIS</span>{' '}
+                      <span className="text-amber-400">GAMING</span>{' '}
+                      <span style={{ color: 'var(--text-primary, #ffffff)' }}>INDIA</span>
                     </h1>
-                    <span className="hidden sm:inline-flex shrink-0 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[8px] font-black px-1.5 py-0.5 rounded-full items-center gap-0.5">
+                    <span className="hidden md:inline-flex shrink-0 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[8px] font-black px-1.5 py-0.5 rounded-full items-center gap-0.5">
                       <ShieldCheck className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
-                      <span>VERIFIED</span>
+                      <span>LIVE CLUB</span>
                     </span>
                   </div>
-                  <p className="text-[7.5px] sm:text-[8.5px] uppercase tracking-wider font-extrabold leading-none mt-0.5 truncate text-amber-300 block">
-                    <span className="sm:hidden">भारतीय ऑनलाइन आय सहयोग प्रणाली</span>
-                    <span className="hidden sm:inline">INDIAN ONLINE INCOME SUPPORTING SYSTEM</span>
+                  <p className="text-[7.5px] sm:text-[9px] uppercase tracking-wider font-extrabold leading-none mt-0.5 truncate text-sky-300 block">
+                    <span>LIVE VOICE ROOMS • MULTIPLAYER GAMES • REWARDS</span>
                   </p>
                 </div>
               </div>
 
-              {/* Utility Icons: Dark/Light Mode + 3D Palette + Help Chat + Notifications */}
-              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              {/* Top Special Voice Room Button + Own Coins + Official IOIS Link + Utility Icons */}
+              <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5 shrink-0 ml-auto">
+                {/* Own Coins Counter (Strictly visible only for signed-in user) */}
+                {currentUser && onOpenWeeklyRewards && (
+                  <button
+                    type="button"
+                    onClick={onOpenWeeklyRewards}
+                    className="h-7 sm:h-8.5 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 text-[10px] sm:text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 relative"
+                    title={hasUnclaimedWeekly ? 'आपके Coins व Weekly Rewards Claim' : 'आपके प्रोफाइल Coins'}
+                  >
+                    <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="font-mono font-black text-white">{currentUser.gamerStats?.coins ?? 0}</span>
+                    {hasUnclaimedWeekly && (
+                      <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                    )}
+                  </button>
+                )}
+
+                {/* TOP PROMINENT VOICE ROOM BUTTON WITH SPECIAL COSMIC STARRY BACKGROUND */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onOpenVoiceRoom) onOpenVoiceRoom();
+                    else if (onOpenGamingClub) onOpenGamingClub();
+                    else handleNavOrPopup('gaming-club');
+                  }}
+                  className="relative h-7 sm:h-8.5 px-2.5 sm:px-3 rounded-lg sm:rounded-xl border border-violet-300/65 text-white text-[10px] sm:text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer shadow-[0_0_16px_rgba(139,92,246,0.55)] active:scale-95 overflow-hidden group"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 20% 20%, rgba(236,72,153,0.75) 0%, transparent 45%), radial-gradient(circle at 85% 30%, rgba(56,189,248,0.7) 0%, transparent 45%), linear-gradient(135deg, #312e81 0%, #6d28d9 52%, #0f172a 100%)',
+                  }}
+                  title="Voice Room खोलें — 4 लाइव थीम्स के साथ वॉयस चैट"
+                >
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white/25 blur-xs pointer-events-none" />
+                  <Mic className="w-3.5 h-3.5 text-pink-200 animate-pulse shrink-0" />
+                  <span className="tracking-tight whitespace-nowrap">Voice Room</span>
+                </button>
+
+                {/* Weekly Rewards Quick Button — hidden immediately once claimed */}
+                {hasUnclaimedWeekly && onOpenWeeklyRewards && (
+                  <button
+                    type="button"
+                    onClick={onOpenWeeklyRewards}
+                    className="hidden sm:flex h-7 sm:h-8.5 px-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 border border-amber-200/70 text-white text-[10px] font-black items-center gap-1 shrink-0 cursor-pointer shadow active:scale-95 relative"
+                    title="Weekly Rewards (15–40 Coins + Mystery Gift)"
+                  >
+                    <Gift className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden lg:inline">Rewards</span>
+                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-slate-950" />
+                  </button>
+                )}
+
+                {/* Official Full IOIS Platform Redirect Link */}
+                <a
+                  href="https://ioisplatform.github.io"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hidden md:flex h-8.5 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-300 text-[10px] font-black items-center gap-1 shrink-0 transition"
+                  title="असली IOIS इनकम व प्लान्स ज्वाइन करने के लिए IOISPLATFORM.github.io पर जाएं"
+                >
+                  <span>IOISPLATFORM.github.io</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
                 {onToggleMode && (
                   <button
                     type="button"
@@ -506,6 +577,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     title="थीम रंग बदलें"
                   >
                     <Palette className="w-3.5 h-3.5 text-black" />
+                  </button>
+                )}
+
+                {onOpenBackgroundStudio && (
+                  <button
+                    type="button"
+                    onClick={onOpenBackgroundStudio}
+                    className="h-7 w-7 sm:h-8.5 sm:w-8.5 rounded-lg sm:rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-90"
+                    title="हर स्क्रीन के लिए नेचुरल / लाइव / कस्टम बैकग्राउंड बदलें"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
                   </button>
                 )}
 
@@ -566,7 +648,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <div className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full overflow-hidden border border-slate-950 shrink-0">
                     <img
-                      src={currentUser.photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
+                      src={getSafeAvatarUrl(currentUser.photoUrl)}
                       alt=""
                       className="w-full h-full object-cover"
                     />
@@ -617,7 +699,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               )}
 
-              {/* BUTTON 4: SMALL GAMING CLUB BUTTON (3D Satrangi) */}
+              {/* BUTTON 4: VOICE ROOM / GAMING CLUB BUTTON (Special Cosmic Background) */}
               <button
                 id="header-btn-gaming-club"
                 type="button"
@@ -625,11 +707,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   if (onOpenGamingClub) onOpenGamingClub();
                   else handleNavOrPopup('gaming-club');
                 }}
-                className="col-span-3 sm:col-span-1 min-w-0 overflow-hidden btn-3d-rainbow h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-black whitespace-nowrap"
-                title="IOIS PLAY INDIA — Gaming Club, Voice Room & Party Club (Free ₹0)"
+                className="col-span-3 sm:col-span-1 min-w-0 overflow-hidden h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-white whitespace-nowrap border border-violet-300/60"
+                style={{
+                  background: 'linear-gradient(135deg, #4f46e5 0%, #9333ea 55%, #ec4899 100%)',
+                }}
+                title="IOIS GAMING INDIA — Live Games & Voice Room (₹0 Free)"
               >
-                <Gamepad2 className="w-3.5 h-3.5 text-black shrink-0" />
-                <span className="truncate">Gaming Club</span>
+                <Gamepad2 className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                <span className="truncate">IOIS Gaming</span>
               </button>
 
               {/* BUTTON 5: MORE BUTTON (और देखें / सभी 17+ सेवाएं व पॉपअप) */}

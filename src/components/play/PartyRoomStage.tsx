@@ -1,22 +1,33 @@
 import React, { useState } from 'react';
 import {
+  Check,
   Crown,
+  Edit3,
+  Gamepad2,
   Gift,
+  Hand,
+  Headphones,
   Heart,
   Link2,
+  Lock,
   Mic,
   MicOff,
   Moon,
   Play,
+  Radio,
   Send,
   Share2,
-  Sparkles,
   Tv,
+  Unlock,
+  UserMinus,
   Users,
   Volume2,
+  VolumeX,
+  X,
   Youtube,
 } from 'lucide-react';
 import {
+  PartyGameId,
   PartyGiftMeta,
   PartyRoomDetailClient,
   RoomThemeId,
@@ -28,18 +39,45 @@ interface PartyRoomStageProps {
   currentUserId: string;
   micActive: boolean;
   micMuted: boolean;
+  micLevel?: number;
+  speakerEnabled?: boolean;
   connectedAudioPeers?: number;
   giftsCatalog: Record<string, PartyGiftMeta>;
   onChangeTheme: (theme: RoomThemeId) => void;
   onTakeSeat: (seatIndex: number) => void;
   onLeaveSeat: () => void;
   onToggleMicMute: () => void;
+  onToggleSpeaker?: () => void;
+  onKickSeat?: (seatIndex: number) => void;
+  onLockSeat?: (seatIndex: number, locked: boolean) => void;
+  onMuteSeat?: (seatIndex: number, muted: boolean) => void;
+  onRaiseHand?: () => void;
+  onUpdateTopic?: (topic: string) => void;
+  onSelectGameInRoom?: (gameId: PartyGameId) => void;
+  onSwitchRooms?: () => void;
+  onViewMemberProfile?: (userId: string) => void;
   onSendChat: (text: string) => void;
   onSendGift: (giftId: string, targetUserId?: string) => void;
   onSyncYouTube: (youtubeId: string, title: string) => void;
   onCopyInvite: (code: string) => void;
   onShareRoomLink?: (roomId: string, roomName: string, inviteCode?: string) => void;
 }
+
+const VOICE_ROOM_QUICK_GAMES: Array<{ id: PartyGameId; label: string }> = [
+  { id: 'draw_guess', label: 'Draw & Guess' },
+  { id: 'whos_spy', label: "Who's Spy" },
+  { id: 'space_werewolf', label: 'Werewolf' },
+  { id: 'mic_grab', label: 'Mic Grab' },
+  { id: 'ludo_dice', label: 'Ludo Dice' },
+  { id: 'bomb_cats', label: 'BOMB Cats' },
+  { id: 'oh_my_card', label: 'Oh My Card' },
+  { id: 'gobang', label: 'Gobang' },
+  { id: 'tic_tac_toe', label: 'Tic-Tac-Toe' },
+  { id: 'quiz_battle', label: 'Quiz Battle' },
+  { id: 'color_arena', label: 'Color Arena' },
+  { id: 'tile_connect', label: 'Tile Connect' },
+  { id: 'reflex_math', label: 'Speed Math' },
+];
 
 function extractYouTubeId(input: string): string | null {
   const clean = input.trim();
@@ -63,12 +101,23 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
   currentUserId,
   micActive,
   micMuted,
+  micLevel = 0,
+  speakerEnabled = true,
   connectedAudioPeers = 0,
   giftsCatalog,
   onChangeTheme,
   onTakeSeat,
   onLeaveSeat,
   onToggleMicMute,
+  onToggleSpeaker,
+  onKickSeat,
+  onLockSeat,
+  onMuteSeat,
+  onRaiseHand,
+  onUpdateTopic,
+  onSelectGameInRoom,
+  onSwitchRooms,
+  onViewMemberProfile,
   onSendChat,
   onSendGift,
   onSyncYouTube,
@@ -79,8 +128,12 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
   const [ytInput, setYtInput] = useState('');
   const [ytError, setYtError] = useState('');
   const [showGiftTray, setShowGiftTray] = useState(false);
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [topicDraft, setTopicDraft] = useState(room.topic || '');
 
-  const mySeat = room.seats.find((s) => s.userId === currentUserId);
+  const normalizedUid = currentUserId.toUpperCase();
+  const isHost = room.hostUserId.toUpperCase() === normalizedUid;
+  const mySeat = room.seats.find((s) => s.userId?.toUpperCase() === normalizedUid);
 
   const themeOptions: Array<{ id: RoomThemeId; label: string; icon: any }> = [
     { id: 'starry_castle', label: 'Starry Castle', icon: Moon },
@@ -101,6 +154,15 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
     setYtInput('');
   };
 
+  const handleSaveTopic = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = topicDraft.trim();
+    if (clean && onUpdateTopic) {
+      onUpdateTopic(clean);
+    }
+    setEditingTopic(false);
+  };
+
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!chatText.trim()) return;
@@ -114,15 +176,15 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
       <div className="relative rounded-2xl overflow-hidden border border-white/15 keep-dark text-white shadow-2xl p-3 sm:p-4">
         <RoomThemeBackdrop theme={room.theme} />
 
-        <div className="relative z-10 space-y-3.5">
+        <div className="relative z-10 space-y-3">
           {/* Room Header & Theme Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-sm sm:text-base font-black text-white play-keep-white truncate">
                   {room.name}
                 </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/35 text-[11px] font-bold text-emerald-300 border border-white/15">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/40 text-[10.5px] font-bold text-emerald-300 border border-white/15">
                   <Users className="w-3 h-3" />
                   {room.participants.length} Live
                 </span>
@@ -130,7 +192,7 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                   <button
                     type="button"
                     onClick={() => onCopyInvite(room.inviteCode!)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-[11px] font-black text-amber-200 cursor-pointer hover:bg-amber-400/30"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-[10.5px] font-black text-amber-200 cursor-pointer hover:bg-amber-400/30"
                   >
                     <Link2 className="w-3 h-3" />
                     Code: {room.inviteCode}
@@ -140,19 +202,73 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                   <button
                     type="button"
                     onClick={() => onShareRoomLink(room.roomId, room.name, room.inviteCode)}
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-[11px] font-black text-emerald-200 cursor-pointer hover:bg-emerald-500/40"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-[10.5px] font-black text-emerald-200 cursor-pointer hover:bg-emerald-500/40"
                     title="दोस्तों को इस वॉइस रूम का डायरेक्ट लिंक शेयर करें"
                   >
                     <Share2 className="w-3 h-3" />
-                    Invite Friends
+                    Invite
+                  </button>
+                )}
+                {onSwitchRooms && (
+                  <button
+                    type="button"
+                    onClick={onSwitchRooms}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-300/40 text-[10.5px] font-black text-indigo-100 cursor-pointer hover:bg-indigo-500/50"
+                  >
+                    <Radio className="w-3 h-3" />
+                    All Rooms
                   </button>
                 )}
               </div>
-              <p className="text-[11px] text-white/80 play-keep-white truncate">{room.topic}</p>
+
+              {/* Room Topic + Host Edit */}
+              {editingTopic && isHost ? (
+                <form onSubmit={handleSaveTopic} className="mt-1.5 flex items-center gap-1.5 max-w-sm">
+                  <input
+                    type="text"
+                    value={topicDraft}
+                    onChange={(e) => setTopicDraft(e.target.value)}
+                    maxLength={80}
+                    placeholder="Room topic..."
+                    className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-amber-400/50 text-[11px] text-white"
+                  />
+                  <button
+                    type="submit"
+                    className="p-1 rounded-lg bg-emerald-500 text-slate-950 cursor-pointer"
+                    title="Save Topic"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTopic(false)}
+                    className="p-1 rounded-lg bg-slate-800 text-slate-300 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              ) : (
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <p className="text-[11px] text-white/85 play-keep-white truncate">{room.topic}</p>
+                  {isHost && onUpdateTopic && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTopicDraft(room.topic || '');
+                        setEditingTopic(true);
+                      }}
+                      className="text-amber-300 hover:text-amber-200 cursor-pointer shrink-0"
+                      title="Edit Room Topic"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* 4 Theme Switcher Pills */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
               {themeOptions.map((t) => {
                 const Icon = t.icon;
                 const active = room.theme === t.id;
@@ -161,10 +277,10 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                     key={t.id}
                     type="button"
                     onClick={() => onChangeTheme(t.id)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-black flex items-center gap-1 whitespace-nowrap cursor-pointer transition ${
+                    className={`px-2 py-1 rounded-xl text-[10.5px] font-black flex items-center gap-1 whitespace-nowrap cursor-pointer transition ${
                       active
                         ? 'bg-amber-400 text-slate-950 shadow-md'
-                        : 'bg-black/40 text-white/85 border border-white/15 hover:bg-black/60'
+                        : 'bg-black/45 text-white/85 border border-white/15 hover:bg-black/65'
                     }`}
                   >
                     <Icon className="w-3 h-3 shrink-0" />
@@ -175,24 +291,57 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
             </div>
           </div>
 
-          {/* Cinema Watch Party Video Screen (When cinema_watch active) */}
+          {/* Active Theme Spotlight Strip */}
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 backdrop-blur-sm text-[11px] font-black text-white">
+            <span className="flex items-center gap-1.5 truncate">
+              {room.theme === 'starry_castle' && (
+                <>
+                  <Moon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>🌙 Starry Castle — Owner Crown Spotlight</span>
+                </>
+              )}
+              {room.theme === 'neon_heart' && (
+                <>
+                  <Heart className="w-3.5 h-3.5 text-pink-400 fill-pink-400 shrink-0" />
+                  <span>💜 Neon Heart Stage — Couple &amp; Love Vibe</span>
+                </>
+              )}
+              {room.theme === 'royal_celebration' && (
+                <>
+                  <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>👑 Royal Celebration VIP Hall</span>
+                </>
+              )}
+              {room.theme === 'cinema_watch' && (
+                <>
+                  <Tv className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                  <span>🎬 Starry Pier YouTube Watch Party</span>
+                </>
+              )}
+            </span>
+            <span className="text-[10px] font-bold text-emerald-300 shrink-0 tabular-nums">
+              {room.seats.filter((s) => Boolean(s.userId)).length}/8 On Mic
+            </span>
+          </div>
+
+          {/* Cinema Watch Party Video Screen */}
           {room.theme === 'cinema_watch' && (
             <div className="rounded-2xl bg-black/65 border border-white/20 p-3 space-y-2.5 backdrop-blur-sm">
               {room.mediaState.youtubeId ? (
                 <div className="aspect-video w-full max-h-60 rounded-xl overflow-hidden bg-black border border-white/10">
                   <iframe
                     src={`https://www.youtube.com/embed/${room.mediaState.youtubeId}?rel=0`}
-                    title="IOIS PLAY INDIA Watch Party"
+                    title="IOIS GAMING INDIA Watch Party"
                     className="w-full h-full"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
                   />
                 </div>
               ) : (
-                <div className="py-6 text-center space-y-2">
-                  <Youtube className="w-10 h-10 text-rose-400 mx-auto" />
+                <div className="py-5 text-center space-y-2">
+                  <Youtube className="w-9 h-9 text-rose-400 mx-auto" />
                   <div className="text-xs sm:text-sm font-black text-white play-keep-white">
-                    Choose a YouTube Video to Watch & Chat Together!
+                    Choose a YouTube Video to Watch &amp; Chat Together!
                   </div>
                 </div>
               )}
@@ -215,10 +364,10 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <span className="text-[10px] font-black text-amber-300 uppercase mr-1">Quick Playlist:</span>
                 {[
-                  { id: 'jfKfPfyJRdk', label: '🎧 Lo-Fi Study Beats' },
-                  { id: '5qap5aO4i9A', label: '🌙 Chill Party Radio' },
-                  { id: 'LXb3EKWsInQ', label: '🌿 Nature 4K Scenic' },
-                  { id: 'aqz-KE-bpKQ', label: '🎬 Big Buck Bunny 4K' },
+                  { id: 'jfKfPfyJRdk', label: '🎧 Lo-Fi Beats' },
+                  { id: '5qap5aO4i9A', label: '🌙 Chill Radio' },
+                  { id: 'LXb3EKWsInQ', label: '🌿 Nature 4K' },
+                  { id: 'aqz-KE-bpKQ', label: '🎬 4K Demo' },
                 ].map((preset) => (
                   <button
                     key={preset.id}
@@ -234,39 +383,102 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
             </div>
           )}
 
-          {/* 8-Seat Voice Party Layout */}
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 sm:gap-2.5 pt-1">
+          {/* 8-Seat Voice Party Layout with Host Lock / Mute / Kick Controls */}
+          <div className="grid grid-cols-4 gap-2 pt-1">
             {room.seats.map((seat) => {
               const occupied = Boolean(seat.userId);
-              const isMe = seat.userId === currentUserId;
+              const isMe = seat.userId?.toUpperCase() === normalizedUid;
+              const isSeatHost = seat.userId?.toUpperCase() === room.hostUserId.toUpperCase();
               return (
-                <button
+                <div
                   key={seat.seatIndex}
-                  type="button"
                   onClick={() => {
                     if (isMe) onLeaveSeat();
-                    else if (!occupied) onTakeSeat(seat.seatIndex);
+                    else if (!occupied && !seat.locked) onTakeSeat(seat.seatIndex);
                   }}
-                  className={`group flex flex-col items-center p-2 rounded-2xl border transition cursor-pointer ${
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (isMe) onLeaveSeat();
+                      else if (!occupied && !seat.locked) onTakeSeat(seat.seatIndex);
+                    }
+                  }}
+                  className={`relative group flex flex-col items-center p-2 rounded-2xl border transition cursor-pointer ${
                     seat.speaking
                       ? 'bg-emerald-500/25 border-emerald-300 shadow-[0_0_18px_rgba(16,185,129,0.5)]'
                       : occupied
-                      ? 'bg-black/35 border-white/20 hover:border-amber-300/60'
-                      : 'bg-black/20 border-white/10 hover:bg-white/10'
+                      ? 'bg-black/40 border-white/20 hover:border-amber-300/60'
+                      : seat.locked
+                      ? 'bg-rose-950/35 border-rose-400/30 opacity-85'
+                      : 'bg-black/25 border-white/10 hover:bg-white/10'
                   }`}
                 >
+                  {/* Host Seat Controls */}
+                  {isHost && !isMe && (
+                    <div
+                      className="absolute top-1 right-1 flex items-center gap-0.5 z-10"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {!occupied && onLockSeat && (
+                        <button
+                          type="button"
+                          onClick={() => onLockSeat(seat.seatIndex, !seat.locked)}
+                          className="w-5 h-5 rounded-full bg-black/70 hover:bg-amber-400 hover:text-slate-950 text-white/85 flex items-center justify-center cursor-pointer"
+                          title={seat.locked ? 'Unlock Seat' : 'Lock Seat'}
+                        >
+                          {seat.locked ? <Unlock className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}
+                        </button>
+                      )}
+                      {occupied && onMuteSeat && (
+                        <button
+                          type="button"
+                          onClick={() => onMuteSeat(seat.seatIndex, !seat.muted)}
+                          className="w-5 h-5 rounded-full bg-black/70 hover:bg-amber-400 hover:text-slate-950 text-white/85 flex items-center justify-center cursor-pointer"
+                          title={seat.muted ? 'Unmute Speaker' : 'Mute Speaker'}
+                        >
+                          {seat.muted ? <Mic className="w-2.5 h-2.5" /> : <MicOff className="w-2.5 h-2.5" />}
+                        </button>
+                      )}
+                      {occupied && !isSeatHost && onKickSeat && (
+                        <button
+                          type="button"
+                          onClick={() => onKickSeat(seat.seatIndex)}
+                          className="w-5 h-5 rounded-full bg-rose-600/80 hover:bg-rose-500 text-white flex items-center justify-center cursor-pointer"
+                          title="Remove Speaker from Seat"
+                        >
+                          <UserMinus className="w-2.5 h-2.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="relative">
                     {occupied ? (
                       <AvatarCharacter
                         preset={seat.avatarPreset}
                         photoUrl={seat.photoUrl}
                         name={seat.fullName}
-                        size={42}
+                        size={40}
                       />
+                    ) : seat.locked ? (
+                      <div className="w-10 h-10 rounded-full border-2 border-rose-400/50 bg-rose-950/50 flex items-center justify-center text-rose-300">
+                        <Lock className="w-4 h-4" />
+                      </div>
                     ) : (
                       <div className="w-10 h-10 rounded-full border-2 border-dashed border-white/30 flex items-center justify-center text-white/60 text-xs font-black">
                         + {seat.seatIndex + 1}
                       </div>
+                    )}
+
+                    {occupied && (seat.seatIndex === 0 || seat.isHost) && (
+                      <span
+                        title="Room Host Spotlight"
+                        className="absolute -top-2 left-1/2 -translate-x-1/2 px-1 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black border border-white shadow"
+                      >
+                        👑
+                      </span>
                     )}
 
                     {occupied && (
@@ -283,17 +495,24 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                       </span>
                     )}
                   </div>
+
                   <span className="mt-1.5 text-[10px] font-bold text-white play-keep-white truncate max-w-full">
-                    {occupied ? (isMe ? 'You' : seat.fullName?.split(' ')[0]) : `Seat ${seat.seatIndex + 1}`}
+                    {occupied
+                      ? isMe
+                        ? 'You'
+                        : seat.fullName?.split(' ')[0]
+                      : seat.locked
+                      ? 'Locked'
+                      : `Seat ${seat.seatIndex + 1}`}
                   </span>
-                </button>
+                </div>
               );
             })}
           </div>
 
-          {/* Voice Mic Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
-            <div className="flex items-center gap-2">
+          {/* Voice Mic, Live VU Level, Speaker Toggle & Party Gift Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+            <div className="flex flex-wrap items-center gap-1.5">
               {mySeat ? (
                 <>
                   <button
@@ -301,57 +520,106 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                     onClick={onToggleMicMute}
                     className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer ${
                       micMuted
-                        ? 'bg-rose-500/80 text-white'
+                        ? 'bg-rose-500/85 text-white'
                         : 'bg-emerald-500 text-slate-950'
                     }`}
                   >
-                    {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                    {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
                     <span>
                       {micMuted
                         ? 'Mic Muted'
-                        : connectedAudioPeers > 0
-                        ? `🎧 Live (${connectedAudioPeers} Peers)`
                         : micActive
-                        ? 'Mic Live On'
-                        : 'Mic Unmuted'}
+                        ? 'Mic Live'
+                        : 'Mic On'}
                     </span>
                   </button>
+
+                  {/* Live Microphone Audio Meter */}
+                  {!micMuted && micActive && (
+                    <div
+                      className="w-12 h-2 rounded-full bg-black/50 border border-white/15 overflow-hidden"
+                      title={`Mic Audio Level: ${micLevel}%`}
+                    >
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-400 transition-all duration-150"
+                        style={{ width: `${Math.max(10, micLevel)}%` }}
+                      />
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     onClick={onLeaveSeat}
-                    className="px-3 py-1.5 rounded-xl bg-black/45 border border-white/20 text-xs font-bold text-white cursor-pointer hover:bg-black/65"
+                    className="px-2.5 py-1.5 rounded-xl bg-black/45 border border-white/20 text-[11px] font-bold text-white cursor-pointer hover:bg-black/65"
                   >
-                    Leave Seat
+                    Leave
                   </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const free = room.seats.find((s) => !s.userId);
-                    if (free) onTakeSeat(free.seatIndex);
-                  }}
-                  className="btn-3d-emerald px-3.5 py-1.5 rounded-xl text-xs font-black text-white flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Mic className="w-3.5 h-3.5" />
-                  <span>Join Voice Seat</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const free = room.seats.find((s) => !s.userId && !s.locked);
+                      if (free) onTakeSeat(free.seatIndex);
+                    }}
+                    className="btn-3d-emerald px-3 py-1.5 rounded-xl text-xs font-black text-white flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    <span>Join Mic</span>
+                  </button>
+
+                  {onRaiseHand && (
+                    <button
+                      type="button"
+                      onClick={onRaiseHand}
+                      className="px-2.5 py-1.5 rounded-xl bg-amber-400/20 border border-amber-300/45 text-[11px] font-black text-amber-200 flex items-center gap-1 cursor-pointer hover:bg-amber-400/30"
+                    >
+                      <Hand className="w-3.5 h-3.5" />
+                      <span>Raise Hand</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowGiftTray(!showGiftTray)}
-              className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black flex items-center gap-1.5 cursor-pointer"
-            >
-              <Gift className="w-3.5 h-3.5 text-black" />
-              <span>Send Party Gift</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              {onToggleSpeaker && (
+                <button
+                  type="button"
+                  onClick={onToggleSpeaker}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1 border cursor-pointer transition ${
+                    speakerEnabled
+                      ? 'bg-sky-500/25 border-sky-400/50 text-sky-200'
+                      : 'bg-slate-800/80 border-white/15 text-slate-400'
+                  }`}
+                  title={speakerEnabled ? 'Mute Incoming Room Audio' : 'Turn On Room Audio'}
+                >
+                  {speakerEnabled ? (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  )}
+                  <span className="tabular-nums">
+                    {connectedAudioPeers > 0 ? `${connectedAudioPeers} Peers` : speakerEnabled ? 'Audio On' : 'Muted'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowGiftTray(!showGiftTray)}
+                className="btn-3d-rainbow px-3 py-1.5 rounded-xl text-xs font-black text-black flex items-center gap-1 cursor-pointer"
+              >
+                <Gift className="w-3.5 h-3.5 text-black" />
+                <span>Gift</span>
+              </button>
+            </div>
           </div>
 
           {/* Expandable Gift Dock */}
           {showGiftTray && (
-            <div className="p-2.5 rounded-2xl bg-black/55 border border-amber-400/40 grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="p-2.5 rounded-2xl bg-black/60 border border-amber-400/40 grid grid-cols-2 sm:grid-cols-5 gap-2">
               {(Object.entries(giftsCatalog) as Array<[string, PartyGiftMeta]>).map(([gid, g]) => (
                 <button
                   key={gid}
@@ -364,6 +632,67 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                   <div className="text-[10px] text-amber-300 font-bold">🪙 {g.costCoins}</div>
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* Online Audience & Members Strip (No other player coins shown) */}
+          <div className="pt-1.5 border-t border-white/10">
+            <div className="flex items-center justify-between text-[10px] font-black text-slate-300 mb-1.5">
+              <span className="flex items-center gap-1">
+                <Headphones className="w-3 h-3 text-emerald-300" />
+                <span>Room Audience &amp; Players ({room.participants.length})</span>
+              </span>
+              <span className="text-amber-300/90">Tap member for Card</span>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {room.participants.map((p) => (
+                <button
+                  key={p.userId}
+                  type="button"
+                  onClick={() => onViewMemberProfile && onViewMemberProfile(p.userId)}
+                  className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/45 border border-white/15 hover:border-amber-400/50 shrink-0 cursor-pointer transition"
+                >
+                  <AvatarCharacter
+                    preset={p.avatarPreset}
+                    photoUrl={p.photoUrl}
+                    name={p.fullName}
+                    size={22}
+                  />
+                  <span className="text-[10.5px] font-bold text-white play-keep-white max-w-[80px] truncate">
+                    {p.userId.toUpperCase() === normalizedUid ? 'You' : p.fullName.split(' ')[0]}
+                  </span>
+                  <span className="text-[9px] font-black text-amber-300 tabular-nums">Lv.{p.level}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 1-Click Play Game in This Voice Room Strip */}
+          {onSelectGameInRoom && (
+            <div className="pt-1.5 border-t border-white/10">
+              <div className="flex items-center gap-1 text-[10px] font-black text-amber-300 mb-1.5">
+                <Gamepad2 className="w-3.5 h-3.5" />
+                <span>Voice Room Live Games (Keep Voice Active &amp; Play Together):</span>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {VOICE_ROOM_QUICK_GAMES.map((g) => {
+                  const isCurrent = room.gameState.activeGame === g.id;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => onSelectGameInRoom(g.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black whitespace-nowrap shrink-0 cursor-pointer transition ${
+                        isCurrent
+                          ? 'bg-amber-400 text-slate-950 shadow'
+                          : 'bg-black/45 text-slate-100 border border-white/15 hover:border-amber-300/60'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -411,3 +740,4 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
     </div>
   );
 };
+

@@ -19,6 +19,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { PLANS, OFFICIAL_TELEGRAM_URL, OFFICIAL_EMAIL } from '../data/plansData';
+import { PRESET_AVATARS } from '../utils/defaultAvatar';
 
 interface LegalPolicyPagesProps {
   initialTab?: 'privacy-policy' | 'terms' | 'disclaimer' | 'about' | 'services';
@@ -44,28 +45,28 @@ export const LegalPolicyPages: React.FC<LegalPolicyPagesProps> = ({
       name: 'सत्यम सिंह (Satyam Singh)',
       role: 'संस्थापक एवं निदेशक (Founder & Director)',
       badge: 'लीडरशिप व विज़न',
-      photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+      photo: PRESET_AVATARS[0].url,
       bio: 'डिजिटल इंडिया मिशन और ग्रामीण भारत के युवाओं को स्वावलंबी बनाने हेतु प्रतिबद्ध। 8+ वर्षों का डिजिटल कम्युनिटी व फिनटेक अनुभव।'
     },
     {
       name: 'डॉ. मनीष कुमार (Dr. Manish Kumar)',
       role: 'मुख्य शैक्षणिक सलाहकार (Chief Academic Advisor)',
       badge: 'NCERT व परीक्षा विशेषज्ञ',
-      photo: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80',
+      photo: PRESET_AVATARS[1].url,
       bio: 'पूर्व शिक्षक एवं शिक्षाविद। कक्षा 1 से 12 तक के पाठ्यक्रम, प्रतियोगी परीक्षा नोट्स और डिजिटल कौशल विकास की गुणवत्ता नियंत्रण।'
     },
     {
       name: 'अंजलि शर्मा (Anjali Sharma)',
       role: 'सिस्टम आर्किटेक्ट व डेटा सुरक्षा प्रमुख (Lead Security Engineer)',
       badge: '256-Bit एन्क्रिप्शन',
-      photo: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80',
+      photo: PRESET_AVATARS[3].url,
       bio: 'डिजिटल पहचान पत्र एन्क्रिप्शन, 0ms इन्स्टेंट पेआउट आर्किटेक्चर और सख्त प्राइवेसी मास्किंग प्रोटोकॉल की मुख्य सूत्रधार।'
     },
     {
       name: 'विशाल वर्मा (Vishal Verma)',
       role: 'सपोर्ट हेड व कम्युनिटी मैनेजर (Helpline Head)',
       badge: '24x7 न्यू यूजर हेल्पलाइन',
-      photo: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80',
+      photo: PRESET_AVATARS[2].url,
       bio: 'टेलीग्राम व ईमेल पर नए सदस्यों का मार्गदर्शन, UTR सत्यापन और समस्याओं का 2 घंटे में समाधान करने वाली टीम के प्रभारी।'
     }
   ];

@@ -6,6 +6,7 @@ import {
   INITIAL_KNOWLEDGE
 } from '../services/userService';
 import { computeDailyRashifalForDate, computeVedicJanamKundli } from '../services/vedicAstrologyEngine';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 import { 
   Sparkles, 
   Send, 
@@ -482,10 +483,10 @@ export const AIChatBot: React.FC<AIChatBotProps> = ({
       }
     } else if (action.type === 'whatsapp') {
       const url = typeof action.target === 'string' ? action.target : 'https://wa.me/918877490845';
-      window.open(url, '_blank', 'noopener,noreferrer');
+      openExternalUrlSafe(url);
     } else if (action.type === 'external_link') {
       if (action.target) {
-        window.open(action.target as string, '_blank', 'noopener,noreferrer');
+        openExternalUrlSafe(action.target as string);
       }
     }
   };

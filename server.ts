@@ -668,30 +668,125 @@ function sanitizeEditHistoryArray(logs: any): any[] {
     .slice(0, 100);
 }
 
+function isSafeMediaOrImageUrl(url: any): boolean {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 900_000) return false;
+  if (/^(javascript|vbscript|file):/i.test(trimmed)) return false;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)(;charset=[^;,]+)?(;base64)?,/i.test(trimmed)) {
+    return true;
+  }
+  if (/^\/(?!\/)/.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+const VALID_THEME_MODES = new Set(["dark", "light"]);
+const VALID_THEME_PRESETS = new Set([
+  "starry-castle",
+  "neon-heart",
+  "royal-celebration",
+  "cinema-watch",
+  "royal-gold",
+  "ocean-blue",
+  "emerald-green",
+  "crimson-ruby",
+  "amethyst-purple",
+  "midnight-dark",
+]);
+const VALID_TEXT_SCALING = new Set(["compact", "auto-adjust"]);
+const VALID_BG_KINDS = new Set(["default", "natural", "live", "custom"]);
+
+function sanitizeScreenBackgroundsMap(raw: any): Record<string, any> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const result: Record<string, any> = {};
+  const entries = Object.entries(raw).slice(0, 32);
+  for (const [pageKey, cfg] of entries) {
+    const cleanKey = String(pageKey || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+    if (!cleanKey || !cfg || typeof cfg !== "object") continue;
+    const rawKind = String((cfg as any).kind || "default");
+    const kind = VALID_BG_KINDS.has(rawKind) ? rawKind : "default";
+    const presetId = typeof (cfg as any).presetId === "string"
+      ? (cfg as any).presetId.trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48)
+      : undefined;
+    const rawCustomUrl = typeof (cfg as any).customUrl === "string" ? (cfg as any).customUrl.trim() : "";
+    const customUrl = rawCustomUrl && isSafeMediaOrImageUrl(rawCustomUrl) ? rawCustomUrl : undefined;
+    const rawDim = Number((cfg as any).dimOpacity);
+    const dimOpacity = Number.isFinite(rawDim) ? Math.min(Math.max(rawDim, 0.25), 0.9) : undefined;
+    result[cleanKey] = {
+      kind,
+      ...(presetId ? { presetId } : {}),
+      ...(customUrl ? { customUrl } : {}),
+      ...(dimOpacity !== undefined ? { dimOpacity } : {}),
+    };
+  }
+  return result;
+}
+
+function sanitizePrivacySettingsInput(raw: any): Record<string, boolean> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const keys = [
+    "showFullName",
+    "showUsername",
+    "showPhoto",
+    "showPlan",
+    "showLocation",
+    "showMobile",
+    "showEmail",
+    "showUpi",
+  ];
+  const clean: Record<string, boolean> = {};
+  for (const k of keys) {
+    if (typeof (raw as any)[k] === "boolean") {
+      clean[k] = (raw as any)[k];
+    }
+  }
+  return clean;
+}
+
 function compactUserForPublicDirectory(u: any, opts: { lite?: boolean } = {}): any {
   if (!u || typeof u !== "object") return u;
-  const privacy = (u.privacySettings && typeof u.privacySettings === "object") ? u.privacySettings : {};
-  const rawPhoto = typeof u.photoUrl === "string" ? u.photoUrl : "";
-  const rawCover = typeof u.coverUrl === "string" ? u.coverUrl : "";
+  const privacy = u.privacySettings && typeof u.privacySettings === "object" ? u.privacySettings : {};
+  const showFullName = privacy.showFullName !== false;
+  const showUsername = privacy.showUsername !== false;
+  const showPhoto = privacy.showPhoto === true;
+  const showPlan = privacy.showPlan === true;
+  const showLocation = privacy.showLocation === true;
+
+  const rawPhoto = showPhoto && typeof u.photoUrl === "string" && !u.photoUrl.includes("images.unsplash.com") ? u.photoUrl : "";
+  const rawCover = showPhoto && typeof u.coverUrl === "string" && !u.coverUrl.includes("images.unsplash.com") ? u.coverUrl : "";
   const photoUrl = opts.lite && rawPhoto.startsWith("data:") && rawPhoto.length > 16000 ? "" : rawPhoto;
   const coverUrl = opts.lite && rawCover.startsWith("data:") && rawCover.length > 16000 ? undefined : (rawCover || undefined);
   return {
     userId: u.userId,
-    username: u.username || undefined,
-    fullName: u.fullName,
+    username: showUsername ? (u.username || undefined) : undefined,
+    fullName: showFullName ? u.fullName : maskName(u.fullName),
     photoUrl,
-    hasPhoto: Boolean(rawPhoto),
-    googleDrivePhotoLink: u.googleDrivePhotoLink || undefined,
-    selectedPlanId: u.selectedPlanId,
+    hasPhoto: showPhoto && Boolean(rawPhoto),
+    photoMasked: !showPhoto,
+    googleDrivePhotoLink: showPhoto ? (u.googleDrivePhotoLink || undefined) : undefined,
+    selectedPlanId: showPlan ? u.selectedPlanId : undefined,
+    planMasked: !showPlan,
     accountType: u.accountType || (u.selectedPlanId === 0 ? "free_gamer" : "member"),
-    gamerStats: u.gamerStats || undefined,
-    role: u.role,
-    paymentStatus: u.paymentStatus,
-    createdAt: u.createdAt,
-    verifiedAt: u.verifiedAt,
-    sponsorId: u.sponsorId,
-    state: u.state,
-    district: u.district,
+    gamerStats: u.gamerStats
+      ? (() => {
+          const { coins: _omitCoins, ...restStats } = u.gamerStats;
+          return restStats;
+        })()
+      : undefined,
+    role: showPlan ? u.role : "Verified Member",
+    paymentStatus: showPlan ? u.paymentStatus : "approved",
+    createdAt: showPlan ? u.createdAt : undefined,
+    verifiedAt: showPlan ? u.verifiedAt : undefined,
+    sponsorId: showPlan ? u.sponsorId : undefined,
+    state: showLocation ? u.state : undefined,
+    district: showLocation ? u.district : undefined,
+    locationMasked: !showLocation,
     profileFrameId: u.profileFrameId,
     privacySettings: u.privacySettings,
     bio: u.bio || undefined,
@@ -1305,10 +1400,29 @@ function mergeUsersNonDestructive(...lists: any[][]): any[] {
       } else if (exVault) {
         merged.passwordVaultEnc = exVault;
       }
+      const existingLoginMs = existing.lastLoginAt ? new Date(existing.lastLoginAt).getTime() : 0;
+      const incomingLoginMs = cleanInputUser.lastLoginAt ? new Date(cleanInputUser.lastLoginAt).getTime() : 0;
+      if (existingLoginMs > incomingLoginMs && existing.activeSessionToken) {
+        merged.activeSessionToken = existing.activeSessionToken;
+        merged.lastLoginDevice = existing.lastLoginDevice || merged.lastLoginDevice;
+        merged.lastLoginAt = existing.lastLoginAt;
+      } else if (incomingLoginMs >= existingLoginMs && cleanInputUser.activeSessionToken) {
+        merged.activeSessionToken = cleanInputUser.activeSessionToken;
+        merged.lastLoginDevice = cleanInputUser.lastLoginDevice || merged.lastLoginDevice;
+        merged.lastLoginAt = cleanInputUser.lastLoginAt || merged.lastLoginAt;
+      }
       merged.registrationFormData =
         cleanInputUser.registrationFormData && typeof cleanInputUser.registrationFormData === "object"
           ? { ...(existing.registrationFormData || {}), ...cleanInputUser.registrationFormData }
           : existing.registrationFormData;
+      merged.privacySettings =
+        cleanInputUser.privacySettings && typeof cleanInputUser.privacySettings === "object"
+          ? { ...(existing.privacySettings || {}), ...cleanInputUser.privacySettings }
+          : existing.privacySettings;
+      merged.screenBackgrounds =
+        cleanInputUser.screenBackgrounds && typeof cleanInputUser.screenBackgrounds === "object"
+          ? { ...(existing.screenBackgrounds || {}), ...cleanInputUser.screenBackgrounds }
+          : existing.screenBackgrounds;
 
       // Union array fields cleanly
       if (Array.isArray(existing.friends) || Array.isArray(cleanInputUser.friends)) {
@@ -2750,6 +2864,10 @@ async function startServer() {
   // Enable gzip/brotli compression across Vite dev modules, API routes, and prod assets
   app.use(compression({ threshold: 1024 }));
 
+  // Support large JSON payloads for screenshots & photo uploads (up to 50MB) BEFORE mounting routes
+  app.use(express.json({ limit: "50mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+
   // Initialize Real-Time WebSocket Multiplayer Games, Voice Room, Party Club & XP Engine
   const gamingEngine = initGamingAndPartyEngine(app, httpServer, {
     dataDir: DATA_DIR,
@@ -2762,11 +2880,13 @@ async function startServer() {
         saveUsersToDisk(users);
       }
     },
+    isMemberAuthorized: (req, targetUserId) => {
+      const users = loadUsersFromDisk();
+      const matched = users.find((u) => u?.userId && String(u.userId).toUpperCase() === String(targetUserId).toUpperCase());
+      return isSelfOrAdminAuthorized(req, targetUserId, matched);
+    },
+    isSafeImageUrl: (url) => isSafeMediaOrImageUrl(url),
   });
-
-  // Support large JSON payloads for screenshots & photo uploads (up to 50MB)
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
   // API Route: Health Check
   app.get("/api/health", (_req: Request, res: Response) => {
@@ -3302,10 +3422,16 @@ async function startServer() {
         }
       }
       const canViewReceipt = isSelfOrAdminAuthorized(req, matched.userId, matched);
+      const canViewPhoto = canViewReceipt || matched.privacySettings?.showPhoto === true;
+      const safePhoto =
+        canViewPhoto && typeof matched.photoUrl === "string" && !matched.photoUrl.includes("images.unsplash.com")
+          ? matched.photoUrl
+          : "";
       return sendJsonCompressed(req, res, {
         success: true,
         userId: matched.userId,
-        photoUrl: matched.photoUrl || "",
+        photoUrl: safePhoto,
+        photoMasked: !canViewPhoto,
         paymentScreenshotUrl: canViewReceipt
           ? matched.paymentScreenshotUrl || matched.registrationFormData?.paymentScreenshotUrl || ""
           : "",
@@ -3896,12 +4022,14 @@ async function startServer() {
       // Master Root Sponsor: IOIS999VK01 or vikas01/vikaskumar
       if (!matched && (cleanSponsor === "IOIS999VK01" || cleanLower === "vikaskumar" || cleanLower === "vikas01")) {
         const rootOnDisk = users.find((u) => u && String(u.userId || "").toUpperCase() === "IOIS999VK01");
+        const allowRootPhoto = rootOnDisk?.privacySettings?.showPhoto === true;
         return res.json({
           isValid: true,
           sponsorId: "IOIS999VK01",
           sponsorUsername: rootOnDisk?.username || "vikaskumar",
           sponsorName: rootOnDisk?.fullName || "Vikas Kumar (Master Founder & Root Sponsor)",
-          photoUrl: rootOnDisk?.photoUrl || "",
+          photoUrl: allowRootPhoto ? (rootOnDisk?.photoUrl || "") : "",
+          photoMasked: !allowRootPhoto,
         });
       }
 
@@ -3912,6 +4040,7 @@ async function startServer() {
           sponsorId: "SWACCDK01",
           sponsorName: "D. Kumar (ACC India Senior Partner Sponsor)",
           photoUrl: "",
+          photoMasked: true,
         });
       }
 
@@ -3923,7 +4052,8 @@ async function startServer() {
       }
 
       if (matched) {
-        if (!matched.photoUrl && Date.now() >= firestoreQuotaBlockedUntil) {
+        const showPhoto = matched.privacySettings?.showPhoto === true;
+        if (showPhoto && !matched.photoUrl && Date.now() >= firestoreQuotaBlockedUntil) {
           const fsDb = getServerFirestore();
           if (fsDb) {
             matched = await hydrateUserMediaFromFirestore(fsDb, matched);
@@ -3932,9 +4062,10 @@ async function startServer() {
         return res.json({
           isValid: true,
           sponsorId: matched.userId,
-          sponsorUsername: matched.username || undefined,
-          sponsorName: matched.fullName || "सत्यापित सदस्य",
-          photoUrl: matched.photoUrl || "",
+          sponsorUsername: matched.privacySettings?.showUsername !== false ? (matched.username || undefined) : undefined,
+          sponsorName: matched.privacySettings?.showFullName !== false ? (matched.fullName || "सत्यापित सदस्य") : maskName(matched.fullName),
+          photoUrl: showPhoto ? (matched.photoUrl || "") : "",
+          photoMasked: !showPhoto,
         });
       }
 
@@ -4001,7 +4132,7 @@ async function startServer() {
         password,
         sponsorId,
         telegramUsername,
-        photoUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80",
+        photoUrl = "",
         googleDrivePhotoLink,
         paymentScreenshotUrl,
         googleDrivePaymentLink,
@@ -4024,6 +4155,7 @@ async function startServer() {
         registrationFormData,
         bio,
         coverUrl,
+        screenBackgrounds,
       } = req.body;
 
       if (!fullName || typeof fullName !== "string" || fullName.trim().length < 3) {
@@ -4192,14 +4324,14 @@ async function startServer() {
       const nowIso = new Date().toISOString();
 
       const initialGamerStats = {
-        xp: 50,
+        xp: isFreeGamer ? 50 : 25,
         level: 1,
         rankTitle: "Rookie Gamer",
-        coins: 100,
+        coins: 0,
         wins: 0,
         gamesPlayed: 0,
         voiceMinutes: 0,
-        streakDays: 1,
+        streakDays: 0,
         badges: isFreeGamer ? ["free_gamer_pass"] : ["iois_member"],
       };
 
@@ -4224,7 +4356,7 @@ async function startServer() {
         passwordVaultEnc,
         activeSessionToken: sessionToken,
         lastLoginAt: nowIso,
-        photoUrl,
+        photoUrl: isSafeMediaOrImageUrl(photoUrl) && !String(photoUrl || "").includes("images.unsplash.com") ? String(photoUrl || "") : "",
         googleDrivePhotoLink: googleDrivePhotoLink ? googleDrivePhotoLink.trim() : undefined,
         paymentScreenshotUrl: isFreeGamer ? undefined : (paymentScreenshotUrl || undefined),
         googleDrivePaymentLink: isFreeGamer ? undefined : (googleDrivePaymentLink ? googleDrivePaymentLink.trim() : undefined),
@@ -4240,10 +4372,20 @@ async function startServer() {
         payoutUpi: isFreeGamer ? undefined : (payoutUpi ? payoutUpi.trim() : undefined),
         emergencyContact: emergencyContact ? emergencyContact.trim() : undefined,
         profileFrameId: profileFrameId || undefined,
-        privacySettings: privacySettings || undefined,
+        privacySettings: sanitizePrivacySettingsInput(privacySettings) || {
+          showFullName: true,
+          showUsername: true,
+          showPhoto: false,
+          showPlan: false,
+          showLocation: false,
+          showMobile: false,
+          showEmail: false,
+          showUpi: false,
+        },
+        screenBackgrounds: sanitizeScreenBackgroundsMap(screenBackgrounds),
         registrationFormData: registrationFormData || undefined,
         bio: bio || undefined,
-        coverUrl: coverUrl || undefined,
+        coverUrl: isSafeMediaOrImageUrl(coverUrl) ? coverUrl || undefined : undefined,
         gamerStats: initialGamerStats,
       };
 
@@ -4400,7 +4542,7 @@ async function startServer() {
   // API Route: Single-Active-Device Session Validation
   app.post("/api/users/session-check", (req: Request, res: Response) => {
     try {
-      const { userId, sessionToken } = req.body;
+      const { userId, sessionToken, clientLastLoginAt } = req.body;
       if (!userId || !sessionToken) {
         return res.json({ valid: true });
       }
@@ -4411,6 +4553,12 @@ async function startServer() {
         return res.json({ valid: true });
       }
       if (user.activeSessionToken !== sessionToken) {
+        const serverLoginMs = user.lastLoginAt ? new Date(user.lastLoginAt).getTime() : 0;
+        const clientLoginMs = clientLastLoginAt ? new Date(String(clientLastLoginAt)).getTime() : 0;
+        // If server record is older than client's login timestamp, never falsely kick the client
+        if (clientLoginMs > 0 && serverLoginMs > 0 && serverLoginMs <= clientLoginMs + 2000) {
+          return res.json({ valid: true });
+        }
         return res.json({
           valid: false,
           newDevice: user.lastLoginDevice || "नया डिवाइस",
@@ -4501,9 +4649,22 @@ async function startServer() {
       const numericPlanId = Number(selectedPlanId);
       const isFreeGamer = numericPlanId === 0;
       const planPrice = PLAN_PRICES[numericPlanId] ?? 10;
-      const userId = generateUserIdHelper(fullName, planPrice, users);
+      const archivedIds = new Set(loadArchivedUsersFromDisk().map((u: any) => String(u.userId).toUpperCase()));
+      let userId = generateUserIdHelper(fullName, planPrice, users);
+      let safetyCounter = 1;
+      while (
+        users.some((u) => u.userId && u.userId.toUpperCase() === userId.toUpperCase()) ||
+        archivedIds.has(userId.toUpperCase())
+      ) {
+        userId = generateUserIdHelper(fullName + safetyCounter, planPrice, users);
+        safetyCounter++;
+      }
       const finalSponsorRegUsername = cleanUsername || generateUniqueUsernameForUser(fullName, userId, collectUsedUsernamesSet());
       const nowIso = new Date().toISOString();
+      const safeSponsorPhoto =
+        typeof photoUrl === "string" && isSafeMediaOrImageUrl(photoUrl) && !photoUrl.includes("images.unsplash.com")
+          ? photoUrl
+          : "";
 
       const newMember = {
         userId,
@@ -4519,7 +4680,17 @@ async function startServer() {
         role: role ? String(role).trim() : (isFreeGamer ? "Free Gamer Member" : "Verified Elite Member"),
         password: await hashPasswordAsync(String(password).trim()),
         passwordVaultEnc: encryptPasswordForVault(String(password).trim()),
-        photoUrl: photoUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80",
+        photoUrl: safeSponsorPhoto,
+        privacySettings: {
+          showFullName: true,
+          showUsername: true,
+          showPhoto: false,
+          showPlan: false,
+          showLocation: false,
+          showMobile: false,
+          showEmail: false,
+          showUpi: false,
+        },
         googleDrivePhotoLink: googleDrivePhotoLink ? String(googleDrivePhotoLink).trim() : undefined,
         paymentScreenshotUrl: isFreeGamer ? undefined : (paymentScreenshotUrl || undefined),
         googleDrivePaymentLink: isFreeGamer ? undefined : (googleDrivePaymentLink ? String(googleDrivePaymentLink).trim() : undefined),
@@ -4535,14 +4706,14 @@ async function startServer() {
         profileViews: 0,
         profileLikes: [],
         gamerStats: {
-          xp: 50,
+          xp: isFreeGamer ? 50 : 25,
           level: 1,
           rankTitle: "Rookie Gamer",
-          coins: 100,
+          coins: 0,
           wins: 0,
           gamesPlayed: 0,
           voiceMinutes: 0,
-          streakDays: 1,
+          streakDays: 0,
           badges: isFreeGamer ? ["free_gamer_pass"] : ["iois_member"],
         },
       };
@@ -4890,6 +5061,8 @@ async function startServer() {
       }
 
       const updates: Record<string, any> = { ...rawUpdates };
+      // userId is strictly immutable
+      delete updates.userId;
       if (!isAdmin) {
         delete updates.paymentStatus;
         delete updates.selectedPlanId;
@@ -4897,6 +5070,32 @@ async function startServer() {
         delete updates.rejectionReason;
         delete updates.isArchived;
         delete updates.role;
+      }
+
+      if (updates.photoUrl !== undefined) {
+        if (!isSafeMediaOrImageUrl(updates.photoUrl)) {
+          return res.status(400).json({ success: false, error: "अमान्य फोटो URL स्वरूप।" });
+        }
+      }
+      if (updates.coverUrl !== undefined) {
+        if (!isSafeMediaOrImageUrl(updates.coverUrl)) {
+          return res.status(400).json({ success: false, error: "अमान्य कवर फोटो URL स्वरूप।" });
+        }
+      }
+      if (updates.screenBackgrounds !== undefined) {
+        updates.screenBackgrounds = sanitizeScreenBackgroundsMap(updates.screenBackgrounds);
+      }
+      if (updates.privacySettings !== undefined) {
+        updates.privacySettings = sanitizePrivacySettingsInput(updates.privacySettings);
+      }
+      if (updates.themeMode !== undefined && !VALID_THEME_MODES.has(String(updates.themeMode))) {
+        delete updates.themeMode;
+      }
+      if (updates.themePreset !== undefined && !VALID_THEME_PRESETS.has(String(updates.themePreset))) {
+        delete updates.themePreset;
+      }
+      if (updates.textScaling !== undefined && !VALID_TEXT_SCALING.has(String(updates.textScaling))) {
+        delete updates.textScaling;
       }
 
       if (typeof updates.password === "string" && updates.password.trim()) {

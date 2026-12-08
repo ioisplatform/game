@@ -23,6 +23,7 @@ import {
 import { toLocalIsoDateKey } from '../data/homeSliderData';
 import { generateRealTimeFestivalPopups } from '../services/festivalPanchangService';
 import { PageType, UserProfile } from '../types';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 
 interface AdminHomePhotoPopupProps {
   currentUser?: UserProfile | null;
@@ -231,7 +232,7 @@ export const AdminHomePhotoPopup = ({
     const headline = currentPhoto.celebrationHeadline || currentPhoto.title;
     const text = `*IOIS INDIA की ओर से हार्दिक बधाई एवं शुभकामनाएं*\n\n*${headline}*\n${currentPhoto.dateLabel ? `📅 ${currentPhoto.dateLabel}\n` : ''}${currentPhoto.shubhMuhurat ? `⏰ शुभ मुहूर्त: ${currentPhoto.shubhMuhurat}\n` : ''}\n${currentPhoto.description || ''}\n\n👉 अभी देखें: ${window.location.origin}`;
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
+    openExternalUrlSafe(url);
   };
 
   const handleCtaClick = () => {

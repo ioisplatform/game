@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { UserProfile, CustomMarketingTemplate } from '../types';
 import { PLANS, getPlanById, OFFICIAL_PHONE } from '../data/plansData';
+import { openExternalUrlSafe } from '../utils/safeExternalLink';
 import { 
   Share2, 
   Copy, 
@@ -181,7 +182,7 @@ export const MarketingToolsSection: React.FC<MarketingToolsSectionProps> = ({ us
   // Direct Share on WhatsApp
   const handleWhatsAppShare = (message: string) => {
     const encoded = encodeURIComponent(message);
-    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
+    openExternalUrlSafe(`https://api.whatsapp.com/send?text=${encoded}`);
   };
 
   // Download Dynamic QR Code
@@ -289,7 +290,7 @@ export const MarketingToolsSection: React.FC<MarketingToolsSectionProps> = ({ us
   // Send Bulk WhatsApp (opens web WhatsApp for contact)
   const handleSendSingleWhatsApp = (phone: string, templateMsg: string) => {
     const encoded = encodeURIComponent(templateMsg);
-    window.open(`https://wa.me/${phone}?text=${encoded}`, '_blank');
+    openExternalUrlSafe(`https://wa.me/${phone}?text=${encoded}`);
   };
 
   // Send Bulk Email (opens default mail client with BCC list)

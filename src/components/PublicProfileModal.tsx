@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { UserProfile, FriendRequest, ProfileVisitLog } from '../types';
+import { MomentPostItem } from '../types/playHub';
 import { getPlanById } from '../data/plansData';
 import { getProfileFrameById } from '../data/profileFramesData';
-import { findUserById, getShortSponsorUrl } from '../services/userService';
+import { findUserById, getAuthHeaders, getShortSponsorUrl } from '../services/userService';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
 import {
   recordProfileVisitAsync,
   toggleProfileLikeAsync,
@@ -27,10 +29,12 @@ import {
   Users,
   Maximize2,
   Download,
+  Camera,
+  Gift,
+  Plus,
 } from 'lucide-react';
 
-const FALLBACK_AVATAR =
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=85';
+const FALLBACK_AVATAR = DEFAULT_AVATAR_SVG;
 
 interface PublicProfileModalProps {
   isOpen: boolean;
@@ -57,6 +61,14 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   const [isPhotoLightboxOpen, setIsPhotoLightboxOpen] = useState(false);
   const [isVisitorsPopupOpen, setIsVisitorsPopupOpen] = useState(false);
   const [imgSrc, setImgSrc] = useState<string>(FALLBACK_AVATAR);
+  const [moments, setMoments] = useState<MomentPostItem[]>([]);
+  const [giftsSummary, setGiftsSummary] = useState<Array<{ giftId: string; giftLabel: string; giftIcon: string; count: number }>>([]);
+  const [gamerLevel, setGamerLevel] = useState<number>(1);
+  const [gamerRankTitle, setGamerRankTitle] = useState<string>('Rookie Gamer');
+  const [showMomentForm, setShowMomentForm] = useState(false);
+  const [momentCaption, setMomentCaption] = useState('');
+  const [momentImgUrl, setMomentImgUrl] = useState('');
+  const [momentBusy, setMomentBusy] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !targetUserOrHandle) return;
@@ -101,12 +113,47 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         }
 
         const targetId = freshTarget?.userId || resolved?.userId || uid;
-        const visitRes = await recordProfileVisitAsync(targetId, currentUser);
+        const [visitRes, momRes, bootGRes] = await Promise.all([
+          recordProfileVisitAsync(targetId, currentUser),
+          fetch(`/api/gaming/moments?userId=${encodeURIComponent(targetId)}`).then((r) => r.json()).catch(() => null),
+          fetch(`/api/gaming/bootstrap?userId=${encodeURIComponent(targetId)}`, {
+            headers: { ...getAuthHeaders(false) },
+            credentials: 'include',
+          }).then((r) => r.json()).catch(() => null),
+        ]);
         if (active && typeof visitRes.profileViews === 'number') {
           setViewsCount(visitRes.profileViews);
         }
         if (active && visitRes.recentVisitors) {
           setRecentVisitors(visitRes.recentVisitors);
+        }
+        if (active && momRes?.success && Array.isArray(momRes.moments)) {
+          setMoments(momRes.moments);
+        }
+        if (active && bootGRes?.success) {
+          const lbEntry = (bootGRes.leaderboard || []).find(
+            (e: any) => String(e.userId).toUpperCase() === targetId.toUpperCase()
+          );
+          if (lbEntry) {
+            setGamerLevel(Number(lbEntry.level || 1));
+            setGamerRankTitle(String(lbEntry.rankTitle || 'Rookie Gamer'));
+            if (Array.isArray(lbEntry.giftsSummary)) setGiftsSummary(lbEntry.giftsSummary);
+          } else if (bootGRes.playerStats) {
+            setGamerLevel(Number(bootGRes.playerStats.level || 1));
+            setGamerRankTitle(String(bootGRes.playerStats.rankTitle || 'Rookie Gamer'));
+            const counts = new Map<string, { giftId: string; giftLabel: string; giftIcon: string; count: number }>();
+            (bootGRes.playerStats.giftsReceived || []).forEach((g: any) => {
+              const cur = counts.get(g.giftId) || {
+                giftId: g.giftId,
+                giftLabel: g.giftLabel,
+                giftIcon: g.giftIcon,
+                count: 0,
+              };
+              cur.count += 1;
+              counts.set(g.giftId, cur);
+            });
+            setGiftsSummary(Array.from(counts.values()));
+          }
         }
       } catch {}
     };
@@ -116,6 +163,15 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       active = false;
     };
   }, [isOpen, targetUserOrHandle, currentUser?.userId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !targetUser) return null;
 
@@ -196,7 +252,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           </button>
           <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/85 border border-cyan-400/40 text-[10px] font-black text-cyan-200 flex items-center gap-1 z-20 shadow">
             <Sparkles className="w-3 h-3 text-amber-400" />
-            <span>IOIS CHAT & HELP PROFILE</span>
+            <span>IOIS GAMING INDIA PROFILE</span>
           </div>
           {targetUser.paymentStatus === 'approved' && (
             <div className="absolute bottom-2.5 right-3 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-200 flex items-center gap-1 backdrop-blur-sm z-10">
@@ -269,6 +325,15 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                   {targetUser.userId}
                 </p>
                 <div className="flex flex-wrap items-center justify-center xs:justify-start sm:justify-start gap-1.5 pt-1">
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-orange-500 text-white text-[10.5px] font-black">
+                    Lv.{targetUser.gamerStats?.level || gamerLevel}
+                  </span>
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-[10.5px] font-bold text-amber-200">
+                    {targetUser.gamerStats?.rankTitle || gamerRankTitle}
+                  </span>
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10.5px] font-bold text-slate-200">
+                    🇮🇳 India
+                  </span>
                   <span className="inline-block px-2.5 py-0.5 rounded-lg bg-indigo-500/20 border border-indigo-400/40 text-[10.5px] font-bold text-indigo-200">
                     {plan.name} • {frame.nameHi}
                   </span>
@@ -280,6 +345,17 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     <Maximize2 className="w-3 h-3" />
                     <span>पूरा फोटो देखें</span>
                   </button>
+                </div>
+                <div className="flex flex-wrap items-center justify-center xs:justify-start sm:justify-start gap-1.5 pt-1">
+                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-[9.5px] font-black text-slate-950">
+                    ⚡ Shining King
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 text-[9.5px] font-black text-white">
+                    💎 Popular Idol
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[9.5px] font-black text-white">
+                    👁️ All Eyes On
+                  </span>
                 </div>
               </div>
             </div>
@@ -334,6 +410,129 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
               </div>
               <p className="text-[10px] text-slate-400 font-semibold mt-0.5">मित्र (Friends)</p>
             </div>
+          </div>
+
+          {/* Rich Gamer Moments Gallery */}
+          <div className="rounded-xl bg-slate-800/70 border border-slate-700/80 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-black text-white flex items-center gap-1.5">
+                <Camera className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Moments {moments.length}</span>
+              </div>
+              {isOwnProfile && (
+                <button
+                  type="button"
+                  onClick={() => setShowMomentForm((v) => !v)}
+                  className="px-2.5 py-1 rounded-full bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-[10px] font-black text-cyan-200 flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{showMomentForm ? 'बंद करें' : 'Moment जोड़ें'}</span>
+                </button>
+              )}
+            </div>
+
+            {isOwnProfile && showMomentForm && (
+              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 space-y-2">
+                <input
+                  type="text"
+                  value={momentCaption}
+                  onChange={(e) => setMomentCaption(e.target.value)}
+                  placeholder="अपना गेमिंग मोमेंट लिखें..."
+                  maxLength={140}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="url"
+                    value={momentImgUrl}
+                    onChange={(e) => setMomentImgUrl(e.target.value)}
+                    placeholder="Photo URL (https://... optional)"
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={momentBusy || (!momentCaption.trim() && !momentImgUrl.trim())}
+                    onClick={async () => {
+                      if (!currentUser?.userId) return;
+                      setMomentBusy(true);
+                      try {
+                        const res = await fetch('/api/gaming/moments', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+                          credentials: 'include',
+                          body: JSON.stringify({
+                            userId: currentUser.userId,
+                            caption: momentCaption.trim(),
+                            imageUrl: momentImgUrl.trim() || undefined,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (data?.success && Array.isArray(data.moments)) {
+                          setMoments(data.moments);
+                          setMomentCaption('');
+                          setMomentImgUrl('');
+                          setShowMomentForm(false);
+                        }
+                      } finally {
+                        setMomentBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-xs cursor-pointer"
+                  >
+                    {momentBusy ? '...' : 'Post'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {moments.length === 0 ? (
+              <p className="text-[11px] text-slate-400">
+                अभी कोई Moments पोस्ट नहीं किए गए हैं।
+              </p>
+            ) : (
+              <div className="grid grid-cols-4 gap-2">
+                {moments.slice(0, 4).map((m) => (
+                  <div
+                    key={m.id}
+                    className="aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-indigo-900 to-slate-900 border border-slate-700 flex items-center justify-center p-1.5 text-center"
+                    title={m.caption}
+                  >
+                    {m.imageUrl ? (
+                      <img src={m.imageUrl} alt={m.caption} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-[10px] font-bold text-slate-100 line-clamp-3 leading-tight">
+                        {m.caption}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Gift Wall Summary */}
+          <div className="rounded-xl bg-slate-800/70 border border-slate-700/80 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-black text-white flex items-center gap-1.5">
+                <Gift className="w-3.5 h-3.5 text-pink-400" />
+                <span>Gift Wall</span>
+              </div>
+              <span className="text-[10px] font-bold text-slate-400">
+                {giftsSummary.reduce((acc, g) => acc + g.count, 0)} Total
+              </span>
+            </div>
+            {giftsSummary.length === 0 ? (
+              <p className="text-[11px] text-slate-400">अभी कोई पार्टी गिफ्ट प्राप्त नहीं हुआ है।</p>
+            ) : (
+              <div className="grid grid-cols-4 gap-2 text-center">
+                {giftsSummary.slice(0, 4).map((g) => (
+                  <div key={g.giftId} className="p-2 rounded-xl bg-slate-900 border border-slate-700">
+                    <div className="text-xl leading-none">{g.giftIcon}</div>
+                    <div className="text-[10px] font-black text-amber-300 mt-1">x{g.count}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Interactive Actions for Logged-In Visitors */}

@@ -52,25 +52,39 @@ export const GuestPortalPopupModal: React.FC<GuestPortalPopupModalProps> = ({
       aria-modal="true"
       aria-labelledby="guest-welcome-popup-title"
     >
-      <div className="w-full max-w-xl max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-2xl sm:rounded-3xl bg-slate-950 border-2 border-amber-400/60 shadow-[0_24px_80px_rgba(245,158,11,0.3)] text-slate-100">
-        {/* Satrangi Rainbow Top Accent Strip */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-rose-500 via-amber-400 via-emerald-400 via-sky-400 to-purple-500" />
+      <div
+        className="w-full max-w-xl max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-2xl sm:rounded-3xl border-2 shadow-[0_24px_80px_rgba(245,158,11,0.3)] transition-colors duration-200"
+        style={{
+          backgroundColor: 'var(--surface-bg)',
+          borderColor: 'var(--accent-color)',
+          color: 'var(--text-primary)',
+        }}
+      >
+        {/* Top Theme Accent Strip */}
+        <div className="h-1.5 w-full bg-[linear-gradient(90deg,#f43f5e_0%,#f59e0b_25%,#10b981_50%,#0ea5e9_75%,#a855f7_100%)]" />
 
         {/* Top Bar */}
-        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 flex items-center justify-between gap-3">
+        <div
+          className="px-4 sm:px-6 py-3.5 border-b flex items-center justify-between gap-3 transition-colors duration-200"
+          style={{
+            backgroundColor: 'var(--card-bg)',
+            borderColor: 'var(--btn-border)',
+          }}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl logo-3d-box-rainbow flex items-center justify-center shrink-0">
-              <Gamepad2 className="w-5 h-5 text-black" />
+            <div className="w-10 h-10 rounded-xl logo-3d-box flex items-center justify-center shrink-0">
+              <Gamepad2 className="w-5 h-5 text-amber-400" />
             </div>
             <div className="min-w-0">
               <h2
                 id="guest-welcome-popup-title"
-                className="text-sm sm:text-base font-black text-rainbow-glow-3d truncate block"
+                className="text-sm sm:text-base font-black truncate block"
+                style={{ color: 'var(--text-primary)' }}
               >
-                IOIS PLAY INDIA &amp; Gaming Club
+                IOIS डिजिटल पोर्टल · स्वागत है
               </h2>
-              <p className="text-[11px] text-amber-300 font-bold truncate">
-                आप अभी गेस्ट मोड में हैं · 3D सतरंगी गेमिंग व 100% फ्री शुरुआत
+              <p className="text-[11px] font-bold truncate" style={{ color: 'var(--accent-color)' }}>
+                रजिस्टर या लॉगिन करें · सभी सेवाएं व गेमिंग तुरंत शुरू करें
               </p>
             </div>
           </div>

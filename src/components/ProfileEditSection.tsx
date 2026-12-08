@@ -33,6 +33,7 @@ import {
   Layers
 } from 'lucide-react';
 import { PROFILE_FRAMES, getProfileFrameById, SHAPE_LABELS } from '../data/profileFramesData';
+import { PRESET_AVATARS, getSafeAvatarUrl } from '../utils/defaultAvatar';
 
 interface ProfileEditSectionProps {
   user: UserProfile;
@@ -40,34 +41,6 @@ interface ProfileEditSectionProps {
   isInitiallyEditing?: boolean;
   onOpenFrameStudio?: () => void;
 }
-
-// 6 High-Quality Professional Preset Avatars
-const PRESET_AVATARS = [
-  {
-    label: 'प्रोफेशनल 1 (पुरुष)',
-    url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
-  },
-  {
-    label: 'प्रोफेशनल 2 (महिला)',
-    url: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=300&auto=format&fit=crop&q=80',
-  },
-  {
-    label: 'युवा लीडर',
-    url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80',
-  },
-  {
-    label: 'डिजिटल ट्रेनर',
-    url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80',
-  },
-  {
-    label: 'एग्जीक्यूटिव 1',
-    url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80',
-  },
-  {
-    label: 'विद्यार्थी एंबेसडर',
-    url: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=300&auto=format&fit=crop&q=80',
-  },
-];
 
 // Quick Role Suggestions
 const QUICK_ROLES = [
@@ -106,17 +79,13 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
   const [password, setPassword] = useState<string>('');
   const [photoUrl, setPhotoUrl] = useState<string>(user.photoUrl || '');
   const [googleDrivePhotoLink, setGoogleDrivePhotoLink] = useState<string>(user.googleDrivePhotoLink || '');
-  const [selectedFrameId, setSelectedFrameId] = useState<string>(() => {
-    try {
-      return localStorage.getItem(`iois_user_frame_${user.userId}`) || user.profileFrameId || 'iois-spinning-orbit-rainbow';
-    } catch {
-      return user.profileFrameId || 'iois-spinning-orbit-rainbow';
-    }
-  });
+  const [selectedFrameId, setSelectedFrameId] = useState<string>(
+    () => user.profileFrameId || 'iois-spinning-orbit-rainbow'
+  );
   const [showInlineFramePicker, setShowInlineFramePicker] = useState<boolean>(false);
   const [inlineFrameFilter, setInlineFrameFilter] = useState<'all' | '16d' | '8d' | '4d' | 'shapes' | 'plan'>('all');
 
-  // Privacy & Visibility Settings (Default: All personal details masked, unique ID always visible)
+  // Privacy & Visibility Settings (Default: Full Name, @Username & User ID clear; private details masked)
   const [privacySettings, setPrivacySettings] = useState<UserPrivacySettings>(() => {
     return user.privacySettings || DEFAULT_PRIVACY_SETTINGS;
   });
@@ -159,17 +128,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
       setSelectedFrameId(user.profileFrameId);
     }
   }, [user]);
-
-  useEffect(() => {
-    const syncFrameFromGlobal = () => {
-      try {
-        const stored = localStorage.getItem(`iois_user_frame_${user.userId}`);
-        if (stored) setSelectedFrameId(stored);
-      } catch {}
-    };
-    window.addEventListener('iois_user_frame_updated', syncFrameFromGlobal);
-    return () => window.removeEventListener('iois_user_frame_updated', syncFrameFromGlobal);
-  }, [user.userId]);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -226,11 +184,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
     setPassword('');
     setPhotoUrl(user.photoUrl || '');
     setGoogleDrivePhotoLink(user.googleDrivePhotoLink || '');
-    try {
-      setSelectedFrameId(localStorage.getItem(`iois_user_frame_${user.userId}`) || user.profileFrameId || 'iois-spinning-orbit-rainbow');
-    } catch {
-      setSelectedFrameId(user.profileFrameId || 'iois-spinning-orbit-rainbow');
-    }
+    setSelectedFrameId(user.profileFrameId || 'iois-spinning-orbit-rainbow');
     setPaymentScreenshotUrl(user.paymentScreenshotUrl || '');
     setGoogleDrivePaymentLink(user.googleDrivePaymentLink || '');
     setPaymentUtr(user.paymentUtr || '');
@@ -243,8 +197,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
     setSelectedFrameId(frameId);
     setErrorMsg('');
     try {
-      localStorage.setItem(`iois_user_frame_${user.userId}`, frameId);
-      window.dispatchEvent(new Event('iois_user_frame_updated'));
       const saved = await updateUserProfileAsync({ ...user, profileFrameId: frameId });
       onUserUpdated(saved);
       const chosen = getProfileFrameById(frameId);
@@ -357,10 +309,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
       };
 
       const saved = await updateUserProfileAsync(updated);
-      try {
-        localStorage.setItem(`iois_user_frame_${user.userId}`, selectedFrameId);
-        window.dispatchEvent(new Event('iois_user_frame_updated'));
-      } catch {}
       setPassword('');
       setUsername(saved.username || cleanUsername || '');
       onUserUpdated(saved);
@@ -509,7 +457,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
               const frameDef = getProfileFrameById(selectedFrameId);
               const shapeInfo = SHAPE_LABELS[frameDef.shape];
               const isCircle = frameDef.shape === 'circle';
-              const previewSrc = (photoUrl || user.photoUrl)?.trim() || PRESET_AVATARS[0].url;
+              const previewSrc = getSafeAvatarUrl(photoUrl || user.photoUrl, PRESET_AVATARS[0].url);
               return (
                 <div className="flex flex-col items-center gap-2 shrink-0">
                   <div
@@ -633,7 +581,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
                 }).map((f) => {
                   const isActive = selectedFrameId === f.id;
                   const isCirc = f.shape === 'circle';
-                  const previewImg = (photoUrl || user.photoUrl)?.trim() || PRESET_AVATARS[0].url;
+                  const previewImg = getSafeAvatarUrl(photoUrl || user.photoUrl, PRESET_AVATARS[0].url);
                   return (
                     <button
                       key={f.id}
@@ -1093,7 +1041,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
 
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200">
             <span>
-              ℹ️ <strong>डिफ़ॉल्ट नियम:</strong> आपका असली फोटो, पूरा नाम, यूजरनेम, प्लान व राज्य पब्लिक रहता है। केवल मोबाइल, ईमेल और UPI सुरक्षित (मास्क्ड) रहते हैं। आप नीचे किसी भी विकल्प को 1-क्लिक में चालू/बंद कर सकते हैं।
+              ℹ️ <strong>डिफ़ॉल्ट नियम:</strong> आपका पूरा नाम, <strong>@username</strong> और <strong>User ID</strong> स्पष्ट दिखते हैं, जबकि आपका फोटो, प्लान, स्थान, मोबाइल, ईमेल व UPI डिफ़ॉल्ट रूप से सुरक्षित (गोपनीय) रहते हैं। आप नीचे किसी भी विकल्प को 1-क्लिक में चालू/बंद कर सकते हैं।
             </span>
           </div>
 
@@ -1102,15 +1050,15 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
             <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between hover:border-slate-700 transition">
               <div className="space-y-0.5 pr-2">
                 <span className="text-xs font-bold text-white block">🖼️ व्यक्तिगत फ़ोटो (Photo)</span>
-                <span className={`text-[10px] font-bold block ${privacySettings.showPhoto ?? true ? 'text-emerald-400' : 'text-slate-400'}`}>
-                  {privacySettings.showPhoto ?? true ? 'सार्वजनिक (असली फोटो दिखेगी)' : 'सुरक्षित (आधिकारिक मेम्बर शील्ड)'}
+                <span className={`text-[10px] font-bold block ${privacySettings.showPhoto ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {privacySettings.showPhoto ? 'सार्वजनिक (असली फोटो दिखेगी)' : '🔒 सुरक्षित (गोपनीय शील्ड दिखेगी)'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => handleTogglePrivacy('showPhoto')}
                 className={`w-12 h-6 rounded-full transition cursor-pointer p-0.5 flex items-center shrink-0 ${
-                  privacySettings.showPhoto ?? true ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
+                  privacySettings.showPhoto ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
                 }`}
               >
                 <div className="w-5 h-5 rounded-full bg-white shadow-md" />
@@ -1159,15 +1107,15 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
             <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between hover:border-slate-700 transition">
               <div className="space-y-0.5 pr-2">
                 <span className="text-xs font-bold text-white block">👑 एक्टिव प्लान (Plan)</span>
-                <span className={`text-[10px] font-bold block ${privacySettings.showPlan ?? true ? 'text-emerald-400' : 'text-slate-400'}`}>
-                  {privacySettings.showPlan ?? true ? 'सार्वजनिक (प्लान नाम व बैज)' : 'सामान्य सदस्य'}
+                <span className={`text-[10px] font-bold block ${privacySettings.showPlan ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {privacySettings.showPlan ? 'सार्वजनिक (प्लान नाम व बैज)' : '🔒 गोपनीय (छुपा हुआ)'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => handleTogglePrivacy('showPlan')}
                 className={`w-12 h-6 rounded-full transition cursor-pointer p-0.5 flex items-center shrink-0 ${
-                  privacySettings.showPlan ?? true ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
+                  privacySettings.showPlan ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
                 }`}
               >
                 <div className="w-5 h-5 rounded-full bg-white shadow-md" />
@@ -1235,15 +1183,15 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
             <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between hover:border-slate-700 transition">
               <div className="space-y-0.5 pr-2">
                 <span className="text-xs font-bold text-white block">📍 स्थान / राज्य (Location)</span>
-                <span className={`text-[10px] font-bold block ${privacySettings.showLocation ?? true ? 'text-emerald-400' : 'text-slate-400'}`}>
-                  {privacySettings.showLocation ?? true ? 'सार्वजनिक (राज्य दिखेगा)' : 'सुरक्षित (भारत - सुरक्षित)'}
+                <span className={`text-[10px] font-bold block ${privacySettings.showLocation ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {privacySettings.showLocation ? 'सार्वजनिक (राज्य दिखेगा)' : '🔒 सुरक्षित (गोपनीय)'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => handleTogglePrivacy('showLocation')}
                 className={`w-12 h-6 rounded-full transition cursor-pointer p-0.5 flex items-center shrink-0 ${
-                  privacySettings.showLocation ?? true ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
+                  privacySettings.showLocation ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
                 }`}
               >
                 <div className="w-5 h-5 rounded-full bg-white shadow-md" />

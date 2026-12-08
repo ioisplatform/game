@@ -18,6 +18,7 @@ import {
 import { SmartFileUpload } from './SmartFileUpload';
 import { IDCardGenerator } from './IDCardGenerator';
 import { Plan3DSelector } from './Plan3DSelector';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
 import { 
   UserPlus, 
   ShieldCheck, 
@@ -107,16 +108,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
   const [role, setRole] = useState<string>('Verified Elite Member');
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
-  const [customUsername, setCustomUsername] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      const p = localStorage.getItem('iois_prefill_custom_username');
-      if (p) {
-        localStorage.removeItem('iois_prefill_custom_username');
-        return p;
-      }
-    }
-    return '';
-  });
+  const [customUsername, setCustomUsername] = useState<string>('');
   const [usernameError, setUsernameError] = useState<string>('');
   const [usernameSuccess, setUsernameSuccess] = useState<string>('');
   const [isCheckingUsername, setIsCheckingUsername] = useState<boolean>(false);
@@ -148,7 +140,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
     }, 400);
   };
 
-  const [photoUrl, setPhotoUrl] = useState<string>('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80');
+  const [photoUrl, setPhotoUrl] = useState<string>(DEFAULT_AVATAR_SVG);
   const [googleDrivePhotoLink, setGoogleDrivePhotoLink] = useState<string>('');
 
   const [paymentScreenshotUrl, setPaymentScreenshotUrl] = useState<string>('');
@@ -548,7 +540,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
         sponsorId: sponsorId.trim().toUpperCase() || 'IOIS999VK01',
         paymentUtr: isFreeGamer ? '' : paymentUtr.trim(),
         paymentMode: isFreeGamer ? 'FREE_GAMER_PASS' : 'UPI',
-        photoUrl: photoUrl.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+        photoUrl: photoUrl.trim() || DEFAULT_AVATAR_SVG,
         googleDrivePhotoLink: googleDrivePhotoLink.trim() || undefined,
         paymentScreenshotUrl: isFreeGamer ? undefined : (paymentScreenshotUrl.trim() || undefined),
         googleDrivePaymentLink: isFreeGamer ? undefined : (googleDrivePaymentLink.trim() || undefined),

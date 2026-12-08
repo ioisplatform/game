@@ -13,6 +13,7 @@ import {
   doc,
   setDoc
 } from 'firebase/firestore';
+import { DEFAULT_AVATAR_SVG, DEFAULT_MEDIA_THUMBNAIL_SVG, makeSvgMediaBadgeDataUri } from '../utils/defaultAvatar';
 import { 
   Play, 
   Pause, 
@@ -82,7 +83,7 @@ const DEFAULT_FALLBACK_VIDEO: PlaylistItem = {
   url: 'https://youtu.be/bcjXgHGTBDQ?si=WdpPFXl_6yVy6CVM',
   embedUrl: 'https://www.youtube-nocookie.com/embed/bcjXgHGTBDQ?autoplay=1&modestbranding=1&rel=0&iv_load_policy=3',
   duration: 'IOIS स्पेशल प्रसारण',
-  thumbnail: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=300&auto=format&fit=crop&q=80',
+  thumbnail: makeSvgMediaBadgeDataUri('#b45309', '#451a03', 'IOIS SPECIAL', 'OFFICIAL PLAY'),
   addedBy: 'IOIS एडमिन'
 };
 
@@ -96,7 +97,7 @@ const CURATED_PLAYLISTS: PlaylistItem[] = [
     url: 'https://www.youtube.com/watch?v=kYv9bI5n5iM',
     embedUrl: 'https://www.youtube-nocookie.com/embed/videoseries?list=PL4fGSI1pDJn6j5hFkK2Mh5W7v3R_eW3X8&autoplay=1&modestbranding=1&rel=0',
     duration: '2+ घंटे नॉन-स्टॉप',
-    thumbnail: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300&auto=format&fit=crop&q=80',
+    thumbnail: makeSvgMediaBadgeDataUri('#be123c', '#4c0519', 'BHOJPURI HITS', 'MUSIC'),
   },
   {
     id: 'bollywood-90s',
@@ -105,7 +106,7 @@ const CURATED_PLAYLISTS: PlaylistItem[] = [
     url: 'https://www.youtube.com/watch?v=kYv9bI5n5iM',
     embedUrl: 'https://www.youtube-nocookie.com/embed/videoseries?list=PLgzTt0k8mXzEk586ze4BdGP47vuCS7_bY&autoplay=1&modestbranding=1&rel=0',
     duration: '3+ घंटे स्पेशल',
-    thumbnail: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=300&auto=format&fit=crop&q=80',
+    thumbnail: makeSvgMediaBadgeDataUri('#7e22ce', '#3b0764', '90s BOLLYWOOD', 'MELODY'),
   },
   {
     id: 'desi-comedy',
@@ -114,7 +115,7 @@ const CURATED_PLAYLISTS: PlaylistItem[] = [
     url: 'https://www.youtube.com/watch?v=Jm-Y0b9HkL8',
     embedUrl: 'https://www.youtube-nocookie.com/embed/videoseries?list=PL_A4KjX1_7c7VjW0r2k3B9Y5X4K8J1D_0&autoplay=1&modestbranding=1&rel=0',
     duration: 'अनलिमिटेड हंसी',
-    thumbnail: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?w=300&auto=format&fit=crop&q=80',
+    thumbnail: makeSvgMediaBadgeDataUri('#0284c7', '#0c4a6e', 'COMEDY SHOW', 'FUN'),
   },
   {
     id: 'bhajan-aarti',
@@ -123,7 +124,7 @@ const CURATED_PLAYLISTS: PlaylistItem[] = [
     url: 'https://www.youtube.com/watch?v=AETFv498624',
     embedUrl: 'https://www.youtube-nocookie.com/embed/AETFv498624?autoplay=1&modestbranding=1&rel=0',
     duration: 'शांति व ध्यान',
-    thumbnail: 'https://images.unsplash.com/photo-1545205597-3d9d02c29597?w=300&auto=format&fit=crop&q=80',
+    thumbnail: makeSvgMediaBadgeDataUri('#d97706', '#7c2d12', 'BHAJAN & AARTI', 'DEVOTIONAL'),
   },
   {
     id: 'study-lofi',
@@ -132,7 +133,7 @@ const CURATED_PLAYLISTS: PlaylistItem[] = [
     url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
     embedUrl: 'https://www.youtube-nocookie.com/embed/jfKfPfyJRdk?autoplay=1&modestbranding=1&rel=0',
     duration: '24x7 लाइव स्ट्रीम',
-    thumbnail: 'https://images.unsplash.com/photo-1518495973542-4542c06a5843?w=300&auto=format&fit=crop&q=80',
+    thumbnail: makeSvgMediaBadgeDataUri('#059669', '#064e3b', 'STUDY LOFI', 'FOCUS'),
   },
   {
     id: 'motivation-podcast',
@@ -141,7 +142,7 @@ const CURATED_PLAYLISTS: PlaylistItem[] = [
     url: 'https://www.youtube.com/watch?v=9No-FiEInLA',
     embedUrl: 'https://www.youtube-nocookie.com/embed/videoseries?list=PLhTqWk_vL74d0Ww3-7B1z6X_V4Q0Z8_Y9&autoplay=1&modestbranding=1&rel=0',
     duration: 'सफलता के सूत्र',
-    thumbnail: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=300&auto=format&fit=crop&q=80',
+    thumbnail: makeSvgMediaBadgeDataUri('#4f46e5', '#1e1b4b', 'MOTIVATION', 'PODCAST'),
   }
 ];
 
@@ -398,7 +399,7 @@ export const EntertainmentChatPage: React.FC<EntertainmentChatPageProps> = ({
       url: raw,
       embedUrl,
       duration: 'लाइव / फुल',
-      thumbnail: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=300&auto=format&fit=crop&q=80',
+      thumbnail: DEFAULT_MEDIA_THUMBNAIL_SVG,
       addedBy: currentUser?.fullName || 'सदस्य'
     };
 
@@ -527,7 +528,7 @@ export const EntertainmentChatPage: React.FC<EntertainmentChatPageProps> = ({
     const senderName = currentUser?.fullName || 'IOIS Member (अतिथि)';
     const senderId = currentUser?.userId || 'IOIS-GUEST';
     const senderRole = currentUser?.role || 'Verified Member';
-    const senderPhoto = currentUser?.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80';
+    const senderPhoto = currentUser?.photoUrl || DEFAULT_AVATAR_SVG;
     const senderPlanId = currentUser?.selectedPlanId || 1;
 
     const newMsg: CommunityMessage = {
@@ -1086,7 +1087,7 @@ export const EntertainmentChatPage: React.FC<EntertainmentChatPageProps> = ({
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl overflow-hidden border border-amber-400 shrink-0">
                     <img 
-                      src={currentUser?.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'} 
+                      src={currentUser?.photoUrl || DEFAULT_AVATAR_SVG} 
                       alt="Avatar" 
                       className="w-full h-full object-cover"
                     />
@@ -1150,7 +1151,7 @@ export const EntertainmentChatPage: React.FC<EntertainmentChatPageProps> = ({
                         {/* Avatar */}
                         <div className="w-9 h-9 rounded-xl overflow-hidden border border-slate-700 shrink-0 mt-1">
                           <img
-                            src={msg.senderPhoto || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'}
+                            src={msg.senderPhoto || DEFAULT_AVATAR_SVG}
                             alt={msg.senderName}
                             className="w-full h-full object-cover"
                           />
@@ -1651,7 +1652,7 @@ export const EntertainmentChatPage: React.FC<EntertainmentChatPageProps> = ({
                   {/* Remote Stream (Partner / Room Host Video) */}
                   <div className="relative aspect-video bg-slate-900 rounded-2xl overflow-hidden border border-slate-700 shadow-xl flex items-center justify-center">
                     <img
-                      src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80"
+                      src={DEFAULT_MEDIA_THUMBNAIL_SVG}
                       alt="Room Host"
                       className="w-full h-full object-cover opacity-80"
                     />

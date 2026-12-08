@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sun, Moon, Palette, Check, Sparkles, X, Type } from 'lucide-react';
 import { 
   ThemeMode, 
@@ -14,6 +14,7 @@ interface ThemeSelectorProps {
   currentPreset: ThemePreset;
   onModeChange: (mode: ThemeMode) => void;
   onPresetChange: (preset: ThemePreset) => void;
+  onScalingChange?: (scaling: TextScalingMode) => void;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -23,21 +24,37 @@ export const ThemeSelectorModal: React.FC<ThemeSelectorProps> = ({
   currentPreset,
   onModeChange,
   onPresetChange,
+  onScalingChange,
   isOpen,
   onClose,
 }) => {
   const [textScaling, setTextScaling] = useState<TextScalingMode>(() => getSavedTextScaling());
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setTextScaling(getSavedTextScaling());
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   const handleScalingChange = (mode: TextScalingMode) => {
     setTextScaling(mode);
     applyTextScalingToDocument(mode);
+    onScalingChange?.(mode);
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-fadeIn">
-      <div 
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-fadeIn"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-3xl p-5 sm:p-6 shadow-2xl border transition-[background-color,border-color,color,box-shadow] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] relative overflow-hidden"
         style={{
           backgroundColor: currentMode === 'light' ? 'rgba(255, 255, 255, 0.98)' : 'rgba(15, 23, 42, 0.98)',
@@ -110,7 +127,7 @@ export const ThemeSelectorModal: React.FC<ThemeSelectorProps> = ({
             </span>
             <span className="text-[10px] text-amber-500 font-bold">1-क्लिक लाइव स्विच</span>
           </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 max-h-[42vh] overflow-y-auto pr-1 custom-scrollbar">
             {THEME_PRESETS.map((p) => {
               const isSelected = currentPreset === p.id;
               
@@ -121,6 +138,34 @@ export const ThemeSelectorModal: React.FC<ThemeSelectorProps> = ({
                 glow: string;
                 textColor: string;
               }> = {
+                'starry-castle': {
+                  btnClass: 'btn-3d-amethyst text-white',
+                  discGradient: 'radial-gradient(circle at 35% 30%, #fef08a 0%, #c084fc 45%, #4f46e5 80%, #1e1b4b 100%)',
+                  borderDisc: '#312e81',
+                  glow: 'rgba(192, 132, 252, 0.55)',
+                  textColor: 'text-white font-black',
+                },
+                'neon-heart': {
+                  btnClass: 'btn-3d-ruby text-white',
+                  discGradient: 'radial-gradient(circle at 35% 30%, #fdf4ff 0%, #f472b6 45%, #a21caf 80%, #4a044e 100%)',
+                  borderDisc: '#701a75',
+                  glow: 'rgba(244, 114, 182, 0.55)',
+                  textColor: 'text-white font-black',
+                },
+                'royal-celebration': {
+                  btnClass: 'btn-3d-sapphire text-white',
+                  discGradient: 'radial-gradient(circle at 35% 30%, #ffffff 0%, #93c5fd 45%, #2563eb 80%, #1e3a8a 100%)',
+                  borderDisc: '#1e40af',
+                  glow: 'rgba(96, 165, 250, 0.55)',
+                  textColor: 'text-white font-black',
+                },
+                'cinema-watch': {
+                  btnClass: 'btn-3d-sapphire text-white',
+                  discGradient: 'radial-gradient(circle at 35% 30%, #fef9c3 0%, #38bdf8 45%, #0369a1 80%, #082f49 100%)',
+                  borderDisc: '#0c4a6e',
+                  glow: 'rgba(56, 189, 248, 0.5)',
+                  textColor: 'text-white font-black',
+                },
                 'royal-gold': {
                   btnClass: 'btn-3d-amber text-black',
                   discGradient: 'radial-gradient(circle at 35% 30%, #ffffff 0%, #fef08a 35%, #eab308 70%, #854d0e 100%)',
@@ -165,7 +210,7 @@ export const ThemeSelectorModal: React.FC<ThemeSelectorProps> = ({
                 },
               };
 
-              const styleConfig = preset3DStyles[p.id] || preset3DStyles['royal-gold'];
+              const styleConfig = preset3DStyles[p.id] || preset3DStyles['starry-castle'];
 
               return (
                 <button
@@ -173,7 +218,7 @@ export const ThemeSelectorModal: React.FC<ThemeSelectorProps> = ({
                   type="button"
                   onClick={() => onPresetChange(p.id)}
                   className={`p-3 rounded-2xl transition-all duration-150 cursor-pointer relative overflow-hidden flex flex-col justify-between gap-2 text-left active:scale-95 touch-manipulation select-none ${styleConfig.btnClass} ${
-                    isSelected ? 'ring-3 ring-white shadow-xl scale-[1.03]' : 'opacity-90 hover:opacity-100'
+                    isSelected ? 'ring-3 ring-white shadow-xl scale-[1.02]' : 'opacity-90 hover:opacity-100'
                   }`}
                   style={{
                     boxShadow: isSelected 

@@ -354,23 +354,32 @@ export const Footer: React.FC<FooterProps> = ({
 
         {/* Branding & Mission Statement */}
         <div className="space-y-2">
-          <p className="gold-metallic-text text-xl sm:text-2xl font-black uppercase tracking-[0.3em] sm:tracking-[0.4em]">
-            IOIS PLATFORM
+          <p className="gold-metallic-text text-xl sm:text-2xl font-black uppercase tracking-[0.22em] sm:tracking-[0.3em]">
+            IOIS GAMING INDIA
           </p>
           <p className="text-slate-400 text-xs sm:text-sm uppercase tracking-widest font-bold">
-            Indian Online Income Supporting System
+            Live Multiplayer Games • Voice Party Club • Weekly Rewards
           </p>
-          <p className="text-slate-500 text-xs max-w-xl mx-auto pt-1">
-            डिजिटल शिक्षा, आत्मनिर्भर भारत और पारदर्शी इंस्टेंट इंसेंटिव सपोर्ट प्रणाली।
+          <p className="text-slate-400 text-xs max-w-xl mx-auto pt-1">
+            असली IOIS इनकम व प्लान्स पोर्टल ज्वाइन करने के लिए{' '}
+            <a
+              href="https://ioisplatform.github.io"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-amber-400 hover:text-amber-300 underline font-black"
+            >
+              IOISPLATFORM.github.io
+            </a>{' '}
+            पर जाएं।
           </p>
         </div>
 
         {/* Copyright & Disclaimer Note */}
         <div className="border-t border-slate-900/80 pt-6 text-[10px] sm:text-xs text-slate-500 uppercase tracking-wider flex flex-col sm:flex-row items-center justify-center gap-2">
-          <span>© 2026 IOIS National Infrastructure Project. All Rights Reserved.</span>
+          <span>© 2026 IOIS GAMING INDIA. All Rights Reserved.</span>
           <span className="hidden sm:inline">•</span>
           <span className="flex items-center gap-1 text-slate-500">
-            <span>Made with precision for Digital India & Google AdSense Compliance</span>
+            <span>Official Ecosystem: IOISPLATFORM.github.io</span>
           </span>
         </div>
       </div>

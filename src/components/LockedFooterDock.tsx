@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserProfile, PageType } from '../types';
 import { 
   Lock, 
@@ -63,6 +63,15 @@ export const LockedFooterDock: React.FC<LockedFooterDockProps> = ({
   const [sponsorNotice, setSponsorNotice] = useState<string>('');
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (!showEnterSponsorDialog) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowEnterSponsorDialog(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showEnterSponsorDialog]);
+
   const cleanSponsorId = sponsorId ? sponsorId.trim().toUpperCase() : '';
   const hasSponsor = Boolean(cleanSponsorId);
   const isLoggedIn = Boolean(currentUser);
@@ -109,27 +118,31 @@ export const LockedFooterDock: React.FC<LockedFooterDockProps> = ({
       <aside 
         id="locked-footer-dock"
         aria-label="Locked Navigation Dock"
-        className="relative shrink-0 w-full z-30 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border-t-2 border-amber-400/50 shadow-[0_-8px_32px_rgba(245,158,11,0.22)] backdrop-blur-2xl transition-all select-none"
+        className="relative shrink-0 w-full z-30 border-t-2 shadow-[0_-8px_32px_rgba(124,58,237,0.22)] backdrop-blur-2xl transition-all select-none"
+        style={{
+          backgroundColor: 'var(--surface-bg)',
+          borderColor: 'var(--border-color)',
+        }}
       >
         <div className="max-w-7xl mx-auto px-2 sm:px-4">
           
           {/* Dock Top Status & Toggle Bar - Compact */}
-          <div className="py-1 flex items-center justify-between gap-2 border-b border-slate-800/80 text-[10px]">
+          <div className="py-1 flex items-center justify-between gap-2 border-b border-slate-500/25 text-[10px]">
             
             {/* Dynamic Status Pill: Based on states */}
             <div className="flex items-center gap-1 overflow-hidden">
               {isLoggedIn ? (
-                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 font-black truncate text-[10px] shadow-sm">
-                  <Unlock className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-800 dark:text-emerald-300 font-black truncate text-[10px] shadow-sm">
+                  <Unlock className="w-2.5 h-2.5 text-emerald-500 dark:text-emerald-400 shrink-0" />
                   <span className="truncate">
-                    सत्र: <strong className="text-white font-mono">{currentUser?.userId}</strong>
+                    सत्र: <strong className="text-slate-950 dark:text-white font-mono">{currentUser?.userId}</strong>
                   </span>
                 </div>
               ) : hasSponsor ? (
-                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-300 font-black truncate text-[10px] shadow-sm">
-                  <ShieldCheck className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-900 dark:text-amber-300 font-black truncate text-[10px] shadow-sm">
+                  <ShieldCheck className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span className="truncate">
-                    स्पॉन्सर: <strong className="text-white font-mono">{cleanSponsorId}</strong>
+                    स्पॉन्सर: <strong className="text-slate-950 dark:text-white font-mono">{cleanSponsorId}</strong>
                   </span>
                 </div>
               ) : null}
@@ -222,12 +235,12 @@ export const LockedFooterDock: React.FC<LockedFooterDockProps> = ({
                     <span className="text-amber-300 font-black truncate">5. रेफरल हब</span>
                   </button>
 
-                  {/* 6. IOIS PLAY INDIA - 3D SATRANGI */}
+                  {/* 6. IOIS GAMING INDIA - 3D SATRANGI */}
                   <button
                     type="button"
                     onClick={() => (onOpenGamingClub ? onOpenGamingClub() : onNavigate('gaming-club'))}
                     className="btn-3d-rainbow-special min-w-0 px-2 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
-                    title="IOIS PLAY INDIA वॉइस पार्टी व गेम्स क्लब"
+                    title="IOIS GAMING INDIA वॉइस पार्टी व गेम्स क्लब"
                   >
                     <div className="w-4.5 h-4.5 rounded-md logo-3d-box-rainbow flex items-center justify-center shrink-0">
                       <Gamepad2 className="w-2.5 h-2.5 text-black" />
@@ -289,12 +302,12 @@ export const LockedFooterDock: React.FC<LockedFooterDockProps> = ({
                     <span className="text-black font-black truncate">7 प्लान्स</span>
                   </button>
 
-                  {/* 5. IOIS PLAY INDIA - 3D SATRANGI */}
+                  {/* 5. IOIS GAMING INDIA - 3D SATRANGI */}
                   <button
                     type="button"
                     onClick={() => (onOpenGamingClub ? onOpenGamingClub() : onNavigate('gaming-club'))}
                     className="col-span-2 sm:col-span-1 btn-3d-rainbow-special min-w-0 px-2 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
-                    title="IOIS PLAY INDIA वॉइस पार्टी व गेम्स क्लब"
+                    title="IOIS GAMING INDIA वॉइस पार्टी व गेम्स क्लब"
                   >
                     <Gamepad2 className="w-3.5 h-3.5 text-black shrink-0" />
                     <span className="text-black font-black truncate">IOIS Play</span>
@@ -354,12 +367,12 @@ export const LockedFooterDock: React.FC<LockedFooterDockProps> = ({
                     <span className="text-indigo-950 font-black truncate">7 मास्टर प्लान्स</span>
                   </button>
 
-                  {/* 5. IOIS PLAY INDIA - 3D SATRANGI */}
+                  {/* 5. IOIS GAMING INDIA - 3D SATRANGI */}
                   <button
                     type="button"
                     onClick={() => (onOpenGamingClub ? onOpenGamingClub() : onNavigate('gaming-club'))}
                     className="col-span-2 sm:col-span-1 btn-3d-rainbow-special min-w-0 px-2 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
-                    title="IOIS PLAY INDIA वॉइस पार्टी व गेम्स क्लब"
+                    title="IOIS GAMING INDIA वॉइस पार्टी व गेम्स क्लब"
                   >
                     <Gamepad2 className="w-3.5 h-3.5 text-black shrink-0" />
                     <span className="text-black font-black truncate">IOIS Play</span>

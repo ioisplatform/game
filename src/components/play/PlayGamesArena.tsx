@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bomb,
   Bot,
-  Calculator,
   Check,
   Coins,
   Crown,
@@ -16,7 +15,6 @@ import {
   Mic,
   Palette,
   Play,
-  RefreshCw,
   RotateCcw,
   Shield,
   Sparkles,
@@ -31,7 +29,7 @@ import {
   PartyGameId,
   PartyRoomDetailClient,
 } from '../../types/playHub';
-import { AvatarCharacter } from './PlayArtworks';
+import { AvatarCharacter, GameArenaBackdrop } from './PlayArtworks';
 
 interface PlayGamesArenaProps {
   room: PartyRoomDetailClient;
@@ -46,10 +44,8 @@ interface PlayGamesArenaProps {
   onSendDrawStroke: (stroke: DrawStroke) => void;
   onDrawControl: (cmd: 'draw:undo' | 'draw:clear') => void;
   onSendGift: (giftId: string) => void;
-  onSoloReward: (gameId: 'tile_connect' | 'reflex_math', score: number) => Promise<void>;
+  onSoloReward?: (gameId: 'tile_connect' | 'reflex_math', score: number) => Promise<void>;
 }
-
-const TILE_EMOJIS = ['🐥', '🐻', '🍓', '🦊', '🐼', '🍉', '🐸', '🦋', '🦁', '🍇', '🌸', '🍎'];
 
 import { soundFx } from '../../utils/soundFx';
 
@@ -71,7 +67,6 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
   onSendDrawStroke,
   onDrawControl,
   onSendGift,
-  onSoloReward,
 }) => {
   const gs = room.gameState;
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -179,272 +174,67 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
   };
 
   // =========================================================================
-  // 2. WHO'S THE SPY LOCAL INPUT
+  // 2. LOCAL CONTROLS FOR DRAW GUESS, SPY, QUIZ, COLOR
   // =========================================================================
+  const [drawGuessInput, setDrawGuessInput] = useState('');
   const [spyClueInput, setSpyClueInput] = useState('');
-
-  // =========================================================================
-  // 3. COLOR ARENA STATE
-  // =========================================================================
+  const [quizPick, setQuizPick] = useState<{ questionId: string; optionIndex: number } | null>(null);
   const [betAmount, setBetAmount] = useState(15);
 
-  // =========================================================================
-  // 4. TILE CONNECT PUZZLE STATE
-  // =========================================================================
-  const [tiles, setTiles] = useState<Array<{ id: number; emoji: string; matched: boolean }>>(() => {
-    const deck = [...TILE_EMOJIS.slice(0, 8), ...TILE_EMOJIS.slice(0, 8)];
-    return deck
-      .sort(() => Math.random() - 0.5)
-      .map((emoji, idx) => ({ id: idx, emoji, matched: false }));
-  });
-  const [selectedTileIdx, setSelectedTileIdx] = useState<number | null>(null);
-  const [tileScore, setTileScore] = useState(0);
-  const [tileClaimed, setTileClaimed] = useState(false);
-
-  const resetTiles = () => {
-    const deck = [...TILE_EMOJIS.slice(0, 8), ...TILE_EMOJIS.slice(0, 8)];
-    setTiles(deck.sort(() => Math.random() - 0.5).map((emoji, idx) => ({ id: idx, emoji, matched: false })));
-    setSelectedTileIdx(null);
-    setTileScore(0);
-    setTileClaimed(false);
-  };
-
-  const handleTileClick = async (idx: number) => {
-    if (tiles[idx].matched) return;
-    if (selectedTileIdx === null) {
-      playTone(440, 0.05);
-      setSelectedTileIdx(idx);
-      return;
-    }
-    if (selectedTileIdx === idx) {
-      setSelectedTileIdx(null);
-      return;
-    }
-    if (tiles[selectedTileIdx].emoji === tiles[idx].emoji) {
-      playTone(680, 0.1);
-      const nextTiles = tiles.map((t, i) =>
-        i === idx || i === selectedTileIdx ? { ...t, matched: true } : t
-      );
-      setTiles(nextTiles);
-      const nextScore = tileScore + 25;
-      setTileScore(nextScore);
-      setSelectedTileIdx(null);
-      if (nextTiles.every((t) => t.matched) && !tileClaimed) {
-        setTileClaimed(true);
-        await onSoloReward('tile_connect', nextScore);
-      }
-    } else {
-      playTone(220, 0.09, 'sawtooth');
-      setSelectedTileIdx(idx);
-    }
-  };
-
-  // =========================================================================
-  // 5. SPEED MATH SOLO ARENA
-  // =========================================================================
-  const [mathRunning, setMathRunning] = useState(false);
-  const [mathQ, setMathQ] = useState({ a: 7, b: 8, op: '+', ans: 15 });
-  const [mathOpts, setMathOpts] = useState<number[]>([12, 15, 16, 18]);
-  const [mathScore, setMathScore] = useState(0);
-  const [mathTime, setMathTime] = useState(25);
-
-  const nextMathQuestion = () => {
-    const ops = ['+', '-', '×'] as const;
-    const op = ops[Math.floor(Math.random() * ops.length)];
-    const a = Math.floor(Math.random() * 14) + 3;
-    const b = Math.floor(Math.random() * 12) + 2;
-    const ans = op === '+' ? a + b : op === '-' ? Math.abs(a - b) + 4 : a * b;
-    const bigA = op === '-' ? Math.max(a, b) + 4 : a;
-    const realAns = op === '+' ? bigA + b : op === '-' ? bigA - b : bigA * b;
-    const set = new Set<number>([realAns]);
-    while (set.size < 4) {
-      set.add(Math.max(1, realAns + Math.floor(Math.random() * 11) - 5));
-    }
-    setMathQ({ a: bigA, b, op, ans: realAns });
-    setMathOpts(Array.from(set).sort(() => Math.random() - 0.5));
-  };
-
-  useEffect(() => {
-    if (!mathRunning) return;
-    if (mathTime <= 0) {
-      setMathRunning(false);
-      onSoloReward('reflex_math', mathScore);
-      return;
-    }
-    const id = setTimeout(() => setMathTime((t) => t - 1), 1000);
-    return () => clearTimeout(id);
-  }, [mathRunning, mathTime, mathScore, onSoloReward]);
-
-  // =========================================================================
-  // HANDLE SOLO / CLIENT GAMES DIRECTLY
-  // =========================================================================
-  if (activeTabGame === 'tile_connect') {
-    const matchedCount = tiles.filter((t) => t.matched).length;
-    return (
-      <div className="rounded-3xl border-2 border-purple-400/50 bg-gradient-to-br from-purple-700 via-violet-800 to-indigo-900 keep-dark text-white p-4 space-y-4 shadow-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base sm:text-lg font-black text-white play-keep-white flex items-center gap-2">
-              <span>🧩 Tile Connect Puzzle</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black tabular-nums">
-                Score: {tileScore}
-              </span>
-            </h3>
-            <p className="text-xs text-purple-100 play-keep-white">
-              एक जैसे 2 प्यारे आइकन पर टैप करके जोड़े मिलाएं — बोर्ड पूरा करने पर XP + Coins पाएं!
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={resetTiles}
-            className="btn-3d-gold px-3.5 py-1.5 rounded-xl text-xs font-black text-slate-950 flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>New Board</span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-4 gap-2.5 max-w-md mx-auto">
-          {tiles.map((t, idx) => {
-            const selected = selectedTileIdx === idx;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                disabled={t.matched}
-                onClick={() => handleTileClick(idx)}
-                className={`h-16 sm:h-20 rounded-2xl text-3xl flex items-center justify-center transition cursor-pointer shadow-lg ${
-                  t.matched
-                    ? 'bg-emerald-500/20 border border-emerald-400/30 opacity-30 scale-90 cursor-default'
-                    : selected
-                    ? 'bg-amber-300 border-4 border-white scale-105 shadow-[0_0_20px_rgba(253,224,71,0.8)]'
-                    : 'bg-amber-50 hover:bg-white border-2 border-purple-300 active:scale-95'
-                }`}
-              >
-                <span>{t.emoji}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="text-center text-xs font-bold text-amber-200 play-keep-white">
-          Matched: {matchedCount / 2} / 8 Pairs {tileClaimed && ' · 🏆 Reward Claimed (+Coins & XP)!'}
-        </div>
-      </div>
-    );
-  }
-
-  if (activeTabGame === 'reflex_math') {
-    return (
-      <div className="rounded-3xl border-2 border-sky-400/50 bg-gradient-to-br from-sky-700 via-blue-800 to-indigo-950 keep-dark text-white p-4 space-y-4 shadow-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base sm:text-lg font-black text-white play-keep-white flex items-center gap-2">
-              <Calculator className="w-5 h-5 text-amber-300" />
-              <span>Speed Math Sprint</span>
-            </h3>
-            <p className="text-xs text-sky-100 play-keep-white">
-              25 सेकंड में तेज़ गणित हल करें और XP + Gold Coins जीतें!
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setMathScore(0);
-              setMathTime(25);
-              setMathRunning(true);
-              nextMathQuestion();
-            }}
-            className="btn-3d-gold px-4 py-1.5 rounded-xl text-xs font-black text-slate-950 cursor-pointer"
-          >
-            {mathRunning ? `⏱️ ${mathTime}s` : 'Start Sprint'}
-          </button>
-        </div>
-
-        <div className="p-6 rounded-2xl bg-black/30 border border-white/15 text-center space-y-4">
-          <div className="text-xs font-bold text-amber-300 tabular-nums">
-            Score: {mathScore} {mathRunning ? `· Time Left: ${mathTime}s` : ''}
-          </div>
-          <div className="text-3xl sm:text-4xl font-black text-white play-keep-white tabular-nums">
-            {mathQ.a} {mathQ.op} {mathQ.b} = ?
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-w-md mx-auto">
-            {mathOpts.map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                disabled={!mathRunning}
-                onClick={() => {
-                  if (!mathRunning) return;
-                  if (opt === mathQ.ans) {
-                    playTone(720, 0.08);
-                    setMathScore((s) => s + 25);
-                  } else {
-                    playTone(210, 0.1, 'sawtooth');
-                  }
-                  nextMathQuestion();
-                }}
-                className="btn-3d-silver py-3 rounded-xl font-black text-lg text-slate-950 cursor-pointer disabled:opacity-50"
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Ensure server room has the requested tab game initialized or offer 1-click Launch
   const isSelectedRoomGameActive = gs.activeGame === activeTabGame;
 
   return (
-    <div className="rounded-3xl border border-slate-700 bg-slate-950 keep-dark text-white p-3.5 sm:p-4 space-y-3.5 shadow-2xl">
-      {/* Arena Header & Launch Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
-        <div className="min-w-0">
-          <div className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span className="truncate">
-              {activeTabGame === 'draw_guess' && 'Draw & Guess — Live Multiplayer Studio'}
-              {activeTabGame === 'whos_spy' && "Who's the Spy — Detective Deduction"}
-              {activeTabGame === 'space_werewolf' && 'Space Werewolf — Crewmate vs Killer'}
-              {activeTabGame === 'mic_grab' && 'Mic Grab — Live Karaoke Stage'}
-              {activeTabGame === 'ludo_dice' && 'Ludo Dice Sprint — 30-Step Race'}
-              {activeTabGame === 'gobang' && 'Gobang — Five in a Row Board'}
-              {activeTabGame === 'bomb_cats' && 'BOMB Cats — Hot-Fuse Survival'}
-              {activeTabGame === 'oh_my_card' && 'Oh My Card — Color & Action Deck'}
-              {activeTabGame === 'tic_tac_toe' && 'Tic-Tac-Toe 1v1 Arena'}
-              {activeTabGame === 'quiz_battle' && 'Hindi & GK Quiz Royale'}
-              {activeTabGame === 'color_arena' && 'Color & Number Virtual Coins Arena'}
-            </span>
+    <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-slate-950 keep-dark text-white p-3.5 sm:p-4 space-y-3.5 shadow-2xl">
+      <GameArenaBackdrop gameId={activeTabGame} />
+
+      <div className="relative z-10 space-y-3.5">
+        {/* Arena Header & Launch Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/15">
+          <div className="min-w-0">
+            <div className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                {activeTabGame === 'draw_guess' && 'Draw & Guess — Live Multiplayer Studio'}
+                {activeTabGame === 'whos_spy' && "Who's the Spy — Detective Deduction"}
+                {activeTabGame === 'space_werewolf' && 'Space Werewolf — Crewmate vs Killer'}
+                {activeTabGame === 'mic_grab' && 'Mic Grab — Live Karaoke Stage'}
+                {activeTabGame === 'ludo_dice' && 'Ludo Dice Sprint — 30-Step Race'}
+                {activeTabGame === 'gobang' && 'Gobang — Five in a Row Board'}
+                {activeTabGame === 'bomb_cats' && 'BOMB Cats — Hot-Fuse Survival'}
+                {activeTabGame === 'oh_my_card' && 'Oh My Card — Color & Action Deck'}
+                {activeTabGame === 'tic_tac_toe' && 'Tic-Tac-Toe 1v1 Arena'}
+                {activeTabGame === 'quiz_battle' && 'Hindi & GK Quiz Royale'}
+                {activeTabGame === 'color_arena' && 'Color & Number Virtual Coins Arena'}
+                {activeTabGame === 'tile_connect' && 'Tile Connect — Live Pair Race'}
+                {activeTabGame === 'reflex_math' && 'Speed Math — 25s Live Sprint'}
+              </span>
+            </div>
+            {isSelectedRoomGameActive && gs.summaryText && (
+              <p className="text-xs text-emerald-300 font-bold mt-0.5">{gs.summaryText}</p>
+            )}
           </div>
-          {isSelectedRoomGameActive && gs.summaryText && (
-            <p className="text-xs text-emerald-300 font-bold mt-0.5">{gs.summaryText}</p>
-          )}
+
+          <button
+            type="button"
+            onClick={() => onStartGame(activeTabGame)}
+            className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5 text-black" />
+            <span>{isSelectedRoomGameActive ? 'New Round' : 'Start Game Now'}</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onStartGame(activeTabGame)}
-          className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-        >
-          <Play className="w-3.5 h-3.5 text-black" />
-          <span>{isSelectedRoomGameActive ? 'New Round' : 'Start Game Now'}</span>
-        </button>
-      </div>
-
-      {!isSelectedRoomGameActive ? (
-        <div className="py-10 text-center space-y-3">
-          <div className="text-sm font-black text-white">
-            इस गेम को अभी लाइव रूम में शुरू करने के लिए ऊपर &quot;Start Game Now&quot; दबाएं!
+        {!isSelectedRoomGameActive ? (
+          <div className="py-12 px-4 rounded-2xl bg-slate-950/55 border border-white/10 text-center space-y-3">
+            <div className="text-sm font-black text-white">
+              इस गेम को अभी लाइव रूम में शुरू करने के लिए ऊपर &quot;Start Game Now&quot; दबाएं!
+            </div>
+            <p className="text-xs text-slate-300">
+              सभी खेलों में रियल-टाइम WebSocket मल्टीप्लेयर + स्मार्ट AI Squad सपोर्ट सक्रिय है।
+            </p>
           </div>
-          <p className="text-xs text-slate-400">
-            सभी खेलों में रियल मल्टीप्लेयर + स्मार्ट AI Squad सपोर्ट शामिल है।
-          </p>
-        </div>
-      ) : (
-        <>
+        ) : (
+          <>
           {/* ===================== A. DRAW & GUESS ===================== */}
           {gs.activeGame === 'draw_guess' && dg && (
             <div className="rounded-2xl overflow-hidden border-2 border-emerald-500/60 bg-emerald-50 text-slate-900">
@@ -452,7 +242,9 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
               <div className="px-3.5 py-2.5 bg-gradient-to-r from-emerald-500 to-green-500 text-white flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-full bg-black/25 text-xs font-black play-keep-white">
-                    {isDrawer && drawSecretWord
+                    {dg.revealedWord
+                      ? `Word: ${dg.revealedWord}`
+                      : isDrawer && drawSecretWord
                       ? `Draw: ${drawSecretWord}`
                       : `Hint: ${dg.wordHint} (${dg.wordLength} letters)`}
                   </span>
@@ -466,7 +258,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {isDrawer && (
+                  {isDrawer && gs.status === 'playing' && (
                     <>
                       <button
                         type="button"
@@ -486,6 +278,18 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Live Draw & Guess Scoreboard Pills */}
+              {dg.scores && dg.scores.length > 0 && (
+                <div className="px-3 py-1.5 bg-emerald-950 text-white flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-black text-amber-300">Scores:</span>
+                  {dg.scores.map((sc) => (
+                    <span key={sc.userId} className="px-2 py-0.5 rounded-full bg-emerald-800/80 font-bold">
+                      {sc.fullName}: {sc.score}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {/* Smooth Interactive Canvas */}
               <div className="p-2 bg-white">
@@ -515,6 +319,19 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                       }`}
                     />
                   ))}
+                  <button
+                    type="button"
+                    disabled={!isDrawer}
+                    onClick={() => setBrushColor('#f0fdf4')}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-black border cursor-pointer ${
+                      brushColor === '#f0fdf4'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-800 border-emerald-300'
+                    }`}
+                    title="Eraser Brush"
+                  >
+                    Eraser
+                  </button>
                   <input
                     type="range"
                     min={3}
@@ -546,22 +363,72 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 )}
               </div>
 
-              {/* Guesser Instruction */}
-              <div className="px-3 py-2 bg-emerald-600 text-white text-xs font-bold text-center play-keep-white">
-                {isDrawer
-                  ? 'चित्र बनाएं! ऊपर दिए गए Chat Box में दोस्त आपका शब्द गेस करेंगे।'
-                  : 'नीचे Chat Box में सही शब्द लिखकर तुरंत +45 XP व +40 Coins जीतें!'}
-              </div>
+              {/* Inline Guess Bar OR Finish Banner */}
+              {gs.status === 'finished' ? (
+                <div className="px-3.5 py-2.5 bg-emerald-700 text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black play-keep-white">
+                    🎉 राउंड समाप्त! सही शब्द था: &quot;{dg.revealedWord || dg.secretWord}&quot;
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('draw_guess')}
+                    className="btn-3d-gold px-3 py-1 rounded-lg text-slate-950 font-black cursor-pointer"
+                  >
+                    Next Round →
+                  </button>
+                </div>
+              ) : !isDrawer ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!drawGuessInput.trim()) return;
+                    onGameAction('draw:guess', { guess: drawGuessInput.trim() });
+                    setDrawGuessInput('');
+                  }}
+                  className="px-3 py-2 bg-emerald-600 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={drawGuessInput}
+                    onChange={(e) => setDrawGuessInput(e.target.value)}
+                    placeholder="सही शब्द यहाँ लिखकर Guess करें (+40 Coins)..."
+                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-bold placeholder:text-slate-500"
+                  />
+                  <button
+                    type="submit"
+                    className="btn-3d-gold px-4 py-1.5 rounded-xl text-xs font-black text-slate-950 cursor-pointer shrink-0"
+                  >
+                    Guess
+                  </button>
+                </form>
+              ) : (
+                <div className="px-3 py-2 bg-emerald-600 text-white text-xs font-bold text-center play-keep-white">
+                  कैनवास पर चित्र बनाएं — दोस्त चैट या गेस बॉक्स में सही शब्द पहचानेंगे! (या Ask AI Friend दबाएं)
+                </div>
+              )}
             </div>
           )}
 
           {/* ===================== B. WHO'S THE SPY ===================== */}
           {gs.activeGame === 'whos_spy' && gs.whosSpy && (
-            <div className="rounded-2xl bg-gradient-to-b from-sky-500 via-blue-600 to-indigo-800 p-4 space-y-4 border border-sky-300/40">
-              {/* Top Word Banner matching Reference */}
+            <div className="rounded-2xl bg-slate-950/60 backdrop-blur-sm p-4 space-y-4 border border-sky-400/25">
+              {/* Top Word Banner */}
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-950/55 border border-sky-300/40">
                 <div>
-                  <div className="text-[11px] font-bold text-sky-200 uppercase">Voice & Text Spy Mode</div>
+                  <div className="text-[11px] font-bold text-sky-200 uppercase flex items-center gap-2">
+                    <span>Voice &amp; Text Spy Mode</span>
+                    {spySecret?.role && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                          spySecret.role === 'spy'
+                            ? 'bg-rose-500 text-white'
+                            : 'bg-emerald-500 text-slate-950'
+                        }`}
+                      >
+                        Role: {spySecret.role.toUpperCase()}
+                      </span>
+                    )}
+                  </div>
                   <div className="text-lg font-black text-white play-keep-white">
                     My word:{' '}
                     <span className="text-amber-300">
@@ -578,42 +445,57 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
               </div>
 
               {/* Player Seats & Clue Bubbles */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {gs.whosSpy.players.map((pl) => (
-                  <div
-                    key={pl.userId}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
-                      !pl.alive
-                        ? 'bg-black/40 border-rose-500/40 opacity-60'
-                        : 'bg-white/15 border-white/25 backdrop-blur-sm'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-6 h-6 rounded-full bg-sky-950 text-sky-200 text-xs font-black flex items-center justify-center shrink-0">
-                        {pl.seatNo}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-black text-white play-keep-white truncate">
-                          {pl.fullName} {pl.roleReveal ? `(${pl.roleReveal.toUpperCase()})` : ''}
-                        </div>
-                        <div className="text-[11px] text-amber-200 font-bold truncate">
-                          {pl.clue ? `"${pl.clue}"` : 'Waiting for clue...'}
-                        </div>
-                      </div>
-                    </div>
-
-                    {gs.whosSpy?.phase === 'voting' && pl.alive && (
-                      <button
-                        type="button"
-                        onClick={() => onGameAction('spy:vote', { targetUserId: pl.userId })}
-                        className="px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer shrink-0"
+              {(() => {
+                const alreadyVoted = gs.whosSpy.votedBy.includes(currentUserId);
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {gs.whosSpy.players.map((pl) => (
+                      <div
+                        key={pl.userId}
+                        className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                          !pl.alive
+                            ? 'bg-black/40 border-rose-500/40 opacity-60'
+                            : 'bg-white/15 border-white/25 backdrop-blur-sm'
+                        }`}
                       >
-                        Vote ({pl.votes})
-                      </button>
-                    )}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-6 h-6 rounded-full bg-sky-950 text-sky-200 text-xs font-black flex items-center justify-center shrink-0">
+                            {pl.seatNo}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-white play-keep-white truncate">
+                              {pl.fullName}{' '}
+                              {pl.roleReveal ? (
+                                <span className={pl.roleReveal === 'spy' ? 'text-rose-300' : 'text-emerald-300'}>
+                                  ({pl.roleReveal.toUpperCase()})
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="text-[11px] text-amber-200 font-bold truncate">
+                              {pl.clue ? `"${pl.clue}"` : 'Waiting for clue...'}
+                            </div>
+                          </div>
+                        </div>
+
+                        {gs.whosSpy?.phase === 'voting' && pl.alive && (
+                          <button
+                            type="button"
+                            disabled={alreadyVoted}
+                            onClick={() => onGameAction('spy:vote', { targetUserId: pl.userId })}
+                            className={`px-2.5 py-1 rounded-xl text-[11px] font-black shrink-0 ${
+                              alreadyVoted
+                                ? 'bg-slate-800 text-slate-300 cursor-not-allowed'
+                                : 'bg-amber-400 text-slate-950 cursor-pointer hover:bg-amber-300'
+                            }`}
+                          >
+                            {alreadyVoted ? `Votes: ${pl.votes}` : `Vote (${pl.votes})`}
+                          </button>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                );
+              })()}
 
               {/* Clue Input / Voting Action Bar */}
               {gs.whosSpy.phase === 'clues' && (
@@ -645,10 +527,25 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 </div>
               )}
 
+              {gs.whosSpy.phase === 'voting' && gs.whosSpy.votedBy.includes(currentUserId) && (
+                <div className="p-2.5 rounded-xl bg-slate-950/60 text-center text-xs font-bold text-emerald-300">
+                  ✓ आपका वोट दर्ज हो चुका है — परिणाम आ रहा है...
+                </div>
+              )}
+
               {gs.whosSpy.phase === 'result' && (
-                <div className="p-3 rounded-2xl bg-slate-950/75 border border-amber-400/60 text-center text-xs font-bold text-amber-200">
-                  Civilian Word: <span className="text-white">{gs.whosSpy.civilianWordReveal}</span> · Spy Word:{' '}
-                  <span className="text-rose-300">{gs.whosSpy.spyWordReveal}</span>
+                <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-amber-400/60 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-200">
+                  <div>
+                    Civilian Word: <span className="text-white">{gs.whosSpy.civilianWordReveal}</span> · Spy Word:{' '}
+                    <span className="text-rose-300">{gs.whosSpy.spyWordReveal}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('whos_spy')}
+                    className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    Play Next Round
+                  </button>
                 </div>
               )}
             </div>
@@ -656,9 +553,9 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
 
           {/* ===================== C. SPACE WEREWOLF ===================== */}
           {gs.activeGame === 'space_werewolf' && gs.spaceWerewolf && (
-            <div className="rounded-2xl bg-gradient-to-b from-slate-800 via-slate-900 to-indigo-950 p-4 space-y-4 border border-purple-400/40">
+            <div className="rounded-2xl bg-slate-950/60 backdrop-blur-sm p-4 space-y-4 border border-indigo-400/25">
               {/* Role Identity Badge */}
-              <div className="flex justify-center">
+              <div className="flex flex-col items-center gap-1.5">
                 <div
                   className={`px-6 py-2 rounded-2xl border-2 font-black text-sm sm:text-base shadow-xl flex items-center gap-3 ${
                     werewolfRole?.role === 'killer'
@@ -673,6 +570,13 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                     {werewolfRole?.role || 'Crewmate'} (Seat #{werewolfRole?.seatNo || 1})
                   </span>
                 </div>
+                <div className="text-[11px] font-semibold text-slate-300 text-center">
+                  {werewolfRole?.role === 'killer'
+                    ? 'मिशन: रात में किसी Crewmate को Target करें और वोटिंग से बचें!'
+                    : werewolfRole?.role === 'detective'
+                    ? 'मिशन: रात में संदिग्ध सीट Inspect करें और वोटिंग में Killer पकड़ें!'
+                    : 'मिशन: टास्क पूरा करें और मीटिंग में Killer को वोट करके बाहर करें!'}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-2 text-center text-xs font-bold text-amber-300">
@@ -683,73 +587,110 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                   </span>
                 )}
               </div>
-              <div className="text-center text-xs font-bold text-sky-300">
-                {gs.spaceWerewolf.inspectedHint && (
-                  <div>{gs.spaceWerewolf.inspectedHint}</div>
-                )}
-              </div>
 
-              {/* Lineup of 8 Space Crewmates with numbered badges */}
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 pt-2">
-                {gs.spaceWerewolf.players.map((pl) => (
-                  <div
-                    key={pl.seatNo}
-                    className={`flex flex-col items-center p-2 rounded-2xl border ${
-                      !pl.alive
-                        ? 'bg-black/60 border-rose-500/40 opacity-45 grayscale'
-                        : 'bg-white/10 border-white/20'
-                    }`}
-                  >
-                    <div className="relative">
-                      <AvatarCharacter
-                        preset={pl.avatarPreset}
-                        name={pl.fullName}
-                        size={44}
-                        preferAvatar
-                      />
-                      <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px] flex items-center justify-center border border-slate-900">
-                        {pl.seatNo}
-                      </span>
+              {gs.spaceWerewolf.inspectedHint && (
+                <div className="p-2 rounded-xl bg-sky-950/70 border border-sky-400/40 text-center text-xs font-bold text-sky-200">
+                  {gs.spaceWerewolf.inspectedHint}
+                </div>
+              )}
+
+              {(() => {
+                const swMe = gs.spaceWerewolf.players.find((p) => p.userId === currentUserId);
+                const iAmAlive = Boolean(swMe?.alive ?? true);
+                const alreadyVoted = gs.spaceWerewolf.votedBy.includes(currentUserId);
+
+                return (
+                  <>
+                    {!iAmAlive && gs.spaceWerewolf.phase !== 'result' && (
+                      <div className="p-2 rounded-xl bg-rose-950/70 border border-rose-500/40 text-center text-xs font-bold text-rose-200">
+                        👻 आप इस राउंड में बाहर हो चुके हैं — बाकी खिलाड़ियों का मैच लाइव देखें!
+                      </div>
+                    )}
+
+                    {/* Lineup of 8 Space Crewmates with numbered badges */}
+                    <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 pt-1">
+                      {gs.spaceWerewolf.players.map((pl) => (
+                        <div
+                          key={pl.seatNo}
+                          className={`flex flex-col items-center p-2 rounded-2xl border ${
+                            !pl.alive
+                              ? 'bg-black/60 border-rose-500/40 opacity-45 grayscale'
+                              : 'bg-white/10 border-white/20'
+                          }`}
+                        >
+                          <div className="relative">
+                            <AvatarCharacter
+                              preset={pl.avatarPreset}
+                              name={pl.fullName}
+                              size={44}
+                              preferAvatar
+                            />
+                            <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px] flex items-center justify-center border border-slate-900">
+                              {pl.seatNo}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 text-[10px] font-black text-white play-keep-white truncate max-w-full">
+                            {pl.fullName}
+                          </div>
+                          {pl.roleReveal && (
+                            <div className="text-[9px] font-black uppercase text-rose-300">{pl.roleReveal}</div>
+                          )}
+
+                          {pl.alive && gs.spaceWerewolf?.phase === 'night' && iAmAlive && (
+                            <button
+                              type="button"
+                              onClick={() => onGameAction('sw:night_action', { targetSeatNo: pl.seatNo })}
+                              className="mt-1 px-2 py-0.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-[9px] font-black cursor-pointer"
+                            >
+                              {werewolfRole?.role === 'killer'
+                                ? 'Target'
+                                : werewolfRole?.role === 'detective'
+                                ? 'Inspect'
+                                : 'Task'}
+                            </button>
+                          )}
+
+                          {pl.alive && gs.spaceWerewolf?.phase === 'voting' && iAmAlive && (
+                            <button
+                              type="button"
+                              disabled={alreadyVoted}
+                              onClick={() => onGameAction('sw:vote', { targetSeatNo: pl.seatNo })}
+                              className={`mt-1 px-2 py-0.5 rounded-lg text-[9px] font-black ${
+                                alreadyVoted
+                                  ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                                  : 'bg-rose-500 hover:bg-rose-400 text-white cursor-pointer'
+                              }`}
+                            >
+                              {alreadyVoted ? `Votes: ${pl.votes}` : `Eject (${pl.votes})`}
+                            </button>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                    <div className="mt-1.5 text-[10px] font-black text-white play-keep-white truncate max-w-full">
-                      {pl.fullName}
-                    </div>
-                    {pl.roleReveal && (
-                      <div className="text-[9px] font-black uppercase text-rose-300">{pl.roleReveal}</div>
-                    )}
 
-                    {pl.alive && gs.spaceWerewolf?.phase === 'night' && (
-                      <button
-                        type="button"
-                        onClick={() => onGameAction('sw:night_action', { targetSeatNo: pl.seatNo })}
-                        className="mt-1 px-2 py-0.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-[9px] font-black cursor-pointer"
-                      >
-                        {werewolfRole?.role === 'killer'
-                          ? 'Target'
-                          : werewolfRole?.role === 'detective'
-                          ? 'Inspect'
-                          : 'Task'}
-                      </button>
+                    {gs.spaceWerewolf.phase === 'result' && (
+                      <div className="p-3 rounded-2xl bg-slate-950/80 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-black text-amber-300">
+                          🏆 {gs.summaryText || 'Space Werewolf मिशन समाप्त!'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onStartGame('space_werewolf')}
+                          className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                        >
+                          New Mission
+                        </button>
+                      </div>
                     )}
-
-                    {pl.alive && gs.spaceWerewolf?.phase === 'voting' && (
-                      <button
-                        type="button"
-                        onClick={() => onGameAction('sw:vote', { targetSeatNo: pl.seatNo })}
-                        className="mt-1 px-2 py-0.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[9px] font-black cursor-pointer"
-                      >
-                        Eject ({pl.votes})
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
+                  </>
+                );
+              })()}
             </div>
           )}
 
           {/* ===================== D. MIC GRAB KARAOKE STAGE ===================== */}
           {gs.activeGame === 'mic_grab' && gs.micGrab && (
-            <div className="rounded-2xl bg-gradient-to-b from-purple-700 via-fuchsia-800 to-indigo-950 p-4 space-y-4 border border-pink-400/40 relative overflow-hidden">
+            <div className="rounded-2xl bg-slate-950/60 backdrop-blur-sm p-4 space-y-4 border border-pink-400/25 relative overflow-hidden">
               {/* Top Singer Badge + Heart HP Meter */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="px-3 py-1 rounded-full bg-black/35 text-xs font-black text-pink-200 flex items-center gap-1.5">
@@ -809,6 +750,18 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 </div>
               </div>
 
+              {/* Singing Queue */}
+              {gs.micGrab.queue && gs.micGrab.queue.length > 0 && (
+                <div className="px-3 py-2 rounded-xl bg-black/30 border border-white/10 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-black text-amber-300">Next Queue:</span>
+                  {gs.micGrab.queue.map((q, idx) => (
+                    <span key={q.userId} className="px-2 py-0.5 rounded-full bg-purple-900/80 text-white font-bold">
+                      #{idx + 1} {q.fullName}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {/* Karaoke Actions */}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
@@ -824,6 +777,20 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                   className="btn-3d-emerald px-4 py-2 rounded-xl text-xs font-black text-white cursor-pointer"
                 >
                   🎤 Grab Mic
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onGameAction('mic:next_song')}
+                  className="btn-3d-dark px-3.5 py-2 rounded-xl text-xs font-black text-amber-300 cursor-pointer"
+                >
+                  🎵 Change Song
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onGameAction('mic:join_queue')}
+                  className="btn-3d-sapphire px-3.5 py-2 rounded-xl text-xs font-black text-white cursor-pointer"
+                >
+                  {gs.micGrab.queue.some((q) => q.userId === currentUserId) ? 'Leave Queue' : '🎟️ Join Queue'}
                 </button>
                 <button
                   type="button"
@@ -847,9 +814,25 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
           {gs.activeGame === 'gobang' && gs.gobang && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
-                  Black: <strong>{gs.gobang.players.B?.fullName || 'Waiting'}</strong> vs White:{' '}
-                  <strong>{gs.gobang.players.W?.fullName || 'Open Slot'}</strong>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-2.5 py-1 rounded-xl border font-black ${
+                      gs.status === 'playing' && gs.gobang.turn === 'B'
+                        ? 'bg-slate-800 border-amber-400 text-amber-300'
+                        : 'bg-slate-900 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    ● Black: {gs.gobang.players.B?.fullName || 'Waiting'}
+                  </span>
+                  <span
+                    className={`px-2.5 py-1 rounded-xl border font-black ${
+                      gs.status === 'playing' && gs.gobang.turn === 'W'
+                        ? 'bg-slate-100 border-amber-400 text-slate-950'
+                        : 'bg-slate-900 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    ○ White: {gs.gobang.players.W?.fullName || 'Open Slot'}
+                  </span>
                 </div>
                 {!gs.gobang.players.W && (
                   <div className="flex gap-2">
@@ -875,6 +858,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 <div className="grid grid-cols-11 gap-0.5 bg-amber-700/40 p-1 rounded-lg">
                   {gs.gobang.board.map((cell, idx) => {
                     const isWin = gs.gobang?.winningCells?.includes(idx);
+                    const isLast = gs.gobang?.lastMove === idx;
                     return (
                       <button
                         key={idx}
@@ -884,17 +868,17 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                           playTone(580, 0.05);
                           onGameAction('gobang:move', { cell: idx });
                         }}
-                        className={`aspect-square rounded-sm flex items-center justify-center bg-amber-200 hover:bg-amber-100 cursor-pointer ${
-                          isWin ? 'ring-2 ring-emerald-600' : ''
+                        className={`aspect-square rounded-sm flex items-center justify-center bg-amber-200 hover:bg-amber-100 cursor-pointer relative ${
+                          isWin ? 'ring-2 ring-emerald-600 bg-emerald-200' : ''
                         }`}
                       >
                         {cell && (
                           <span
-                            className={`w-[82%] h-[82%] rounded-full shadow-md ${
+                            className={`w-[82%] h-[82%] rounded-full shadow-md flex items-center justify-center ${
                               cell === 'B'
                                 ? 'bg-gradient-to-br from-slate-600 to-slate-950'
                                 : 'bg-gradient-to-br from-white to-slate-300 border border-slate-400'
-                            }`}
+                            } ${isLast ? 'ring-2 ring-amber-400' : ''}`}
                           />
                         )}
                       </button>
@@ -902,12 +886,25 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                   })}
                 </div>
               </div>
+
+              {gs.status === 'finished' && (
+                <div className="p-3 rounded-2xl bg-emerald-950/70 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-amber-300">🏆 {gs.summaryText}</span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('gobang')}
+                    className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    Play Rematch
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
           {/* ===================== F. BOMB CATS ===================== */}
           {gs.activeGame === 'bomb_cats' && gs.bombCats && (
-            <div className="rounded-2xl bg-gradient-to-b from-blue-700 via-indigo-800 to-slate-950 p-4 space-y-4 border border-sky-400/40">
+            <div className="rounded-2xl bg-slate-950/60 backdrop-blur-sm p-4 space-y-4 border border-rose-400/25">
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs font-black text-amber-300">
                   <span>💣 Bomb Fuse Danger Meter</span>
@@ -926,7 +923,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {gs.bombCats.players.map((pl, idx) => {
-                  const hasBomb = idx === gs.bombCats?.holderIndex && pl.alive;
+                  const hasBomb = idx === gs.bombCats?.holderIndex && pl.alive && gs.status === 'playing';
                   return (
                     <div
                       key={pl.userId}
@@ -950,7 +947,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
 
               {gs.status === 'playing' &&
                 gs.bombCats.players[gs.bombCats.holderIndex]?.userId === currentUserId && (
-                  <div className="flex items-center justify-center gap-3">
+                  <div className="flex flex-wrap items-center justify-center gap-3">
                     <button
                       type="button"
                       onClick={() => {
@@ -975,12 +972,25 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                     )}
                   </div>
                 )}
+
+              {gs.status === 'finished' && (
+                <div className="p-3 rounded-2xl bg-slate-950/80 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-amber-300">🏆 {gs.summaryText}</span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('bomb_cats')}
+                    className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    Play Again
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
           {/* ===================== G. OH MY CARD ===================== */}
           {gs.activeGame === 'oh_my_card' && gs.ohMyCard && (
-            <div className="rounded-2xl bg-gradient-to-b from-teal-700 via-cyan-800 to-slate-950 p-4 space-y-4 border border-cyan-400/40">
+            <div className="rounded-2xl bg-slate-950/60 backdrop-blur-sm p-4 space-y-4 border border-teal-400/25">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-amber-200">{gs.ohMyCard.lastAction}</span>
                 <div className="flex flex-wrap gap-1.5">
@@ -988,7 +998,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                     <span
                       key={pl.userId}
                       className={`px-2 py-0.5 rounded-full font-black ${
-                        i === gs.ohMyCard?.turnIndex
+                        i === gs.ohMyCard?.turnIndex && gs.status === 'playing'
                           ? 'bg-amber-400 text-slate-950'
                           : 'bg-black/40 text-white'
                       }`}
@@ -1037,7 +1047,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 return (
                   <div className="space-y-2">
                     <div className="text-xs font-black text-center text-cyan-200">
-                      Your Cards {myTurn ? '— Your Turn!' : '(Waiting...)'}
+                      Your Cards ({me.hand.length}) {gs.status === 'finished' ? '— Match Ended' : myTurn ? '— Your Turn!' : '(Waiting...)'}
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       {me.hand.map((card) => {
@@ -1076,6 +1086,19 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                   </div>
                 );
               })()}
+
+              {gs.status === 'finished' && (
+                <div className="p-3 rounded-2xl bg-slate-950/80 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-amber-300">🏆 {gs.summaryText}</span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('oh_my_card')}
+                    className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    Deal New Hand
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1106,9 +1129,15 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 )}
               </div>
 
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] font-bold text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                <span>⚡ Boost +2: Steps 7, 14, 21</span>
+                <span>🌀 Slip -2: Step 18</span>
+                <span>🎲 Roll 6: Bonus Turn</span>
+              </div>
+
               <div className="space-y-2">
                 {gs.dice.players.map((p, idx) => (
-                  <div key={p.userId} className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
+                  <div key={p.userId} className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
                     <div className="flex justify-between text-xs font-black">
                       <span style={{ color: p.color }}>
                         {p.fullName} {idx === gs.dice?.turnIndex && gs.status === 'playing' ? '🎲 (Turn)' : ''}
@@ -1117,7 +1146,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                         {p.position} / {gs.dice?.target} {p.lastRoll ? `(Last: 🎲${p.lastRoll})` : ''}
                       </span>
                     </div>
-                    <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="w-full h-3 rounded-full bg-slate-800 overflow-hidden relative">
                       <div
                         className="h-full rounded-full transition-all"
                         style={{
@@ -1146,12 +1175,47 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                     </button>
                   </div>
                 )}
+
+              {gs.status === 'finished' && (
+                <div className="p-3 rounded-2xl bg-emerald-950/70 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-amber-300">🏆 {gs.summaryText}</span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('ludo_dice')}
+                    className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    New Race
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
           {/* ===================== I. TIC-TAC-TOE ===================== */}
           {gs.activeGame === 'tic_tac_toe' && gs.ttt && (
             <div className="space-y-3 text-center">
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                <span
+                  className={`px-3 py-1 rounded-xl border font-black ${
+                    gs.status === 'playing' && gs.ttt.turn === 'X'
+                      ? 'bg-amber-400 text-slate-950 border-white'
+                      : 'bg-slate-900 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  ✕ {gs.ttt.players.X?.fullName || 'Player 1'}
+                </span>
+                <span className="text-slate-400 font-black">VS</span>
+                <span
+                  className={`px-3 py-1 rounded-xl border font-black ${
+                    gs.status === 'playing' && gs.ttt.turn === 'O'
+                      ? 'bg-sky-400 text-slate-950 border-white'
+                      : 'bg-slate-900 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  ◯ {gs.ttt.players.O?.fullName || 'Open Slot'}
+                </span>
+              </div>
+
               {!gs.ttt.players.O && (
                 <div className="flex justify-center gap-2">
                   <button
@@ -1191,12 +1255,43 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                   </button>
                 ))}
               </div>
+
+              {gs.status === 'finished' && (
+                <div className="p-3 rounded-2xl bg-slate-900 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-amber-300">{gs.summaryText}</span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('tic_tac_toe')}
+                    className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    Play Rematch
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
           {/* ===================== J. QUIZ BATTLE ===================== */}
           {gs.activeGame === 'quiz_battle' && gs.quiz && (
             <div className="space-y-3">
+              {/* Live Scoreboard Strip */}
+              {gs.quiz.scores && gs.quiz.scores.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {gs.quiz.scores.map((sc, i) => (
+                    <span
+                      key={sc.userId}
+                      className={`px-2.5 py-1 rounded-xl font-black border ${
+                        i === 0
+                          ? 'bg-amber-400/20 border-amber-400/60 text-amber-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-200'
+                      }`}
+                    >
+                      #{i + 1} {sc.fullName}: <span className="tabular-nums">{sc.score}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <div className="p-4 rounded-2xl bg-indigo-950/60 border border-indigo-400/40">
                 <div className="flex items-center justify-between gap-2 text-xs font-black text-amber-300 mb-1">
                   <span>
@@ -1210,29 +1305,60 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 </div>
                 <div className="text-sm sm:text-base font-black text-white">{gs.quiz.question}</div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {gs.quiz.options.map((opt, idx) => {
-                  const isReveal = gs.quiz?.revealCorrectIndex === idx;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={gs.status !== 'playing'}
-                      onClick={() => {
-                        playTone(620, 0.06);
-                        onGameAction('quiz:answer', { optionIndex: idx });
-                      }}
-                      className={`p-3 rounded-xl text-left text-xs sm:text-sm font-black border cursor-pointer transition ${
-                        isReveal
-                          ? 'bg-emerald-500 text-slate-950 border-white'
-                          : 'bg-slate-900 hover:bg-indigo-900/60 border-slate-700 text-white'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
+
+              {(() => {
+                const answered = gs.quiz.answeredThisRound.includes(currentUserId);
+                const myPick = quizPick?.questionId === gs.quiz.questionId ? quizPick.optionIndex : null;
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {gs.quiz.options.map((opt, idx) => {
+                      const isReveal = gs.quiz?.revealCorrectIndex === idx;
+                      const isMyWrongPick =
+                        gs.quiz?.revealCorrectIndex !== null &&
+                        gs.quiz?.revealCorrectIndex !== undefined &&
+                        myPick === idx &&
+                        myPick !== gs.quiz?.revealCorrectIndex;
+                      const isMyPendingPick = gs.quiz?.revealCorrectIndex === null && myPick === idx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={gs.status !== 'playing' || answered}
+                          onClick={() => {
+                            playTone(620, 0.06);
+                            setQuizPick({ questionId: gs.quiz!.questionId, optionIndex: idx });
+                            onGameAction('quiz:answer', { optionIndex: idx });
+                          }}
+                          className={`p-3 rounded-xl text-left text-xs sm:text-sm font-black border transition ${
+                            isReveal
+                              ? 'bg-emerald-500 text-slate-950 border-white'
+                              : isMyWrongPick
+                              ? 'bg-rose-600 text-white border-rose-300'
+                              : isMyPendingPick
+                              ? 'bg-indigo-600 text-white border-amber-300'
+                              : 'bg-slate-900 hover:bg-indigo-900/60 border-slate-700 text-white cursor-pointer disabled:opacity-70'
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              {gs.status === 'finished' && (
+                <div className="p-3.5 rounded-2xl bg-emerald-950/75 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-amber-300">🏆 {gs.summaryText}</span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('quiz_battle')}
+                    className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    Play New Quiz (5 Qs)
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1264,33 +1390,279 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 </div>
               </div>
 
+              {gs.colorArena.lastResult && (
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-amber-400/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-slate-200">
+                    Last Round #{gs.colorArena.lastResult.roundId} Result:
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full font-black uppercase ${
+                        gs.colorArena.lastResult.color === 'red'
+                          ? 'bg-rose-600 text-white'
+                          : gs.colorArena.lastResult.color === 'gold'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-emerald-600 text-white'
+                      }`}
+                    >
+                      {gs.colorArena.lastResult.color} · {gs.colorArena.lastResult.number}
+                    </span>
+                    <span className="text-emerald-300 font-bold">
+                      Payout: +{gs.colorArena.lastResult.totalPayoutCoins} 🪙
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-3 gap-2.5">
                 <button
                   type="button"
-                  onClick={() => onGameAction('color:bet', { choice: 'red', amount: betAmount })}
-                  className="py-3 rounded-xl bg-rose-600 hover:bg-rose-500 font-black text-xs text-white cursor-pointer"
+                  disabled={gs.status !== 'playing'}
+                  onClick={() => {
+                    playTone(580, 0.06);
+                    onGameAction('color:bet', { choice: 'red', amount: betAmount });
+                  }}
+                  className="py-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 font-black text-xs text-white cursor-pointer"
                 >
                   RED (2x)
                 </button>
                 <button
                   type="button"
-                  onClick={() => onGameAction('color:bet', { choice: 'gold', amount: betAmount })}
-                  className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 font-black text-xs text-slate-950 cursor-pointer"
+                  disabled={gs.status !== 'playing'}
+                  onClick={() => {
+                    playTone(720, 0.06);
+                    onGameAction('color:bet', { choice: 'gold', amount: betAmount });
+                  }}
+                  className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 font-black text-xs text-slate-950 cursor-pointer"
                 >
                   GOLD 0/5 (4x)
                 </button>
                 <button
                   type="button"
-                  onClick={() => onGameAction('color:bet', { choice: 'emerald', amount: betAmount })}
-                  className="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-black text-xs text-white cursor-pointer"
+                  disabled={gs.status !== 'playing'}
+                  onClick={() => {
+                    playTone(620, 0.06);
+                    onGameAction('color:bet', { choice: 'emerald', amount: betAmount });
+                  }}
+                  className="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black text-xs text-white cursor-pointer"
                 >
                   EMERALD (2x)
                 </button>
               </div>
+
+              {/* 0–9 Lucky Numbers (6x Payout) */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-black text-amber-300">Lucky Number Picks (6x Payout):</div>
+                <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
+                    const bgClass =
+                      num === 0 || num === 5
+                        ? 'bg-amber-500/85 text-slate-950 hover:bg-amber-400'
+                        : num % 2 === 0
+                        ? 'bg-rose-600/85 text-white hover:bg-rose-500'
+                        : 'bg-emerald-600/85 text-white hover:bg-emerald-500';
+                    return (
+                      <button
+                        key={num}
+                        type="button"
+                        disabled={gs.status !== 'playing'}
+                        onClick={() => {
+                          playTone(660, 0.05);
+                          onGameAction('color:bet', { choice: String(num), amount: betAmount });
+                        }}
+                        className={`py-2 rounded-xl font-black text-xs cursor-pointer disabled:opacity-45 transition ${bgClass}`}
+                      >
+                        {num}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Active Bets List */}
+              {gs.colorArena.bets.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
+                  <div className="text-[11px] font-black text-slate-400">
+                    Active Round Bets ({gs.colorArena.bets.length}):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {gs.colorArena.bets.map((b, i) => (
+                      <span key={`${b.userId}-${i}`} className="px-2 py-0.5 rounded-lg bg-slate-800 text-[11px] font-bold text-amber-200">
+                        {b.fullName}: {b.choice.toUpperCase()} (🪙{b.amount})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {gs.status === 'finished' && (
+                <div className="p-3 rounded-2xl bg-slate-900 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-amber-300">{gs.summaryText}</span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('color_arena')}
+                    className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    Start Next Round
+                  </button>
+                </div>
+              )}
             </div>
           )}
-        </>
-      )}
+
+          {/* ===================== L. TILE CONNECT LIVE ARENA ===================== */}
+          {gs.activeGame === 'tile_connect' && gs.tileConnect && (
+            <div className="rounded-2xl bg-slate-950/60 backdrop-blur-sm p-4 space-y-4 border border-violet-400/25">
+              {/* Live Multiplayer Scoreboard */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {gs.tileConnect.scores.map((sc, i) => (
+                    <span
+                      key={sc.userId}
+                      className={`px-2.5 py-1 rounded-xl font-black border tabular-nums ${
+                        sc.userId === currentUserId
+                          ? 'bg-amber-400/20 border-amber-400/60 text-amber-300'
+                          : i === 0
+                          ? 'bg-violet-500/20 border-violet-400/40 text-violet-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-200'
+                      }`}
+                    >
+                      {sc.fullName}: {sc.score} pts ({sc.pairs}/8)
+                    </span>
+                  ))}
+                </div>
+                <span className="text-[11px] font-bold text-violet-200">
+                  {gs.tileConnect.lastEvent}
+                </span>
+              </div>
+
+              {/* Clean High-Contrast 4x4 Tile Grid */}
+              <div className="grid grid-cols-4 gap-2.5 max-w-md mx-auto">
+                {gs.tileConnect.tiles.map((t, idx) => {
+                  const selected = gs.tileConnect?.selectedByUser?.[currentUserId] === idx;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      disabled={t.matched || gs.status !== 'playing'}
+                      onClick={() => {
+                        playTone(selected ? 340 : 560, 0.06);
+                        onGameAction('tile:pick', { index: idx });
+                      }}
+                      className={`h-16 sm:h-20 rounded-2xl text-3xl flex items-center justify-center transition cursor-pointer shadow-lg ${
+                        t.matched
+                          ? 'bg-emerald-500/15 border border-emerald-400/25 opacity-25 scale-90 cursor-default'
+                          : selected
+                          ? 'bg-amber-300 border-4 border-white scale-105 shadow-[0_0_20px_rgba(253,224,71,0.7)]'
+                          : 'bg-amber-50 hover:bg-white border-2 border-violet-300 active:scale-95'
+                      }`}
+                    >
+                      <span>{t.emoji}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {gs.status === 'finished' && (
+                <div className="p-3.5 rounded-2xl bg-emerald-950/75 border border-emerald-400/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-amber-300">🏆 {gs.summaryText}</span>
+                  <button
+                    type="button"
+                    onClick={() => onStartGame('tile_connect')}
+                    className="btn-3d-rainbow px-4 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                  >
+                    Play New Board
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ===================== M. REFLEX SPEED MATH LIVE ARENA ===================== */}
+          {gs.activeGame === 'reflex_math' && gs.reflexMath && (() => {
+            const rm = gs.reflexMath;
+            const myQ = rm.questionsByUser?.[currentUserId];
+            const myScore = rm.scores.find((s) => s.userId === currentUserId);
+            const left = secsLeft(rm.endsAt);
+            return (
+              <div className="rounded-2xl bg-slate-950/60 backdrop-blur-sm p-4 space-y-4 border border-sky-400/25">
+                {/* Live Leaderboard Race Strip */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-sky-200">{rm.lastEvent}</span>
+                    {gs.status === 'playing' && left !== null && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black tabular-nums">
+                        ⏱️ {left}s
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {rm.scores.slice(0, 3).map((sc, i) => (
+                      <div
+                        key={sc.userId}
+                        className={`p-2 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                          sc.userId === currentUserId
+                            ? 'bg-sky-500/20 border-sky-400/60 text-white'
+                            : 'bg-slate-900/90 border-slate-800 text-slate-200'
+                        }`}
+                      >
+                        <span className="font-black truncate">
+                          #{i + 1} {sc.fullName}
+                        </span>
+                        <span className="font-black text-amber-300 tabular-nums shrink-0">
+                          {sc.score} pts ({sc.correct}/{sc.total})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Server Question Deck */}
+                <div className="p-5 sm:p-6 rounded-2xl bg-slate-900/80 border border-white/15 text-center space-y-4">
+                  <div className="text-xs font-bold text-amber-300 tabular-nums">
+                    Your Score: {myScore?.score ?? 0} · Correct: {myScore?.correct ?? 0}/{myScore?.total ?? 0}
+                  </div>
+                  <div className="text-3xl sm:text-4xl font-black text-white play-keep-white tabular-nums">
+                    {myQ ? myQ.prompt : 'सवाल तैयार हो रहा है...'}
+                  </div>
+                  {myQ && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-w-md mx-auto">
+                      {myQ.options.map((opt, idx) => (
+                        <button
+                          key={`${myQ.questionId}-${idx}`}
+                          type="button"
+                          disabled={gs.status !== 'playing'}
+                          onClick={() => {
+                            playTone(680, 0.06);
+                            onGameAction('math:answer', { questionId: myQ.questionId, option: opt });
+                          }}
+                          className="btn-3d-silver py-3 rounded-xl font-black text-lg text-slate-950 cursor-pointer disabled:opacity-50 tabular-nums"
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {gs.status === 'finished' && (
+                    <div className="p-3.5 rounded-2xl bg-emerald-950/75 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-black text-amber-300">⚡ {gs.summaryText}</span>
+                      <button
+                        type="button"
+                        onClick={() => onStartGame('reflex_math')}
+                        className="btn-3d-rainbow px-4 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer"
+                      >
+                        Play Next Sprint
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+          </>
+        )}
+      </div>
     </div>
   );
 };

@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
+  Camera,
   CheckCircle2,
+  ChevronRight,
   Coins,
   Crown,
   Edit3,
   Gift,
   Heart,
   MessageCircle,
+  Plus,
   Sparkles,
   Trophy,
   X,
@@ -18,11 +21,13 @@ import {
   DailyTaskItem,
   GamerProgressClient,
   LeaderboardEntryClient,
+  MomentPostItem,
   PartyGiftMeta,
 } from '../../types/playHub';
 import { AvatarCharacter, DEFAULT_AVATAR } from './PlayArtworks';
 import { ConfettiBurst } from './ConfettiBurst';
 import { soundFx } from '../../utils/soundFx';
+import { getAuthHeaders } from '../../services/userService';
 
 interface PlayModalsProps {
   activeModal: 'ranking' | 'fun_card' | 'tasks' | 'partner_gifts' | 'profile' | null;
@@ -78,13 +83,59 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
   const [draftPreset, setDraftPreset] = useState<AvatarPreset>(
     playerStats?.avatarPreset || DEFAULT_AVATAR
   );
-  const [draftBio, setDraftBio] = useState(playerStats?.bio || 'Ready to play on IOIS PLAY INDIA!');
+  const [draftBio, setDraftBio] = useState(playerStats?.bio || 'Ready to play on IOIS GAMING INDIA!');
   const [draftPartner, setDraftPartner] = useState(playerStats?.partnerName || '');
   const [saving, setSaving] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [wheelDeg, setWheelDeg] = useState(0);
   const [spinResultText, setSpinResultText] = useState<string | null>(null);
   const [showConfetti, setShowConfetti] = useState(false);
+  const [profileMoments, setProfileMoments] = useState<MomentPostItem[]>([]);
+  const [showMomentForm, setShowMomentForm] = useState(false);
+  const [momentCaption, setMomentCaption] = useState('');
+  const [momentImgUrl, setMomentImgUrl] = useState('');
+  const [momentBusy, setMomentBusy] = useState(false);
+
+  useEffect(() => {
+    if (!activeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeModal, onClose]);
+
+  useEffect(() => {
+    if (activeModal === 'profile' && playerStats) {
+      setDraftPreset(playerStats.avatarPreset || DEFAULT_AVATAR);
+      setDraftBio(playerStats.bio || 'Ready to play on IOIS GAMING INDIA!');
+      setDraftPartner(playerStats.partnerName || '');
+    }
+    if (activeModal !== 'profile') {
+      setEditingAvatar(false);
+      setShowMomentForm(false);
+    }
+  }, [activeModal, playerStats]);
+
+  useEffect(() => {
+    if (activeModal !== 'profile') return;
+    const targetUid = (!selectedProfile || selectedProfile.userId === playerStats?.userId)
+      ? playerStats?.userId
+      : selectedProfile.userId;
+    if (!targetUid) return;
+    let active = true;
+    fetch(`/api/gaming/moments?userId=${encodeURIComponent(targetUid)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (active && d?.success && Array.isArray(d.moments)) {
+          setProfileMoments(d.moments);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeModal, selectedProfile?.userId, playerStats?.userId]);
 
   if (!activeModal) return null;
 
@@ -135,11 +186,11 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
         photoUrl: playerStats?.photoUrl,
         level: playerStats?.level || 1,
         rankTitle: playerStats?.rankTitle || 'Rookie Gamer',
-        xp: playerStats?.xp || 50,
-        coins: playerStats?.coins || 120,
+        xp: playerStats?.xp ?? 0,
+        coins: playerStats?.coins ?? 0,
         wins: playerStats?.wins || 0,
         avatarPreset: playerStats?.avatarPreset || DEFAULT_AVATAR,
-        bio: playerStats?.bio || 'Playing live on IOIS PLAY INDIA!',
+        bio: playerStats?.bio || 'Playing live on IOIS GAMING INDIA!',
         partnerName: playerStats?.partnerName,
         partnerDays: playerStats?.partnerDays || 1,
       }
@@ -168,7 +219,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
             <h3 className="text-sm sm:text-base font-black text-white play-keep-white truncate">
-              {activeModal === 'ranking' && 'IOIS PLAY INDIA — Top Champions'}
+              {activeModal === 'ranking' && 'IOIS GAMING INDIA — Top Champions'}
               {activeModal === 'fun_card' && 'IOIS Fun Cards & Growth Badges'}
               {activeModal === 'tasks' && 'Daily Missions & Coin Rewards'}
               {activeModal === 'partner_gifts' && 'Partner Showcase & Gift Vault'}
@@ -227,7 +278,8 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                   <div className="text-right shrink-0 tabular-nums">
                     <div className="text-xs font-black text-emerald-300">{entry.xp} XP</div>
                     <div className="text-[11px] text-amber-300 font-bold">
-                      {entry.wins} Wins · 🪙 {entry.coins}
+                      {entry.wins} Wins
+                      {entry.userId === playerStats?.userId ? ` · 🪙 ${playerStats?.coins ?? 0}` : ''}
                     </div>
                   </div>
                 </div>
@@ -251,22 +303,23 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                       रोज़ लॉगिन पर +45 XP और स्ट्रीक बोनस Coins पाएं
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!canDailyCheckIn}
-                    onClick={() => {
-                      soundFx.coin();
-                      triggerCelebration();
-                      onDailyCheckIn();
-                    }}
-                    className={`px-3.5 py-2 rounded-xl font-black text-xs whitespace-nowrap shrink-0 cursor-pointer ${
-                      canDailyCheckIn
-                        ? 'btn-3d-gold text-slate-950'
-                        : 'bg-white/20 text-white/80 cursor-not-allowed'
-                    }`}
-                  >
-                    {canDailyCheckIn ? 'Check-In Now' : 'Claimed ✓'}
-                  </button>
+                  {canDailyCheckIn ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFx.coin();
+                        triggerCelebration();
+                        onDailyCheckIn();
+                      }}
+                      className="px-3.5 py-2 rounded-xl font-black text-xs whitespace-nowrap shrink-0 cursor-pointer btn-3d-gold text-slate-950"
+                    >
+                      Check-In Now
+                    </button>
+                  ) : (
+                    <span className="px-3 py-1.5 rounded-xl bg-white/15 text-emerald-100 font-black text-[11px] whitespace-nowrap shrink-0">
+                      आज का बोनस क्रेडिट ✓
+                    </span>
+                  )}
                 </div>
 
                 {/* 7-Day Streak Visual Calendar */}
@@ -415,7 +468,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-xs uppercase font-black tracking-wider text-amber-200 play-keep-white">
-                      IOIS PLAY INDIA OFFICIAL PASS
+                      IOIS GAMING INDIA OFFICIAL PASS
                     </div>
                     <div className="text-xl font-black text-white play-keep-white mt-0.5">
                       {playerStats?.fullName || 'Guest Gamer'}
@@ -434,11 +487,11 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                 <div className="grid grid-cols-3 gap-2 mt-4 text-center">
                   <div className="p-2 rounded-xl bg-black/25">
                     <div className="text-[10px] text-white/80 play-keep-white">Total XP</div>
-                    <div className="text-sm font-black text-amber-300 tabular-nums">{playerStats?.xp || 50}</div>
+                    <div className="text-sm font-black text-amber-300 tabular-nums">{playerStats?.xp ?? 0}</div>
                   </div>
                   <div className="p-2 rounded-xl bg-black/25">
                     <div className="text-[10px] text-white/80 play-keep-white">Coins</div>
-                    <div className="text-sm font-black text-yellow-300 tabular-nums">{playerStats?.coins || 120}</div>
+                    <div className="text-sm font-black text-yellow-300 tabular-nums">{playerStats?.coins ?? 0}</div>
                   </div>
                   <div className="p-2 rounded-xl bg-black/25">
                     <div className="text-[10px] text-white/80 play-keep-white">Victories</div>
@@ -687,7 +740,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <div className="text-lg font-black text-white">{shownProfile.fullName}</div>
-                      <div className="flex items-center gap-2 mt-0.5">
+                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                         <span className="px-2 py-0.5 rounded-md bg-orange-500 text-white font-black text-[11px]">
                           Lv.{shownProfile.level}
                         </span>
@@ -696,18 +749,31 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                     </div>
                     <div className="text-right text-xs text-slate-400">
                       <div>ID: {shownProfile.userId}</div>
-                      <div className="text-emerald-300 font-bold">India · IOIS Club</div>
+                      <div className="text-emerald-300 font-bold">🇮🇳 India · IOIS Gaming</div>
                     </div>
+                  </div>
+
+                  {/* Rich Gamer Achievement Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-[10px] font-black text-slate-950 shadow-sm">
+                      ⚡ Shining King
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 text-[10px] font-black text-white shadow-sm">
+                      💎 Popular Idol
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[10px] font-black text-white shadow-sm">
+                      👁️ All Eyes On
+                    </span>
                   </div>
 
                   <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800">
                     <div className="text-[11px] font-bold text-slate-400">Signature</div>
                     <div className="text-xs sm:text-sm text-white mt-0.5">
-                      {shownProfile.bio || 'Ready to play, sing & vibe on IOIS PLAY INDIA!'}
+                      {shownProfile.bio || 'Ready to play, sing & vibe on IOIS GAMING INDIA!'}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className={`grid ${isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-2 text-center`}>
                     <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                       <div className="text-[11px] text-slate-400">XP</div>
                       <div className="text-sm font-black text-emerald-300 tabular-nums">{shownProfile.xp}</div>
@@ -716,11 +782,163 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                       <div className="text-[11px] text-slate-400">Wins</div>
                       <div className="text-sm font-black text-amber-300 tabular-nums">{shownProfile.wins}</div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <div className="text-[11px] text-slate-400">Coins</div>
-                      <div className="text-sm font-black text-yellow-300 tabular-nums">🪙 {shownProfile.coins}</div>
-                    </div>
+                    {isOwnProfile && (
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                        <div className="text-[11px] text-slate-400">Coins</div>
+                        <div className="text-sm font-black text-yellow-300 tabular-nums">🪙 {playerStats?.coins ?? 0}</div>
+                      </div>
+                    )}
                   </div>
+
+                  {/* Moments Gallery Strip */}
+                  <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-black text-white flex items-center gap-1.5">
+                        <Camera className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>Moments {profileMoments.length}</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      </div>
+                      {isOwnProfile && (
+                        <button
+                          type="button"
+                          onClick={() => setShowMomentForm((v) => !v)}
+                          className="px-2.5 py-1 rounded-full bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-[10px] font-black text-cyan-200 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{showMomentForm ? 'Close' : 'Add Moment'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {isOwnProfile && showMomentForm && (
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 space-y-2">
+                        <input
+                          type="text"
+                          value={momentCaption}
+                          onChange={(e) => setMomentCaption(e.target.value)}
+                          placeholder="कोई नया गेमिंग मोमेंट लिखें..."
+                          maxLength={140}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                        />
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="url"
+                            value={momentImgUrl}
+                            onChange={(e) => setMomentImgUrl(e.target.value)}
+                            placeholder="Photo URL (https://... optional)"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={momentBusy || (!momentCaption.trim() && !momentImgUrl.trim())}
+                            onClick={async () => {
+                              if (!playerStats?.userId) return;
+                              setMomentBusy(true);
+                              try {
+                                const res = await fetch('/api/gaming/moments', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+                                  credentials: 'include',
+                                  body: JSON.stringify({
+                                    userId: playerStats.userId,
+                                    caption: momentCaption.trim(),
+                                    imageUrl: momentImgUrl.trim() || undefined,
+                                  }),
+                                });
+                                const data = await res.json();
+                                if (data?.success && Array.isArray(data.moments)) {
+                                  setProfileMoments(data.moments);
+                                  setMomentCaption('');
+                                  setMomentImgUrl('');
+                                  setShowMomentForm(false);
+                                  soundFx.pop();
+                                }
+                              } finally {
+                                setMomentBusy(false);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-xs cursor-pointer"
+                          >
+                            {momentBusy ? '...' : 'Post'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {profileMoments.length === 0 ? (
+                      <div className="text-[11px] text-slate-400">
+                        {isOwnProfile
+                          ? 'अपना पहला गेमिंग मोमेंट फोटो या पोस्ट अभी जोड़ें!'
+                          : 'इस खिलाड़ी के अभी कोई Moments पोस्ट नहीं हैं।'}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-4 gap-2">
+                        {profileMoments.slice(0, 4).map((m) => (
+                          <div
+                            key={m.id}
+                            className="aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-indigo-900 to-slate-800 border border-slate-700 relative flex items-center justify-center p-1.5 text-center"
+                            title={m.caption}
+                          >
+                            {m.imageUrl ? (
+                              <img src={m.imageUrl} alt={m.caption} className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-[10px] font-bold text-slate-100 line-clamp-3 leading-tight">
+                                {m.caption}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Gift Wall Summary */}
+                  {(() => {
+                    const summary: Array<{ giftId: string; giftLabel: string; giftIcon: string; count: number }> =
+                      !isOwnProfile && selectedProfile?.giftsSummary?.length
+                        ? selectedProfile.giftsSummary
+                        : (() => {
+                            const counts = new Map<string, { giftId: string; giftLabel: string; giftIcon: string; count: number }>();
+                            (playerStats?.giftsReceived || []).forEach((g) => {
+                              const cur = counts.get(g.giftId) || {
+                                giftId: g.giftId,
+                                giftLabel: g.giftLabel,
+                                giftIcon: g.giftIcon,
+                                count: 0,
+                              };
+                              cur.count += 1;
+                              counts.set(g.giftId, cur);
+                            });
+                            return Array.from(counts.values());
+                          })();
+                    return (
+                      <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div className="text-xs font-black text-white flex items-center gap-1.5">
+                            <Gift className="w-3.5 h-3.5 text-pink-400" />
+                            <span>Gift Wall</span>
+                          </div>
+                          <span className="text-[10px] font-bold text-slate-400">
+                            {summary.reduce((acc, g) => acc + g.count, 0)} Gifts
+                          </span>
+                        </div>
+                        {summary.length === 0 ? (
+                          <div className="text-[11px] text-slate-400">
+                            पार्टी रूम में मिले गिफ्ट्स यहाँ काउंट (x1, x4, x6) के साथ दिखेंगे!
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-4 gap-2 text-center">
+                            {summary.slice(0, 4).map((g) => (
+                              <div key={g.giftId} className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                                <div className="text-xl leading-none">{g.giftIcon}</div>
+                                <div className="text-[10px] font-black text-amber-300 mt-1">x{g.count}</div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
                     <button

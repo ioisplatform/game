@@ -51,6 +51,8 @@ import {
 } from 'lucide-react';
 import { IoisOfficialLogo } from './IoisOfficialLogo';
 import { getProfileFrameById, PROFILE_FRAMES, ProfileFrameDefinition } from '../data/profileFramesData';
+import { PRESET_AVATARS, MASKED_PRIVACY_AVATAR_SVG, getSafeAvatarUrl } from '../utils/defaultAvatar';
+import { updateUserProfileAsync } from '../services/userService';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -67,15 +69,6 @@ export type CardOrientation = 'landscape' | 'portrait';
 export type CardSide = 'front' | 'back' | 'both';
 export type QrMode = 'referral' | 'custom_url' | 'custom_image';
 export type PrivacyMode = 'public' | 'private';
-
-const PRESET_AVATARS = [
-  { id: '1', label: 'Pro Male 1', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80' },
-  { id: '2', label: 'Pro Male 2', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80' },
-  { id: '3', label: 'Pro Female 1', url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80' },
-  { id: '4', label: 'Pro Female 2', url: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=300&auto=format&fit=crop&q=80' },
-  { id: '5', label: 'Student Male', url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80' },
-  { id: '6', label: 'Student Female', url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=300&auto=format&fit=crop&q=80' },
-];
 
 export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
   currentUser,
@@ -145,42 +138,25 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
   const [downloadFormatLabel, setDownloadFormatLabel] = useState<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // 5. 3D Live Profile Frame for ID Card
-  const [activeCardFrameId, setActiveCardFrameId] = useState<string>(() => {
-    if (typeof window !== 'undefined' && displayUser?.userId) {
-      const stored = localStorage.getItem(`iois_user_frame_${displayUser.userId}`);
-      if (stored) return stored;
-    }
-    return displayUser?.profileFrameId || 'iois-spinning-orbit-rainbow';
-  });
+  // 5. 3D Live Profile Frame for ID Card (Synced directly with UserProfile — zero localStorage)
+  const [activeCardFrameId, setActiveCardFrameId] = useState<string>(
+    () => displayUser?.profileFrameId || 'iois-spinning-orbit-rainbow'
+  );
 
   useEffect(() => {
-    const syncFrame = () => {
-      if (typeof window !== 'undefined' && displayUser?.userId) {
-        const stored = localStorage.getItem(`iois_user_frame_${displayUser.userId}`);
-        if (stored) {
-          setActiveCardFrameId(stored);
-          return;
-        }
-      }
-      setActiveCardFrameId(displayUser?.profileFrameId || 'iois-spinning-orbit-rainbow');
-    };
-    syncFrame();
-    window.addEventListener('iois_user_frame_updated', syncFrame);
-    return () => window.removeEventListener('iois_user_frame_updated', syncFrame);
+    setActiveCardFrameId(displayUser?.profileFrameId || 'iois-spinning-orbit-rainbow');
   }, [displayUser?.userId, displayUser?.profileFrameId]);
 
   const activeFrameDef = getProfileFrameById(activeCardFrameId);
 
   const handleSelectCardFrame = (frameId: string) => {
     setActiveCardFrameId(frameId);
-    if (typeof window !== 'undefined' && displayUser?.userId) {
-      localStorage.setItem(`iois_user_frame_${displayUser.userId}`, frameId);
-      window.dispatchEvent(new Event('iois_user_frame_updated'));
-      const f = getProfileFrameById(frameId);
-      setToastMessage(`3D लाइव फ्रेम "${f.nameHi}" ID कार्ड पर लागू हो गया!`);
-      setTimeout(() => setToastMessage(null), 3500);
+    if (isCardOwner && currentUser) {
+      void updateUserProfileAsync({ ...currentUser, profileFrameId: frameId }).catch(() => {});
     }
+    const f = getProfileFrameById(frameId);
+    setToastMessage(`3D लाइव फ्रेम "${f.nameHi}" ID कार्ड पर लागू हो गया!`);
+    setTimeout(() => setToastMessage(null), 3500);
   };
 
   const cardRef = useRef<HTMLDivElement>(null);
@@ -298,15 +274,14 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
   }, [targetUser, isSponsorPreview]);
 
   // Real Privacy Masking Logic:
-  // User's real uploaded photo, real full name, username, and plan are PUBLIC by default!
-  // Only sensitive personal info (Mobile number, Email address, UPI ID) are MASKED by default!
-  // Card owner has full freedom to customize privacy settings in their dashboard.
+  // Full Name, @Username, and User ID are clearly visible by default.
+  // Photo, Plan, Location, Mobile, Email, and UPI stay strictly masked unless owner explicitly enables them.
   const privacySettings = {
     showFullName: displayUser?.privacySettings?.showFullName ?? true,
     showUsername: displayUser?.privacySettings?.showUsername ?? true,
-    showPhoto: displayUser?.privacySettings?.showPhoto ?? true,
-    showPlan: displayUser?.privacySettings?.showPlan ?? true,
-    showLocation: displayUser?.privacySettings?.showLocation ?? true,
+    showPhoto: displayUser?.privacySettings?.showPhoto ?? false,
+    showPlan: displayUser?.privacySettings?.showPlan ?? false,
+    showLocation: displayUser?.privacySettings?.showLocation ?? false,
     showMobile: displayUser?.privacySettings?.showMobile ?? false,
     showEmail: displayUser?.privacySettings?.showEmail ?? false,
     showUpi: displayUser?.privacySettings?.showUpi ?? false,
@@ -315,16 +290,17 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
   const effectiveShowFullName = isCardOwner ? (privacyMode === 'private' || privacySettings.showFullName) : privacySettings.showFullName;
   const effectiveShowUsername = isCardOwner ? (privacyMode === 'private' || privacySettings.showUsername) : privacySettings.showUsername;
   const effectiveShowPhoto = isCardOwner ? (privacyMode === 'private' || privacySettings.showPhoto) : privacySettings.showPhoto;
+  const effectiveShowPlan = isCardOwner ? (privacyMode === 'private' || privacySettings.showPlan) : privacySettings.showPlan;
   const effectiveShowLocation = isCardOwner ? (privacyMode === 'private' || privacySettings.showLocation) : privacySettings.showLocation;
   const effectiveShowMobile = isCardOwner ? (privacyMode === 'private' || privacySettings.showMobile) : (isSponsorPreview ? false : privacySettings.showMobile);
   const effectiveShowEmail = isCardOwner ? (privacyMode === 'private' || privacySettings.showEmail) : (isSponsorPreview ? false : privacySettings.showEmail);
   const effectiveShowUpi = isCardOwner ? (privacyMode === 'private' || privacySettings.showUpi) : (isSponsorPreview ? false : privacySettings.showUpi);
 
-  // Real user uploaded photo (displayed authentically on card)
+  // Real user uploaded photo or masked shield avatar
   const rawPhoto = (displayUser?.photoUrl || photoUrl || '').trim();
   const displayPhoto = effectiveShowPhoto
-    ? (rawPhoto || PRESET_AVATARS[0].url)
-    : PRESET_AVATARS[0].url;
+    ? getSafeAvatarUrl(rawPhoto, PRESET_AVATARS[0].url)
+    : MASKED_PRIVACY_AVATAR_SVG;
 
   // Real full name
   const rawName = (displayUser?.fullName || fullName || 'आधिकारिक सदस्य').trim();
@@ -348,7 +324,12 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
 
   const displayBlood = isCardOwner && privacyMode === 'private' ? bloodGroup : '**';
   const displayDob = isCardOwner && privacyMode === 'private' ? dob : '**/**/****';
-  const displayState = effectiveShowLocation ? (displayUser?.state || stateRegion || 'बिहार (IN)') : 'भारत (सुरक्षित)';
+  const displayState = effectiveShowLocation ? (displayUser?.state || stateRegion || 'बिहार (IN)') : 'गोपनीय (सुरक्षित)';
+  const planBadgeLabel = effectiveShowPlan
+    ? selectedPlan.id === 0
+      ? `FREE GAMER: ${selectedPlan.name} (₹0)`
+      : `Plan 0${selectedPlan.id}: ${selectedPlan.name} (₹${selectedPlan.price})`
+    : '🔒 गोपनीय प्लान (Protected)';
 
   // Photo Upload Handler
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -592,10 +573,9 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
     }
   };
 
-  const handleShareWhatsApp = () => {
-    const shareText = `🇮🇳 *भारतीय ऑनलाइन शिक्षा एवं स्वावलंबन मिशन (IOIS)* 📚\n\nमेरा आधिकारिक डिजिटल ID कार्ड: *${fullName}* (User ID: *${memberId}*)\n\n👉 *मेरे स्पॉन्सर कोड से सीधे जुड़ें व रजिस्टर करें:*\n${defaultReferralUrl}\n\n🏷️ *Sponsor ID:* ${memberId}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank');
-  };
+  const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(
+    `🇮🇳 *भारतीय ऑनलाइन शिक्षा एवं स्वावलंबन मिशन (IOIS)* 📚\n\nमेरा आधिकारिक डिजिटल ID कार्ड: *${fullName}* (User ID: *${memberId}*)\n\n👉 *मेरे स्पॉन्सर कोड से सीधे जुड़ें व रजिस्टर करें:*\n${defaultReferralUrl}\n\n🏷️ *Sponsor ID:* ${memberId}`
+  )}`;
 
   // Authentic IOIS Themes (Genuine Digital Network styling, never fake government seals)
   const getThemeClasses = () => {
@@ -682,7 +662,7 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
         <div>{`★ SPONSOR: ${cardWatermarkId} ★ IOIS OFFICIAL DIGITAL IDENTITY ★ ${cardWatermarkId} ★ 256-BIT ENCRYPTED ★`}</div>
         <div>{`★ SPONSOR CODE: ${cardWatermarkId} ★ AUTHENTIC RESIDENT PASS ★ SPONSOR: ${cardWatermarkId} ★`}</div>
         <div>{`★ ${cardWatermarkId} ★ SECURE VERIFICATION SEAL ★ ${cardWatermarkId} ★ SWAVALAMBAN NETWORK ★`}</div>
-        <div>{`★ VERIFIED SPONSOR ID: ${cardWatermarkId} ★ PLAN 0${selectedPlan.id} ★ ${cardWatermarkId} ★`}</div>
+        <div>{`★ VERIFIED SPONSOR ID: ${cardWatermarkId} ★ ${selectedPlan.id === 0 ? 'FREE GAMER' : `PLAN 0${selectedPlan.id}`} ★ ${cardWatermarkId} ★`}</div>
         <div>{`★ ${cardWatermarkId} ★ IOIS 2026 DIGITAL PLATFORM ★ ${cardWatermarkId} ★ 256-BIT ENCRYPTED ★`}</div>
       </div>
 
@@ -852,9 +832,7 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (typeof window !== 'undefined') {
-                        localStorage.setItem('iois_prefill_custom_username', rejectedSponsorInput.toLowerCase());
-                      }
+                      navigator.clipboard?.writeText(rejectedSponsorInput.toLowerCase()).catch(() => {});
                       onOpenRegister();
                     }}
                     className="w-full py-2 px-3 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 text-slate-950 font-black text-[11px] transition cursor-pointer shadow flex items-center justify-center gap-1.5"
@@ -1530,7 +1508,7 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
                           <div className="flex items-center justify-between gap-1 pt-0.5">
                             <span className={`inline-flex items-center gap-1 text-[8px] font-black px-2 py-0.5 rounded-md ${themeStyle.tagBg} truncate`}>
                               <Award className="w-2.5 h-2.5 text-amber-400 shrink-0" />
-                              <span>Plan 0{selectedPlan.id}: {selectedPlan.name} (₹{selectedPlan.price})</span>
+                              <span>{planBadgeLabel}</span>
                             </span>
 
                             <div className={`w-7 h-4.5 rounded-md bg-gradient-to-tr ${themeStyle.chipBg} p-0.5 shadow shrink-0 flex items-center justify-center`}>
@@ -1740,7 +1718,7 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
                         {/* Plan Badge */}
                         <span className={`inline-flex items-center gap-1 text-[8.5px] font-black px-2.5 py-0.5 rounded-full ${themeStyle.tagBg}`}>
                           <Award className="w-3 h-3 text-amber-400" />
-                          <span>Plan 0{selectedPlan.id}: {selectedPlan.name}</span>
+                          <span>{effectiveShowPlan ? (selectedPlan.id === 0 ? `FREE GAMER: ${selectedPlan.name}` : `Plan 0${selectedPlan.id}: ${selectedPlan.name}`) : '🔒 गोपनीय प्लान'}</span>
                         </span>
 
                         {/* Quick Meta Grid */}
@@ -1910,14 +1888,15 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
 
                 {/* Auxiliary Tools: Print, WhatsApp & Share */}
                 <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={handleShareWhatsApp}
+                  <a
+                    href={whatsappShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 transition cursor-pointer shadow-md active:scale-95"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     <span>WhatsApp पर शेयर</span>
-                  </button>
+                  </a>
 
                   <button
                     type="button"

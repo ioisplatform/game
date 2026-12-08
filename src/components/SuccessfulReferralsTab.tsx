@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { UserProfile } from '../types';
 import { PLANS } from '../data/plansData';
 import { DownlineMemberInfo, getAllDownlinesRecursive } from '../services/userService';
+import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
 import {
   Award,
   Calendar,
@@ -17,8 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 
-const FALLBACK_AVATAR =
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80';
+const FALLBACK_AVATAR = DEFAULT_AVATAR_SVG;
 
 interface SuccessfulReferralsTabProps {
   user: UserProfile;
