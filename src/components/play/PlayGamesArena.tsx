@@ -30,6 +30,7 @@ import {
   PartyRoomDetailClient,
 } from '../../types/playHub';
 import { AvatarCharacter, GameArenaBackdrop } from './PlayArtworks';
+import { KbcGameStage } from './KbcGameStage';
 
 interface PlayGamesArenaProps {
   room: PartyRoomDetailClient;
@@ -45,6 +46,8 @@ interface PlayGamesArenaProps {
   onDrawControl: (cmd: 'draw:undo' | 'draw:clear') => void;
   onSendGift: (giftId: string) => void;
   onSoloReward?: (gameId: 'tile_connect' | 'reflex_math', score: number) => Promise<void>;
+  onTakeSeat?: (seatIndex: number) => void;
+  onLeaveSeat?: () => void;
 }
 
 import { soundFx } from '../../utils/soundFx';
@@ -67,6 +70,8 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
   onSendDrawStroke,
   onDrawControl,
   onSendGift,
+  onTakeSeat,
+  onLeaveSeat,
 }) => {
   const gs = room.gameState;
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -207,6 +212,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 {activeTabGame === 'color_arena' && 'Color & Number Virtual Coins Arena'}
                 {activeTabGame === 'tile_connect' && 'Tile Connect — Live Pair Race'}
                 {activeTabGame === 'reflex_math' && 'Speed Math — 25s Live Sprint'}
+                {activeTabGame === 'kbc_crorepati' && 'कौन बनेगा IOIS COINS WINNER 🏆 (3D Live Studio)'}
               </span>
             </div>
             {isSelectedRoomGameActive && gs.summaryText && (
@@ -1660,6 +1666,20 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
               </div>
             );
           })()}
+
+          {gs.activeGame === 'kbc_crorepati' && gs.kbc && (
+            <KbcGameStage
+              kbc={gs.kbc}
+              seats={room.seats}
+              status={gs.status}
+              round={gs.round}
+              currentUserId={currentUserId}
+              onGameAction={onGameAction}
+              onStartNewGame={() => onStartGame('kbc_crorepati')}
+              onTakeSeat={onTakeSeat}
+              onLeaveSeat={onLeaveSeat}
+            />
+          )}
           </>
         )}
       </div>

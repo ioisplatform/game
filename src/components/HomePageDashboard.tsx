@@ -165,6 +165,7 @@ const EXTRA_GAMES: Array<{ id: PartyGameId; label: string; roomId: string }> = [
   { id: 'color_arena', label: 'Color Arena', roomId: 'club-cinema-royal' },
   { id: 'tic_tac_toe', label: 'Tic-Tac-Toe', roomId: 'club-official-voice' },
   { id: 'reflex_math', label: 'Speed Math', roomId: 'club-official-voice' },
+  { id: 'kbc_crorepati', label: 'कौन बनेगा IOIS COINS WINNER 🏆', roomId: 'club-kbc-hotseat' },
 ];
 
 const GAME_NAME_MAP: Record<string, string> = {
@@ -181,6 +182,7 @@ const GAME_NAME_MAP: Record<string, string> = {
   color_arena: 'Color Arena',
   tic_tac_toe: 'Tic-Tac-Toe',
   reflex_math: 'Speed Math',
+  kbc_crorepati: 'कौन बनेगा IOIS COINS WINNER 🏆',
 };
 
 export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
@@ -732,30 +734,56 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
           })}
         </div>
 
-        {/* Full-Width Featured Banner: Who's the Spy */}
-        <button
-          type="button"
-          onClick={() => handleOpenGame('whos_spy', "Who's the Spy", 'club-spy-werewolf')}
-          className="group relative w-full overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-5 bg-gradient-to-r from-sky-400 via-sky-500 to-blue-600 text-white text-left shadow-lg hover:brightness-105 active:scale-[0.99] transition cursor-pointer flex items-center justify-between gap-3 border-2 border-amber-200/70"
-        >
-          <div className="space-y-1 z-10">
-            <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider">
-              LIVE MULTIPLAYER
-              {(liveCatalog.activeByGame?.whos_spy?.activePlayers || 0) > 0
-                ? ` · ${liveCatalog.activeByGame.whos_spy.activePlayers} PLAYING`
-                : ''}
-            </span>
-            <h3 className="text-xl sm:text-2xl font-black tracking-tight drop-shadow">
-              Who&apos;s the Spy
-            </h3>
-            <p className="text-xs text-sky-50 font-semibold">
-              Secret Words, Clues &amp; Catch the Undercover Spy
-            </p>
-          </div>
-          <div className="shrink-0 z-10 group-hover:scale-110 transition">
-            <GameCardArtwork gameId="whos_spy" className="!w-16 !h-16 sm:!w-20 sm:!h-20" />
-          </div>
-        </button>
+        {/* Dual Featured Live Shows: Who's the Spy & KBC ₹7 Crore */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => handleOpenGame('whos_spy', "Who's the Spy", 'club-spy-werewolf')}
+            className="group relative w-full overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-5 bg-gradient-to-r from-sky-400 via-sky-500 to-blue-600 text-white text-left shadow-lg hover:brightness-105 active:scale-[0.99] transition cursor-pointer flex items-center justify-between gap-3 border-2 border-amber-200/70"
+          >
+            <div className="space-y-1 z-10 min-w-0">
+              <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider">
+                LIVE MULTIPLAYER
+                {(liveCatalog.activeByGame?.whos_spy?.activePlayers || 0) > 0
+                  ? ` · ${liveCatalog.activeByGame.whos_spy.activePlayers} PLAYING`
+                  : ''}
+              </span>
+              <h3 className="text-xl sm:text-2xl font-black tracking-tight drop-shadow truncate">
+                Who&apos;s the Spy
+              </h3>
+              <p className="text-xs text-sky-50 font-semibold truncate">
+                Secret Words, Clues &amp; Catch the Undercover Spy
+              </p>
+            </div>
+            <div className="shrink-0 z-10 group-hover:scale-110 transition">
+              <GameCardArtwork gameId="whos_spy" className="!w-16 !h-16 sm:!w-20 sm:!h-20" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleOpenGame('kbc_crorepati', 'कौन बनेगा IOIS COINS WINNER 🏆', 'club-kbc-hotseat')}
+            className="group relative w-full overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-5 bg-gradient-to-r from-[#0b1546] via-indigo-900 to-amber-700 text-white text-left shadow-lg hover:brightness-110 active:scale-[0.99] transition cursor-pointer flex items-center justify-between gap-3 border-2 border-amber-300/80"
+          >
+            <div className="space-y-1 z-10 min-w-0">
+              <span className="inline-block px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black uppercase tracking-wider">
+                3D VOICE STUDIO · LIVE GK API
+                {(liveCatalog.activeByGame?.kbc_crorepati?.activePlayers || 0) > 0
+                  ? ` · ${liveCatalog.activeByGame.kbc_crorepati.activePlayers} LIVE`
+                  : ''}
+              </span>
+              <h3 className="text-lg sm:text-xl font-black tracking-tight text-amber-200 drop-shadow truncate">
+                कौन बनेगा IOIS COINS WINNER 🏆
+              </h3>
+              <p className="text-xs text-indigo-100 font-semibold truncate">
+                कंप्यूटर महाशय, 3D Seat Grab व Live Coins Q&amp;A
+              </p>
+            </div>
+            <div className="shrink-0 z-10 group-hover:scale-110 transition">
+              <GameCardArtwork gameId="kbc_crorepati" className="!w-16 !h-16 sm:!w-20 sm:!h-20" />
+            </div>
+          </button>
+        </div>
 
         {/* Vibrant 2-Col / 4-Col Desktop Game Cards Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">

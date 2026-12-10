@@ -107,4 +107,26 @@ export const soundFx = {
   tone(freq = 540, duration = 0.08, type: OscillatorType = 'sine') {
     playNote(freq, duration, 0, type, 0.08);
   },
+  kbcIntro() {
+    playNote(293.66, 0.16, 0, 'triangle', 0.09);
+    playNote(369.99, 0.16, 0.14, 'triangle', 0.09);
+    playNote(440.0, 0.2, 0.28, 'triangle', 0.1);
+    playNote(587.33, 0.42, 0.46, 'sine', 0.12);
+  },
+  kbcLock() {
+    playNote(196.0, 0.14, 0, 'triangle', 0.09);
+    playNote(246.94, 0.16, 0.12, 'sine', 0.08);
+    playNote(196.0, 0.24, 0.28, 'sine', 0.07);
+  },
+  kbcCorrect() {
+    playNote(523.25, 0.1, 0, 'triangle', 0.1);
+    playNote(659.25, 0.12, 0.09, 'triangle', 0.1);
+    playNote(783.99, 0.14, 0.18, 'triangle', 0.11);
+    playNote(1046.5, 0.36, 0.28, 'sine', 0.12);
+  },
+  kbcWrong() {
+    playNote(261.63, 0.18, 0, 'sawtooth', 0.06);
+    playNote(220.0, 0.2, 0.16, 'sawtooth', 0.06);
+    playNote(164.81, 0.35, 0.34, 'triangle', 0.07);
+  },
 };

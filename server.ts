@@ -2856,6 +2856,25 @@ function getGenAI(): GoogleGenAI | null {
   return aiClient;
 }
 
+// speechMetadata and speechConfig require v1beta on @google/genai >= 3.0.0
+let ttsAiClient: GoogleGenAI | null = null;
+function getTtsGenAI(): GoogleGenAI | null {
+  if (!ttsAiClient && process.env.GEMINI_API_KEY) {
+    ttsAiClient = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: "v1beta",
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+  }
+  return ttsAiClient;
+}
+
+const kbcVoiceCache = new Map<string, Buffer>();
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
@@ -2886,6 +2905,63 @@ async function startServer() {
       return isSelfOrAdminAuthorized(req, targetUserId, matched);
     },
     isSafeImageUrl: (url) => isSafeMediaOrImageUrl(url),
+    generateLiveKbcQuestions: async (tier, count, recentQuestions) => {
+      const ai = getGenAI();
+      if (!ai) return [];
+      const tierGuide =
+        tier === "easy"
+          ? "सरल एवं रोचक भारतीय सामान्य ज्ञान, भूगोल, विज्ञान, खेल व रोज़मर्रा के तथ्य"
+          : tier === "medium"
+          ? "मध्यम स्तर के भारतीय संविधान, अंतरिक्ष (ISRO), इतिहास, साहित्य, कंप्यूटर और राष्ट्रीय उपलब्धियाँ"
+          : tier === "hard"
+          ? "कठिन प्रतियोगी स्तर के भारतीय राजव्यवस्था, पुरस्कार, विश्व भूगोल, अर्थव्यवस्था और विज्ञान के तथ्य"
+          : "महा-विजेता (Jackpot) स्तर के ऐतिहासिक फैसले, विशिष्ट भारतीय उपलब्धियाँ, विज्ञान व विश्व इतिहास";
+      try {
+        const prompt = `आप "कौन बनेगा IOIS COINS WINNER" शो के प्रश्न-निर्माता हैं। ${tierGuide} पर आधारित ${count} बिल्कुल नए, 100% तथ्यात्मक और स्पष्ट हिंदी बहुविकल्पीय GK प्रश्न JSON array में बनाएं।
+इन पुराने प्रश्नों को न दोहराएं: ${recentQuestions.slice(-12).join(" | ") || "कोई नहीं"}।
+प्रत्येक ऑब्जेक्ट में ठीक ये फ़ील्ड हों:
+- "category": संक्षिप्त हिंदी श्रेणी
+- "question": स्पष्ट शुद्ध हिंदी प्रश्न
+- "options": ठीक 4 अलग-अलग विकल्पों की string array
+- "correctIndex": 0, 1, 2 या 3 (सही विकल्प का index)
+- "hint": Phone-a-Friend के लिए 1 सटीक हिंदी संकेत (बिना उत्तर सीधे लिखे)`;
+        const resp = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            temperature: 0.7,
+          },
+        });
+        const raw = resp?.text || "[]";
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter(
+            (q: any) =>
+              q &&
+              typeof q.question === "string" &&
+              Array.isArray(q.options) &&
+              q.options.length === 4 &&
+              [0, 1, 2, 3].includes(Number(q.correctIndex))
+          )
+          .map((q: any) => ({
+            tier,
+            category: String(q.category || "सामान्य ज्ञान"),
+            question: String(q.question).trim(),
+            options: [
+              String(q.options[0]),
+              String(q.options[1]),
+              String(q.options[2]),
+              String(q.options[3]),
+            ] as [string, string, string, string],
+            correctIndex: Number(q.correctIndex) as 0 | 1 | 2 | 3,
+            hint: String(q.hint || "ऐतिहासिक व तथ्यात्मक विकल्प पर ध्यान दें।"),
+          }));
+      } catch {
+        return [];
+      }
+    },
   });
 
   // API Route: Health Check
@@ -2900,6 +2976,85 @@ async function startServer() {
       process.env.GOOGLE_MAPS_API_KEY ||
       "";
     res.json({ apiKey: apiKey.trim() });
+  });
+
+  // API Route: Amitabh Bachchan Style Baritone Host Voice for KBC ("कंप्यूटर महाशय")
+  app.post("/api/kbc/voice", async (req: Request, res: Response) => {
+    if (isRateLimited(req, "kbc_voice", 45, 60_000)) {
+      return res.status(429).json({ success: false, error: "Too many voice requests, please wait." });
+    }
+    const rawText = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!rawText) {
+      return res.status(400).json({ success: false, error: "Voice text is required." });
+    }
+    const cleanText = rawText.replace(/\s+/g, " ").slice(0, 650);
+    const cacheKey = crypto.createHash("sha256").update(cleanText).digest("hex");
+    const cachedWav = kbcVoiceCache.get(cacheKey);
+    if (cachedWav) {
+      res.setHeader("Content-Type", "audio/wav");
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      return res.send(cachedWav);
+    }
+
+    const ttsAi = getTtsGenAI();
+    if (!ttsAi) {
+      return res.status(503).json({ success: false, error: "Host voice AI service is not configured." });
+    }
+
+    const hostStyle =
+      "Iconic elderly Indian male television quizmaster voice (legendary Hindi game-show host persona): deep commanding chest baritone, warm resonant bass timbre, dignified theatrical gravitas, deliberate dramatic pauses around punctuation, and crystal-clear respectful Hindi diction.";
+
+    const modelsToTry = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"] as const;
+    let lastErr: any = null;
+    for (const modelName of modelsToTry) {
+      try {
+        const ttsResp = await ttsAi.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: cleanText,
+                  speechMetadata: {
+                    style: hostStyle,
+                  },
+                } as any,
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: "Charon" },
+              },
+            },
+          },
+        });
+        const base64Audio =
+          ttsResp?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data)?.inlineData?.data;
+        if (base64Audio) {
+          const wavBuffer = Buffer.from(base64Audio, "base64");
+          if (kbcVoiceCache.size >= 80) {
+            const oldestKey = kbcVoiceCache.keys().next().value;
+            if (oldestKey) kbcVoiceCache.delete(oldestKey);
+          }
+          kbcVoiceCache.set(cacheKey, wavBuffer);
+          res.setHeader("Content-Type", "audio/wav");
+          res.setHeader("Cache-Control", "private, max-age=3600");
+          return res.send(wavBuffer);
+        }
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    console.warn("[KBC Voice TTS Error]:", lastErr?.message || lastErr || "No audio generated");
+    return res.status(502).json({
+      success: false,
+      error: "Unable to synthesize host voice right now.",
+    });
   });
 
   const getTodayServerDateKey = (): string => {

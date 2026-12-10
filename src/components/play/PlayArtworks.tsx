@@ -299,6 +299,23 @@ export const GameCardArtwork: React.FC<{ gameId: PartyGameId | 'party_club' | 'h
         </svg>
       );
 
+    case 'kbc_crorepati':
+      return (
+        <svg viewBox="0 0 100 100" className={`w-16 h-16 sm:w-20 sm:h-20 drop-shadow-xl ${className}`}>
+          <polygon
+            points="50,10 84,30 84,70 50,90 16,70 16,30"
+            fill="#1e1b4b"
+            stroke="#fbbf24"
+            strokeWidth="3.5"
+          />
+          <circle cx="50" cy="50" r="24" fill="none" stroke="#fde047" strokeWidth="2" strokeDasharray="4 3" />
+          <path d="M36 42 L43 32 L50 40 L57 32 L64 42 L61 52 H39 Z" fill="#fbbf24" stroke="#ffffff" strokeWidth="1.5" />
+          <text x="50" y="71" textAnchor="middle" fill="#fde047" fontWeight="900" fontSize="11.5">
+            COINS
+          </text>
+        </svg>
+      );
+
     default:
       return (
         <svg viewBox="0 0 100 100" className={`w-16 h-16 sm:w-20 sm:h-20 drop-shadow-xl ${className}`}>
@@ -381,6 +398,22 @@ export const RoomThemeBackdrop: React.FC<{ theme: RoomThemeId }> = ({ theme }) =
           <rect x="330" y="62" width="12" height="48" fill="#1e293b" stroke="#7dd3fc" strokeWidth="1" />
           <circle cx="336" cy="58" r="6" fill="#fef08a" />
           <polygon points="336,58 245,38 245,76" fill="rgba(254,240,138,0.16)" />
+        </svg>
+      </div>
+    );
+  }
+
+  if (theme === 'kbc_studio') {
+    return (
+      <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-2xl bg-gradient-to-b from-[#04071b] via-[#0c1646] to-[#050819]">
+        <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full bg-indigo-500/25 blur-3xl" />
+        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-72 h-24 rounded-full bg-amber-400/15 blur-2xl" />
+        <svg viewBox="0 0 400 240" className="w-full h-full opacity-75">
+          <ellipse cx="200" cy="200" rx="165" ry="42" fill="none" stroke="#fbbf24" strokeWidth="2.4" opacity="0.6" />
+          <ellipse cx="200" cy="200" rx="115" ry="28" fill="none" stroke="#38bdf8" strokeWidth="1.8" opacity="0.55" />
+          <ellipse cx="200" cy="200" rx="68" ry="16" fill="rgba(251,191,36,0.12)" stroke="#fde047" strokeWidth="1.5" />
+          <polygon points="200,14 105,210 295,210" fill="rgba(99,102,241,0.14)" />
+          <polygon points="200,14 148,210 252,210" fill="rgba(251,191,36,0.08)" />
         </svg>
       </div>
     );
@@ -628,6 +661,17 @@ export const GameArenaBackdrop: React.FC<{ gameId: PartyGameId }> = ({ gameId })
             }}
           />
           <div className="absolute -top-12 right-6 w-52 h-52 rounded-full bg-violet-400/15 blur-3xl" />
+        </div>
+      );
+
+    case 'kbc_crorepati':
+      return (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl bg-gradient-to-br from-[#06091f] via-[#0c1544] to-[#040717]"
+        >
+          <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-80 h-60 rounded-full bg-indigo-500/20 blur-3xl" />
+          <div className="absolute bottom-0 right-10 w-60 h-44 rounded-full bg-amber-400/12 blur-3xl" />
         </div>
       );
 

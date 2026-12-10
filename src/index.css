@@ -2670,5 +2670,148 @@ html, body, #root {
   background-size: 220px 220px;
 }
 
+/* ========================================================================= */
+/* VOICE ROOM ACTIVE SPEAKER REAL-TIME VISUALIZATION CLASSES                 */
+/* ========================================================================= */
+@keyframes ioisSpeakerRingRipple {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+@keyframes ioisSpeakerCardGlow {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.52), inset 0 0 12px rgba(52, 211, 153, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(52, 211, 153, 0.85), inset 0 0 18px rgba(110, 231, 183, 0.34);
+  }
+}
+
+@keyframes ioisVoiceWaveBounce {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.iois-seat-card {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    box-shadow 140ms ease-out;
+}
+
+.iois-seat-active-speaker {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.36) 0%, rgba(6, 182, 212, 0.24) 100%);
+  border-color: #6ee7b7 !important;
+  transform: translateY(-2px) scale(1.03);
+  animation: ioisSpeakerCardGlow 1.15s ease-in-out infinite;
+}
+
+.iois-seat-occupied {
+  background-color: rgba(0, 0, 0, 0.42);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.iois-seat-occupied:hover {
+  border-color: rgba(252, 211, 77, 0.65);
+}
+
+.iois-seat-locked {
+  background-color: rgba(76, 5, 25, 0.38);
+  border-color: rgba(251, 113, 133, 0.32);
+  opacity: 0.86;
+}
+
+.iois-seat-empty {
+  background-color: rgba(0, 0, 0, 0.26);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.iois-seat-empty:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.iois-speaker-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 2px solid #34d399;
+  pointer-events: none;
+  animation: ioisSpeakerRingRipple 1.25s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.iois-speaker-ring-delayed {
+  animation-delay: 0.55s;
+  border-color: #38bdf8;
+}
+
+.iois-voice-wave-bar {
+  display: inline-block;
+  width: 2.5px;
+  height: 11px;
+  border-radius: 9999px;
+  background-color: #6ee7b7;
+  transform-origin: bottom center;
+  animation: ioisVoiceWaveBounce 0.65s ease-in-out infinite;
+}
+
+.iois-voice-wave-bar-2 {
+  animation-delay: 0.14s;
+  background-color: #38bdf8;
+}
+
+.iois-voice-wave-bar-3 {
+  animation-delay: 0.28s;
+  background-color: #fde047;
+}
+
+.iois-voice-wave-bar-4 {
+  animation-delay: 0.42s;
+  background-color: #34d399;
+}
+
+.iois-speaker-banner-live {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.26) 0%, rgba(14, 165, 233, 0.24) 100%);
+  border-color: rgba(110, 231, 183, 0.72);
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
+}
+
+.iois-speaker-banner-idle {
+  background-color: rgba(0, 0, 0, 0.36);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.iois-audience-speaking {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.34), rgba(6, 182, 212, 0.26)) !important;
+  border-color: #6ee7b7 !important;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.45);
+}
+
+.iois-audience-idle {
+  background-color: rgba(0, 0, 0, 0.45);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iois-seat-active-speaker,
+  .iois-speaker-ring,
+  .iois-voice-wave-bar {
+    animation: none !important;
+  }
+}
+
 
 

@@ -21,6 +21,7 @@ import {
   Send,
   Share2,
   Sparkles,
+  Trophy,
   Tv,
   Unlock,
   UserMinus,
@@ -93,6 +94,7 @@ const VOICE_ROOM_QUICK_GAMES: Array<{ id: PartyGameId; label: string }> = [
   { id: 'gobang', label: 'Gobang' },
   { id: 'tic_tac_toe', label: 'Tic-Tac-Toe' },
   { id: 'quiz_battle', label: 'Quiz Battle' },
+  { id: 'kbc_crorepati', label: 'IOIS Coins KBC 🏆' },
   { id: 'color_arena', label: 'Color Arena' },
   { id: 'tile_connect', label: 'Tile Connect' },
   { id: 'reflex_math', label: 'Speed Math' },
@@ -164,6 +166,13 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
   const isHost = room.hostUserId.toUpperCase() === normalizedUid;
   const mySeat = room.seats.find((s) => s.userId?.toUpperCase() === normalizedUid);
   const hasDiscoPulse = activeEffects.some((fx) => fx.effectType === 'disco');
+  const activeSpeakers = room.seats
+    .filter((s) => Boolean(s.userId) && s.speaking && !s.muted)
+    .sort((a, b) => (b.lastSpokeAt || 0) - (a.lastSpokeAt || 0));
+  const primarySpeaker = activeSpeakers[0] || null;
+  const speakingUserIds = new Set(
+    activeSpeakers.map((s) => String(s.userId || '').toUpperCase()).filter(Boolean)
+  );
 
   useEffect(() => {
     if (room.theme === 'cinema_watch' || room.mediaState?.playing) {
@@ -209,6 +218,7 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
     { id: 'neon_heart', label: 'Neon Heart', icon: Heart },
     { id: 'royal_celebration', label: 'Royal Hall', icon: Crown },
     { id: 'cinema_watch', label: 'Watch Party', icon: Tv },
+    { id: 'kbc_studio', label: 'KBC 3D Hall', icon: Trophy },
   ];
 
   const handleLoadYoutube = (e: React.FormEvent) => {
@@ -422,6 +432,12 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                 <>
                   <Tv className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                   <span className="truncate">🎬 Live Watch Party</span>
+                </>
+              )}
+              {room.theme === 'kbc_studio' && (
+                <>
+                  <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span className="truncate">🏆 कौन बनेगा IOIS COINS WINNER · 3D Studio</span>
                 </>
               )}
             </span>
@@ -661,15 +677,84 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
             </div>
           )}
 
-          {/* 8-Seat Voice Party Layout with Host Lock / Mute / Kick Controls */}
+          {/* Real-Time Synchronized Active Speaker Spotlight Bar */}
+          <div
+            data-active-speaker={primarySpeaker?.userId || ''}
+            data-speaker-count={activeSpeakers.length}
+            className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border transition-all duration-150 ${
+              primarySpeaker ? 'iois-speaker-banner-live' : 'iois-speaker-banner-idle'
+            }`}
+          >
+            {primarySpeaker ? (
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="relative shrink-0">
+                  <AvatarCharacter
+                    preset={primarySpeaker.avatarPreset}
+                    photoUrl={primarySpeaker.photoUrl}
+                    name={primarySpeaker.fullName}
+                    size={26}
+                    className="ring-2 ring-emerald-300"
+                  />
+                  <span className="iois-speaker-ring" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 shrink-0">
+                      🎙️ Talking Live
+                    </span>
+                    <span className="text-xs font-black text-white play-keep-white truncate">
+                      {primarySpeaker.userId?.toUpperCase() === normalizedUid
+                        ? 'You'
+                        : primarySpeaker.fullName}
+                    </span>
+                    {activeSpeakers.length > 1 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-emerald-400/25 border border-emerald-300/60 text-[9.5px] font-black text-emerald-100 shrink-0">
+                        +{activeSpeakers.length - 1} more
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-end gap-0.5 h-3.5 shrink-0" aria-hidden="true">
+                  <span className="iois-voice-wave-bar" />
+                  <span className="iois-voice-wave-bar iois-voice-wave-bar-2" />
+                  <span className="iois-voice-wave-bar iois-voice-wave-bar-3" />
+                  <span className="iois-voice-wave-bar iois-voice-wave-bar-4" />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 w-full text-[10.5px] font-bold text-slate-300">
+                <span className="flex items-center gap-1.5 truncate">
+                  <Mic className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="truncate">Voice Stage Ready — बोलने पर Speaker Spotlight अपने आप जलेगा</span>
+                </span>
+                <span className="text-[9.5px] font-black text-emerald-300/80 uppercase shrink-0">Synced</span>
+              </div>
+            )}
+          </div>
+
+          {/* 8-Seat Voice Party Layout with Instant Active Speaker & Host Controls */}
           <div className="grid grid-cols-4 gap-2 pt-1">
             {room.seats.map((seat) => {
               const occupied = Boolean(seat.userId);
               const isMe = seat.userId?.toUpperCase() === normalizedUid;
               const isSeatHost = seat.userId?.toUpperCase() === room.hostUserId.toUpperCase();
+              const isTalking = occupied && Boolean(seat.speaking) && !seat.muted;
+              const liveIntensity = isTalking
+                ? Math.max(22, Math.min(100, isMe && micLevel > 0 ? micLevel : seat.audioLevel || 68))
+                : 0;
+              const seatStateClass = isTalking
+                ? 'iois-seat-active-speaker'
+                : occupied
+                ? 'iois-seat-occupied'
+                : seat.locked
+                ? 'iois-seat-locked'
+                : 'iois-seat-empty';
               return (
                 <div
                   key={seat.seatIndex}
+                  data-seat-index={seat.seatIndex}
+                  data-seat-user={seat.userId || ''}
+                  data-speaking={isTalking ? 'true' : 'false'}
                   onClick={() => {
                     if (isMe) onLeaveSeat();
                     else if (!occupied && !seat.locked) onTakeSeat(seat.seatIndex);
@@ -683,15 +768,7 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                       else if (!occupied && !seat.locked) onTakeSeat(seat.seatIndex);
                     }
                   }}
-                  className={`relative group flex flex-col items-center p-2 rounded-2xl border transition cursor-pointer ${
-                    seat.speaking
-                      ? 'bg-emerald-500/25 border-emerald-300 shadow-[0_0_18px_rgba(16,185,129,0.5)]'
-                      : occupied
-                      ? 'bg-black/40 border-white/20 hover:border-amber-300/60'
-                      : seat.locked
-                      ? 'bg-rose-950/35 border-rose-400/30 opacity-85'
-                      : 'bg-black/25 border-white/10 hover:bg-white/10'
-                  }`}
+                  className={`iois-seat-card relative group flex flex-col items-center p-2 rounded-2xl border cursor-pointer ${seatStateClass}`}
                 >
                   {/* Host Seat Controls */}
                   {isHost && !isMe && (
@@ -733,12 +810,23 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                   )}
 
                   <div className="relative">
+                    {isTalking && (
+                      <>
+                        <span className="iois-speaker-ring" />
+                        <span className="iois-speaker-ring iois-speaker-ring-delayed" />
+                      </>
+                    )}
                     {occupied ? (
                       <AvatarCharacter
                         preset={seat.avatarPreset}
                         photoUrl={seat.photoUrl}
                         name={seat.fullName}
                         size={40}
+                        className={
+                          isTalking
+                            ? 'ring-2 ring-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.8)]'
+                            : ''
+                        }
                       />
                     ) : seat.locked ? (
                       <div className="w-10 h-10 rounded-full border-2 border-rose-400/50 bg-rose-950/50 flex items-center justify-center text-rose-300">
@@ -761,8 +849,12 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
 
                     {occupied && (
                       <span
-                        className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center border border-slate-900 ${
-                          seat.muted ? 'bg-rose-500' : 'bg-emerald-500'
+                        className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center border border-slate-900 transition ${
+                          seat.muted
+                            ? 'bg-rose-500'
+                            : isTalking
+                            ? 'bg-emerald-400 scale-110 shadow-[0_0_8px_rgba(52,211,153,0.95)]'
+                            : 'bg-emerald-500'
                         }`}
                       >
                         {seat.muted ? (
@@ -774,15 +866,41 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
                     )}
                   </div>
 
-                  <span className="mt-1.5 text-[10px] font-bold text-white play-keep-white truncate max-w-full">
-                    {occupied
-                      ? isMe
-                        ? 'You'
-                        : seat.fullName?.split(' ')[0]
-                      : seat.locked
-                      ? 'Locked'
-                      : `Seat ${seat.seatIndex + 1}`}
-                  </span>
+                  <div className="mt-1.5 flex items-center justify-center gap-1 max-w-full">
+                    {isTalking && (
+                      <span className="flex items-end gap-[1.5px] h-2.5 shrink-0" aria-hidden="true">
+                        <span className="iois-voice-wave-bar !h-2.5 !w-[2px]" />
+                        <span className="iois-voice-wave-bar iois-voice-wave-bar-2 !h-2.5 !w-[2px]" />
+                        <span className="iois-voice-wave-bar iois-voice-wave-bar-3 !h-2.5 !w-[2px]" />
+                      </span>
+                    )}
+                    <span
+                      className={`text-[10px] font-bold truncate max-w-full ${
+                        isTalking ? 'text-emerald-200 font-black' : 'text-white play-keep-white'
+                      }`}
+                    >
+                      {occupied
+                        ? isMe
+                          ? 'You'
+                          : seat.fullName?.split(' ')[0]
+                        : seat.locked
+                        ? 'Locked'
+                        : `Seat ${seat.seatIndex + 1}`}
+                    </span>
+                  </div>
+
+                  {occupied && (
+                    <div className="mt-1 w-full h-1 rounded-full bg-black/40 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-150 ${
+                          isTalking
+                            ? 'bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300'
+                            : 'bg-transparent'
+                        }`}
+                        style={{ width: `${liveIntensity}%` }}
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -954,25 +1072,41 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
               <span className="text-amber-300/90">Tap member for Card</span>
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {room.participants.map((p) => (
-                <button
-                  key={p.userId}
-                  type="button"
-                  onClick={() => onViewMemberProfile && onViewMemberProfile(p.userId)}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/45 border border-white/15 hover:border-amber-400/50 shrink-0 cursor-pointer transition"
-                >
-                  <AvatarCharacter
-                    preset={p.avatarPreset}
-                    photoUrl={p.photoUrl}
-                    name={p.fullName}
-                    size={22}
-                  />
-                  <span className="text-[10.5px] font-bold text-white play-keep-white max-w-[80px] truncate">
-                    {p.userId.toUpperCase() === normalizedUid ? 'You' : p.fullName.split(' ')[0]}
-                  </span>
-                  <span className="text-[9px] font-black text-amber-300 tabular-nums">Lv.{p.level}</span>
-                </button>
-              ))}
+              {room.participants.map((p) => {
+                const isSpeakingParticipant = speakingUserIds.has(p.userId.toUpperCase());
+                return (
+                  <button
+                    key={p.userId}
+                    type="button"
+                    data-audience-speaking={isSpeakingParticipant ? 'true' : 'false'}
+                    onClick={() => onViewMemberProfile && onViewMemberProfile(p.userId)}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded-full border shrink-0 cursor-pointer transition ${
+                      isSpeakingParticipant
+                        ? 'iois-audience-speaking'
+                        : 'iois-audience-idle hover:border-amber-400/50'
+                    }`}
+                  >
+                    <AvatarCharacter
+                      preset={p.avatarPreset}
+                      photoUrl={p.photoUrl}
+                      name={p.fullName}
+                      size={22}
+                      className={isSpeakingParticipant ? 'ring-2 ring-emerald-300' : ''}
+                    />
+                    <span className="text-[10.5px] font-bold text-white play-keep-white max-w-[80px] truncate">
+                      {p.userId.toUpperCase() === normalizedUid ? 'You' : p.fullName.split(' ')[0]}
+                    </span>
+                    {isSpeakingParticipant ? (
+                      <span className="flex items-end gap-[1.5px] h-2.5 shrink-0" aria-hidden="true">
+                        <span className="iois-voice-wave-bar !h-2.5 !w-[2px]" />
+                        <span className="iois-voice-wave-bar iois-voice-wave-bar-2 !h-2.5 !w-[2px]" />
+                      </span>
+                    ) : (
+                      <span className="text-[9px] font-black text-amber-300 tabular-nums">Lv.{p.level}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

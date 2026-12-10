@@ -9,13 +9,26 @@ import {
   getCachedLiveTrivia,
   fetchLiveExternalBrowserGames,
   getExternalGamesCacheCount,
+  registerLiveKbcGenerator,
+  warmAllLiveKbcPools,
+  popLiveKbcQuestionFromPool,
+  refillLiveKbcTierPool,
+  LiveKbcGeminiBatchGenerator,
+  KbcQuestionSource,
 } from "./liveExternalGameApi";
+import {
+  KBC_PRIZE_LADDER,
+  KBC_QUESTION_BANK,
+  KbcQuestionItem,
+  getTierForKbcStep,
+} from "./kbcQuestionBank";
 
 export type RoomThemeId =
   | "starry_castle"
   | "neon_heart"
   | "royal_celebration"
-  | "cinema_watch";
+  | "cinema_watch"
+  | "kbc_studio";
 
 export interface AvatarPreset {
   style: "classic" | "cool" | "queen" | "cyber" | "detective" | "star";
@@ -96,6 +109,8 @@ export interface RoomSeat {
   avatarPreset?: AvatarPreset;
   muted: boolean;
   speaking: boolean;
+  audioLevel?: number;
+  lastSpokeAt?: number;
   isHost?: boolean;
   locked?: boolean;
 }
@@ -139,6 +154,7 @@ export interface CardItem {
 }
 
 export type PartyGameType =
+  | "kbc_crorepati"
   | "draw_guess"
   | "whos_spy"
   | "space_werewolf"
@@ -342,6 +358,42 @@ interface PartyRoomState {
       questionsByUser: Record<string, { questionId: string; prompt: string; options: number[]; correctAnswer: number }>;
       scores: Record<string, { userId: string; fullName: string; score: number; correct: number; total: number; isBot?: boolean }>;
       lastEvent: string;
+    };
+    kbc?: {
+      playerUserId: string;
+      playerName: string;
+      currentStep: number;
+      guaranteedLabel: string;
+      guaranteedCoins: number;
+      currentWonLabel: string;
+      currentWonCoins: number;
+      questionId: string;
+      category: string;
+      difficulty: "easy" | "medium" | "hard" | "jackpot";
+      questionSource?: KbcQuestionSource;
+      question: string;
+      options: [string, string, string, string];
+      correctIndex: 0 | 1 | 2 | 3;
+      hint: string;
+      usedQuestionIds: string[];
+      phase: "playing" | "locked" | "revealed_correct" | "won_crorepati" | "lost" | "quit";
+      lockedIndex: number | null;
+      revealCorrectIndex: number | null;
+      eliminatedIndices: number[];
+      audiencePoll: number[] | null;
+      audienceVotes: Record<string, number>;
+      expertHint: string | null;
+      lifelines: {
+        fiftyFifty: boolean;
+        audiencePoll: boolean;
+        phoneFriend: boolean;
+        flipQuestion: boolean;
+      };
+      timerEndsAt: number | null;
+      lastEvent: string;
+      hostDialogue?: string;
+      instantCoinsEarned: number;
+      rewardsSettled?: boolean;
     };
   };
   quizTimer?: NodeJS.Timeout;
@@ -673,6 +725,7 @@ export interface GamingEngineHooks {
   syncUserGamerStats: (userId: string, gamerStats: GamerProgressData) => void;
   isMemberAuthorized?: (req: Request, targetUserId: string) => boolean;
   isSafeImageUrl?: (url: string) => boolean;
+  generateLiveKbcQuestions?: LiveKbcGeminiBatchGenerator;
 }
 
 export function initGamingAndPartyEngine(
@@ -680,6 +733,8 @@ export function initGamingAndPartyEngine(
   httpServer: http.Server,
   hooks: GamingEngineHooks
 ) {
+  registerLiveKbcGenerator(hooks.generateLiveKbcQuestions);
+  warmAllLiveKbcPools();
   const PROGRESS_FILE = path.join(hooks.dataDir, "gamer-progress.json");
   const progressMap = new Map<string, GamerProgressData>();
 
@@ -1144,6 +1199,14 @@ export function initGamingAndPartyEngine(
     "starry_castle",
     "ludo_dice"
   );
+  seedRoom(
+    "club-kbc-hotseat",
+    "कौन बनेगा IOIS COINS WINNER 🏆 (3D Studio)",
+    "कंप्यूटर महाशय Live GK Q&A · Digital 3D Voice Seat पकड़ें और IOIS Coins जीतें!",
+    "quiz_club",
+    "kbc_studio",
+    "kbc_crorepati"
+  );
 
   // Warm live external Trivia cache on engine startup
   refreshLiveTriviaCache().catch(() => {});
@@ -1298,6 +1361,43 @@ export function initGamingAndPartyEngine(
             ),
           }
         : undefined,
+      kbc: gs.kbc
+        ? {
+            playerUserId: gs.kbc.playerUserId,
+            playerName: gs.kbc.playerName,
+            currentStep: gs.kbc.currentStep,
+            prizeLadder: KBC_PRIZE_LADDER,
+            guaranteedLabel: gs.kbc.guaranteedLabel,
+            guaranteedCoins: gs.kbc.guaranteedCoins,
+            currentWonLabel: gs.kbc.currentWonLabel,
+            currentWonCoins: gs.kbc.currentWonCoins,
+            questionId: gs.kbc.questionId,
+            category: gs.kbc.category,
+            difficulty: gs.kbc.difficulty,
+            questionSource: gs.kbc.questionSource || "curated_gk",
+            question: gs.kbc.question,
+            options: gs.kbc.options,
+            phase: gs.kbc.phase,
+            lockedIndex: gs.kbc.lockedIndex,
+            revealCorrectIndex:
+              gs.kbc.phase === "revealed_correct" ||
+              gs.kbc.phase === "won_crorepati" ||
+              gs.kbc.phase === "lost" ||
+              gs.kbc.phase === "quit"
+                ? gs.kbc.correctIndex
+                : null,
+            eliminatedIndices: gs.kbc.eliminatedIndices,
+            audiencePoll: gs.kbc.audiencePoll,
+            audienceVotesCount: Object.keys(gs.kbc.audienceVotes).length,
+            audienceVotedUsers: Object.keys(gs.kbc.audienceVotes),
+            expertHint: gs.kbc.expertHint,
+            lifelines: gs.kbc.lifelines,
+            timerEndsAt: gs.kbc.timerEndsAt,
+            lastEvent: gs.kbc.lastEvent,
+            hostDialogue: gs.kbc.hostDialogue || gs.kbc.lastEvent,
+            instantCoinsEarned: gs.kbc.instantCoinsEarned || 0,
+          }
+        : undefined,
     };
 
     return {
@@ -1409,6 +1509,8 @@ export function initGamingAndPartyEngine(
           seat.avatarPreset = undefined;
           seat.muted = false;
           seat.speaking = false;
+          seat.audioLevel = 0;
+          seat.lastSpokeAt = undefined;
         }
       }
       if (room.hostUserId === uid && !room.isOfficial) {
@@ -1491,6 +1593,230 @@ export function initGamingAndPartyEngine(
     }
     broadcastLeaderboard();
     broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+  };
+
+  // =========================================================================
+  // Kaun Banega IOIS COINS WINNER (KBC) Hot Seat Engine Helpers
+  // =========================================================================
+  const pickKbcQuestion = (
+    stepZeroBased: number,
+    usedIds: string[]
+  ): KbcQuestionItem & { source: KbcQuestionSource } => {
+    const targetTier = getTierForKbcStep(stepZeroBased);
+    const liveQ = popLiveKbcQuestionFromPool(targetTier, usedIds);
+    if (liveQ) {
+      return liveQ;
+    }
+    refillLiveKbcTierPool(targetTier).catch(() => {});
+    const poolByTier = KBC_QUESTION_BANK.filter((q) => q.tier === targetTier && !usedIds.includes(q.id));
+    if (poolByTier.length > 0) {
+      return { ...poolByTier[crypto.randomInt(0, poolByTier.length)], source: "curated_gk" };
+    }
+    const fallbackTier = KBC_QUESTION_BANK.filter((q) => q.tier === targetTier);
+    if (fallbackTier.length > 0) {
+      return { ...fallbackTier[crypto.randomInt(0, fallbackTier.length)], source: "curated_gk" };
+    }
+    return { ...KBC_QUESTION_BANK[crypto.randomInt(0, KBC_QUESTION_BANK.length)], source: "curated_gk" };
+  };
+
+  const resolveKbcQuestionSmart = async (
+    stepZeroBased: number,
+    usedIds: string[]
+  ): Promise<KbcQuestionItem & { source: KbcQuestionSource }> => {
+    const targetTier = getTierForKbcStep(stepZeroBased);
+    const immediate = popLiveKbcQuestionFromPool(targetTier, usedIds);
+    if (immediate) return immediate;
+
+    await Promise.race([
+      refillLiveKbcTierPool(targetTier),
+      new Promise<void>((r) => setTimeout(r, 1200)),
+    ]);
+    return pickKbcQuestion(stepZeroBased, usedIds);
+  };
+
+  const getKbcTimerDurationMs = (stepZeroBased: number): number | null => {
+    if (stepZeroBased < 5) return 45000;
+    if (stepZeroBased < 10) return 60000;
+    return null; // Unlimited time above Padav #2 (Q11 - Q15)
+  };
+
+  const settleKbcOutcome = (
+    room: PartyRoomState,
+    outcome: "won_crorepati" | "lost" | "quit"
+  ) => {
+    const kbc = room.gameState.kbc;
+    if (!kbc || kbc.rewardsSettled) return;
+    kbc.rewardsSettled = true;
+    kbc.phase = outcome;
+    kbc.revealCorrectIndex = kbc.correctIndex;
+    kbc.timerEndsAt = null;
+    if (room.quizTimer) {
+      clearTimeout(room.quizTimer);
+      room.quizTimer = undefined;
+    }
+
+    const wonCoins =
+      outcome === "won_crorepati"
+        ? KBC_PRIZE_LADDER[14].coinsReward
+        : outcome === "quit"
+        ? kbc.currentWonCoins
+        : kbc.guaranteedCoins;
+    const wonLabel =
+      outcome === "won_crorepati"
+        ? KBC_PRIZE_LADDER[14].amountLabel
+        : outcome === "quit"
+        ? kbc.currentWonLabel
+        : kbc.guaranteedLabel;
+
+    kbc.currentWonCoins = wonCoins;
+    kbc.currentWonLabel = wonLabel;
+    room.gameState.status = "finished";
+    room.gameState.winnerUserId = wonCoins > 0 || kbc.instantCoinsEarned > 0 ? kbc.playerUserId : null;
+    room.gameState.winnerName = wonCoins > 0 || kbc.instantCoinsEarned > 0 ? kbc.playerName : null;
+
+    const correctLetter = ["A", "B", "C", "D"][kbc.correctIndex];
+    if (outcome === "won_crorepati") {
+      kbc.lastEvent = `🏆 अद्भुत! ${kbc.playerName} बने हैं 'कौन बनेगा IOIS COINS WINNER' महा-विजेता (+${wonCoins} Coins)!`;
+      kbc.hostDialogue = `अविश्वसनीय! अकल्पनीय! अद्भुत! देवियों और सज्जनों, ${kbc.playerName} ने 15वें पड़ाव पर विजय प्राप्त कर ली है और बन गए हैं कौन बनेगा IOIS COINS WINNER! पूरे ${wonLabel} की शानदार जीत!`;
+      room.gameState.summaryText = kbc.lastEvent;
+      broadcastToRoom(room.roomId, "room:effect", {
+        id: `fx_kbc_win_${Date.now()}`,
+        userId: kbc.playerUserId,
+        fullName: kbc.playerName,
+        effectType: "confetti",
+        emoji: "🏆",
+        label: "IOIS COINS WINNER 🏆!",
+        createdAt: new Date().toISOString(),
+      });
+    } else if (outcome === "quit") {
+      kbc.lastEvent = `🤝 ${kbc.playerName} ने गेम क्विट कर ${wonLabel} (+${wonCoins} Coins) सुरक्षित जीते!`;
+      kbc.hostDialogue = `बेहद समझदारी भरा निर्णय! आपने ${wonLabel} सुरक्षित जीत लिए हैं। कंप्यूटर महाशय, डिजिटल कॉइन्स सर्टिफिकेट जारी किया जाए — बहुत-बहुत शुभकामनाएँ!`;
+      room.gameState.summaryText = kbc.lastEvent;
+    } else {
+      kbc.lastEvent =
+        wonCoins > 0
+          ? `गलत जवाब! सही उत्तर विकल्प ${correctLetter} था। पड़ाव सुरक्षा से ${kbc.playerName} ने ${wonLabel} जीते!`
+          : `गलत जवाब! सही उत्तर विकल्प ${correctLetter} था। पर सही जवाबों से आपने +${kbc.instantCoinsEarned} Coins कमाए!`;
+      kbc.hostDialogue =
+        wonCoins > 0
+          ? `ओह हो हो... अत्यंत खेद के साथ कहना पड़ रहा है कि सही उत्तर विकल्प ${correctLetter} था। परंतु सुरक्षित पड़ाव से आपने ${wonLabel} अवश्य जीते हैं!`
+          : `अफ़सोस, यह उत्तर सही नहीं है — सही जवाब विकल्प ${correctLetter} था। कोई बात नहीं, आपने +${kbc.instantCoinsEarned} लाइव GK कॉइन्स अर्जित किए, अगली सीट आपका इंतज़ार कर रही है!`;
+      room.gameState.summaryText = kbc.lastEvent;
+    }
+
+    const xpEarned = Math.max(15, Math.min(200, kbc.currentStep * 12 + (outcome === "won_crorepati" ? 75 : 15)));
+    const res = awardPlayerProgress(kbc.playerUserId, {
+      xpDelta: xpEarned,
+      coinsDelta: wonCoins,
+      isWin: outcome === "won_crorepati" || kbc.currentStep >= 5,
+      isGamePlayed: true,
+      badge:
+        outcome === "won_crorepati"
+          ? "kbc_crorepati"
+          : kbc.currentStep >= 10
+          ? "kbc_champion"
+          : undefined,
+    });
+    broadcastPlayerGrowth(kbc.playerUserId, res.leveledUp);
+    broadcastLeaderboard();
+    appendRoomMessage(room, {
+      id: `sys_${Date.now()}_kbc_end`,
+      userId: "SYSTEM",
+      fullName: "कंप्यूटर महाशय (KBC Host)",
+      level: 99,
+      text: kbc.lastEvent,
+      type: "system",
+      createdAt: new Date().toISOString(),
+    });
+    broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+  };
+
+  const scheduleKbcTimer = (room: PartyRoomState) => {
+    if (room.quizTimer) {
+      clearTimeout(room.quizTimer);
+      room.quizTimer = undefined;
+    }
+    const kbc = room.gameState.kbc;
+    if (!kbc || room.gameState.activeGame !== "kbc_crorepati" || kbc.phase !== "playing" || !kbc.timerEndsAt) {
+      return;
+    }
+    const delay = Math.max(250, kbc.timerEndsAt - Date.now());
+    room.quizTimer = setTimeout(() => {
+      const current = room.gameState.kbc;
+      if (!current || room.gameState.activeGame !== "kbc_crorepati" || current.phase !== "playing") {
+        return;
+      }
+      current.lastEvent = `⏱️ समय समाप्त! घड़ीजी ने खेल यहीं रोक दिया।`;
+      settleKbcOutcome(room, "lost");
+    }, delay);
+  };
+
+  const startKbcHotSeatRound = (
+    room: PartyRoomState,
+    uid: string,
+    prog: GamerProgressData
+  ) => {
+    clearRoomTimers(room);
+    const firstQ = pickKbcQuestion(0, []);
+    const duration = getKbcTimerDurationMs(0);
+    const introDialogue = `देवियों और सज्जनों, नमस्कार! 'कौन बनेगा IOIS COINS WINNER' के डिजिटल 3D मंच पर आपका हार्दिक स्वागत है! आज हॉट सीट पर विराजमान हैं ${prog.fullName}। कंप्यूटर महाशय, 10 IOIS Coins का पहला प्रश्न स्क्रीन पर प्रस्तुत किया जाए!`;
+    room.gameState = {
+      activeGame: "kbc_crorepati",
+      status: "playing",
+      round: (room.gameState.round || 0) + 1,
+      winnerUserId: null,
+      winnerName: null,
+      summaryText: `🎙️ हॉट सीट पर हैं ${prog.fullName} — पहला प्रश्न 10 IOIS Coins के लिए!`,
+      kbc: {
+        playerUserId: uid,
+        playerName: prog.fullName,
+        currentStep: 0,
+        guaranteedLabel: "0 IOIS Coins",
+        guaranteedCoins: 0,
+        currentWonLabel: "0 IOIS Coins",
+        currentWonCoins: 0,
+        questionId: firstQ.id,
+        category: firstQ.category,
+        difficulty: firstQ.tier,
+        questionSource: firstQ.source,
+        question: firstQ.question,
+        options: firstQ.options,
+        correctIndex: firstQ.correctIndex,
+        hint: firstQ.hint,
+        usedQuestionIds: [firstQ.id],
+        phase: "playing",
+        lockedIndex: null,
+        revealCorrectIndex: null,
+        eliminatedIndices: [],
+        audiencePoll: null,
+        audienceVotes: {},
+        expertHint: null,
+        lifelines: {
+          fiftyFifty: true,
+          audiencePoll: true,
+          phoneFriend: true,
+          flipQuestion: true,
+        },
+        timerEndsAt: duration ? Date.now() + duration : null,
+        lastEvent: `🎙️ ${prog.fullName} आ चुके हैं डिजिटल 3D हॉट सीट पर — खेल शुरू!`,
+        hostDialogue: introDialogue,
+        instantCoinsEarned: 0,
+      },
+    };
+    appendRoomMessage(room, {
+      id: `sys_${Date.now()}_kbc_start`,
+      userId: "SYSTEM",
+      fullName: "कंप्यूटर महाशय (KBC Host)",
+      level: 99,
+      text: introDialogue,
+      type: "system",
+      createdAt: new Date().toISOString(),
+    });
+    broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+    scheduleKbcTimer(room);
+
+    // Warm next live GK questions in background immediately
+    resolveKbcQuestionSmart(1, [firstQ.id]).catch(() => {});
   };
 
   // =========================================================================
@@ -2258,7 +2584,7 @@ export function initGamingAndPartyEngine(
 
       if (event === "room:theme") {
         const theme = String(payload.theme || "starry_castle") as RoomThemeId;
-        if (["starry_castle", "neon_heart", "royal_celebration", "cinema_watch"].includes(theme)) {
+        if (["starry_castle", "neon_heart", "royal_celebration", "cinema_watch", "kbc_studio"].includes(theme)) {
           room.theme = theme;
           appendRoomMessage(room, {
             id: `sys_${Date.now()}_theme`,
@@ -2274,8 +2600,8 @@ export function initGamingAndPartyEngine(
             userId: uid,
             fullName: prog.fullName,
             effectType: "star",
-            emoji: theme === "neon_heart" ? "💖" : theme === "royal_celebration" ? "👑" : theme === "cinema_watch" ? "🎬" : "🌙",
-            label: `${theme.replace("_", " ")} Theme Activated`,
+            emoji: theme === "neon_heart" ? "💖" : theme === "royal_celebration" ? "👑" : theme === "cinema_watch" ? "🎬" : theme === "kbc_studio" ? "🏆" : "🌙",
+            label: theme === "kbc_studio" ? "KBC 3D Studio Activated" : `${theme.replace("_", " ")} Theme Activated`,
             createdAt: new Date().toISOString(),
           });
           broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
@@ -2563,6 +2889,8 @@ export function initGamingAndPartyEngine(
             s.avatarPreset = undefined;
             s.muted = false;
             s.speaking = false;
+            s.audioLevel = 0;
+            s.lastSpokeAt = undefined;
           }
         }
         seat.userId = uid;
@@ -2572,11 +2900,25 @@ export function initGamingAndPartyEngine(
         seat.avatarPreset = prog.avatarPreset;
         seat.muted = Boolean(payload.muted);
         seat.speaking = false;
+        seat.audioLevel = 0;
+        seat.lastSpokeAt = undefined;
         seat.isHost = room.hostUserId === uid;
 
         const res = awardPlayerProgress(uid, { xpDelta: 10, voiceMinutesDelta: 1 });
         broadcastPlayerGrowth(uid, res.leveledUp);
-        broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+
+        const isKbcRoom = room.gameState.activeGame === "kbc_crorepati" || room.theme === "kbc_studio";
+        const canAutoLaunchKbc =
+          isKbcRoom &&
+          (!room.gameState.kbc ||
+            room.gameState.status !== "playing" ||
+            ["won_crorepati", "lost", "quit"].includes(room.gameState.kbc.phase));
+
+        if (canAutoLaunchKbc) {
+          startKbcHotSeatRound(room, uid, prog);
+        } else {
+          broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+        }
         broadcastRoomsDirectory();
         return;
       }
@@ -2591,6 +2933,8 @@ export function initGamingAndPartyEngine(
             s.avatarPreset = undefined;
             s.muted = false;
             s.speaking = false;
+            s.audioLevel = 0;
+            s.lastSpokeAt = undefined;
           }
         }
         broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
@@ -2611,6 +2955,8 @@ export function initGamingAndPartyEngine(
         seat.avatarPreset = undefined;
         seat.muted = false;
         seat.speaking = false;
+        seat.audioLevel = 0;
+        seat.lastSpokeAt = undefined;
         appendRoomMessage(room, {
           id: `sys_${Date.now()}_kick`,
           userId: "SYSTEM",
@@ -2657,7 +3003,18 @@ export function initGamingAndPartyEngine(
         if (!seat || !seat.userId) return;
         if (seat.userId !== uid && room.hostUserId !== uid) return;
         seat.muted = typeof payload.muted === "boolean" ? payload.muted : !seat.muted;
-        if (seat.muted) seat.speaking = false;
+        if (seat.muted) {
+          seat.speaking = false;
+          seat.audioLevel = 0;
+          broadcastToRoom(room.roomId, "voice:speaking", {
+            roomId: room.roomId,
+            userId: seat.userId,
+            seatIndex: seat.seatIndex,
+            speaking: false,
+            audioLevel: 0,
+            lastSpokeAt: seat.lastSpokeAt || Date.now(),
+          });
+        }
         broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
         return;
       }
@@ -2666,9 +3023,28 @@ export function initGamingAndPartyEngine(
         const seat = room.seats.find((s) => s.userId === uid);
         if (!seat) return;
         const speaking = Boolean(payload.speaking) && !seat.muted;
-        if (seat.speaking !== speaking) {
+        const rawLevel = Number(payload.audioLevel);
+        const audioLevel = speaking
+          ? Number.isFinite(rawLevel)
+            ? Math.max(12, Math.min(100, Math.round(rawLevel)))
+            : 65
+          : 0;
+        const changedState = seat.speaking !== speaking;
+        const changedLevel = speaking && Math.abs((seat.audioLevel || 0) - audioLevel) >= 15;
+        if (changedState || changedLevel) {
           seat.speaking = speaking;
-          broadcastToRoom(room.roomId, "voice:speaking", { userId: uid, speaking });
+          seat.audioLevel = audioLevel;
+          if (speaking) {
+            seat.lastSpokeAt = Date.now();
+          }
+          broadcastToRoom(room.roomId, "voice:speaking", {
+            roomId: room.roomId,
+            userId: uid,
+            seatIndex: seat.seatIndex,
+            speaking,
+            audioLevel,
+            lastSpokeAt: seat.lastSpokeAt || Date.now(),
+          });
         }
         return;
       }
@@ -3247,6 +3623,11 @@ export function initGamingAndPartyEngine(
               broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
             }
           }, 2600) as unknown as NodeJS.Timeout;
+          return;
+        }
+
+        if (gType === "kbc_crorepati") {
+          startKbcHotSeatRound(room, uid, prog);
           return;
         }
       }
@@ -4123,6 +4504,250 @@ export function initGamingAndPartyEngine(
           rm.questionsByUser[uid] = buildMathQuestion();
           broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
           return;
+        }
+
+        // Kaun Banega IOIS COINS WINNER (KBC) Live Hot Seat Actions
+        if (room.gameState.activeGame === "kbc_crorepati" && room.gameState.kbc) {
+          const kbc = room.gameState.kbc;
+
+          // Grab Voice Seat + Take KBC Hot Seat immediately when available
+          if (action === "kbc:grab_hotseat") {
+            const alreadySeated = room.seats.some((s) => s.userId === uid);
+            if (!alreadySeated) {
+              const targetSeat = room.seats.find((s) => !s.userId && !s.locked);
+              if (targetSeat) {
+                targetSeat.userId = uid;
+                targetSeat.fullName = prog.fullName;
+                targetSeat.username = prog.username;
+                targetSeat.photoUrl = prog.photoUrl;
+                targetSeat.avatarPreset = prog.avatarPreset;
+                targetSeat.muted = false;
+                targetSeat.speaking = false;
+                targetSeat.audioLevel = 0;
+                targetSeat.isHost = room.hostUserId === uid;
+              }
+            }
+            const isRoundOpen =
+              room.gameState.status !== "playing" ||
+              kbc.playerUserId === uid ||
+              ["won_crorepati", "lost", "quit"].includes(kbc.phase);
+            if (isRoundOpen) {
+              startKbcHotSeatRound(room, uid, prog);
+            } else {
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            }
+            broadcastRoomsDirectory();
+            return;
+          }
+
+          // Live spectators in room can vote during Audience Poll
+          if (action === "kbc:audience_vote") {
+            if (kbc.phase !== "playing" || !kbc.audiencePoll) return;
+            const optIdx = Number(payload.optionIndex);
+            if (!Number.isInteger(optIdx) || optIdx < 0 || optIdx > 3) return;
+            if (kbc.eliminatedIndices.includes(optIdx)) return;
+            kbc.audienceVotes[uid] = optIdx;
+            const counts = [0, 0, 0, 0];
+            for (const v of Object.values(kbc.audienceVotes)) {
+              if (v >= 0 && v <= 3) counts[v] += 1;
+            }
+            const totalVotes = counts.reduce((a, b) => a + b, 0);
+            if (totalVotes > 0) {
+              kbc.audiencePoll = counts.map((c) => Math.round((c / totalVotes) * 100));
+            }
+            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+            return;
+          }
+
+          // Contestant actions restricted to Hot Seat player
+          if (kbc.playerUserId !== uid) {
+            sendWs(ws, "error:notice", {
+              message: `इस समय हॉट सीट पर ${kbc.playerName} खेल रहे हैं — नया राउंड शुरू करके आप भी खेल सकते हैं!`,
+            });
+            return;
+          }
+
+          if (action === "kbc:quit") {
+            if (room.gameState.status !== "playing" || kbc.phase === "locked") return;
+            settleKbcOutcome(room, "quit");
+            return;
+          }
+
+          if (action === "kbc:lifeline") {
+            if (kbc.phase !== "playing" || room.gameState.status !== "playing") return;
+            const lType = String(payload.type || "");
+
+            if (lType === "fiftyFifty" && kbc.lifelines.fiftyFifty) {
+              kbc.lifelines.fiftyFifty = false;
+              const wrongIndices = [0, 1, 2, 3].filter((idx) => idx !== kbc.correctIndex);
+              wrongIndices.sort(() => Math.random() - 0.5);
+              kbc.eliminatedIndices = wrongIndices.slice(0, 2);
+              kbc.lastEvent = `✂️ 50:50 लाइफलाइन! दो गलत विकल्प कंप्यूटर महाशय ने हटा दिए।`;
+              kbc.hostDialogue = `कंप्यूटर महाशय, कृपया इस प्रश्न के दो गलत विकल्प स्क्रीन से हटा दिए जाएं — 50:50 लाइफलाइन!`;
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+              return;
+            }
+
+            if (lType === "audiencePoll" && kbc.lifelines.audiencePoll) {
+              kbc.lifelines.audiencePoll = false;
+              const activeOpts = [0, 1, 2, 3].filter((i) => !kbc.eliminatedIndices.includes(i));
+              const pcts = [0, 0, 0, 0];
+              const correctWeight = kbc.difficulty === "easy" ? 72 : kbc.difficulty === "medium" ? 58 : 48;
+              let remaining = 100 - correctWeight;
+              pcts[kbc.correctIndex] = correctWeight;
+              const others = activeOpts.filter((i) => i !== kbc.correctIndex);
+              others.forEach((optIdx, idx) => {
+                if (idx === others.length - 1) {
+                  pcts[optIdx] = remaining;
+                } else {
+                  const share = crypto.randomInt(4, Math.max(5, remaining - (others.length - idx - 1) * 4));
+                  pcts[optIdx] = share;
+                  remaining -= share;
+                }
+              });
+              kbc.audiencePoll = pcts;
+              kbc.lastEvent = `📊 ऑडियंस पोल शुरू! रूम में मौजूद दर्शक भी लाइव वोट कर सकते हैं।`;
+              kbc.hostDialogue = `दर्शक दीर्घा से निवेदन है, कृपया अपना मत प्रस्तुत करें — ऑडियंस पोल प्रारंभ किया जाए!`;
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+              return;
+            }
+
+            if (lType === "phoneFriend" && kbc.lifelines.phoneFriend) {
+              kbc.lifelines.phoneFriend = false;
+              kbc.expertHint = kbc.hint;
+              kbc.lastEvent = `📞 Phone a Friend! एक्सपर्ट मित्र की सलाह स्क्रीन पर आ गई है।`;
+              kbc.hostDialogue = `कंप्यूटर महाशय, घंटी मिलाई जाए — हमारे एक्सपर्ट मित्र से इस प्रश्न पर अमूल्य सलाह ली जाए!`;
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+              return;
+            }
+
+            if (lType === "flipQuestion" && kbc.lifelines.flipQuestion) {
+              kbc.lifelines.flipQuestion = false;
+              const replacement = pickKbcQuestion(kbc.currentStep, kbc.usedQuestionIds);
+              kbc.usedQuestionIds.push(replacement.id);
+              kbc.questionId = replacement.id;
+              kbc.category = replacement.category;
+              kbc.difficulty = replacement.tier;
+              kbc.questionSource = replacement.source;
+              kbc.question = replacement.question;
+              kbc.options = replacement.options;
+              kbc.correctIndex = replacement.correctIndex;
+              kbc.hint = replacement.hint;
+              kbc.eliminatedIndices = [];
+              kbc.audiencePoll = null;
+              kbc.audienceVotes = {};
+              kbc.expertHint = null;
+              const duration = getKbcTimerDurationMs(kbc.currentStep);
+              kbc.timerEndsAt = duration ? Date.now() + duration : null;
+              kbc.lastEvent = `🔄 Flip the Question! कंप्यूटर महाशय ने नया लाइव प्रश्न स्क्रीन पर रख दिया है।`;
+              kbc.hostDialogue = `कंप्यूटर महाशय, इस प्रश्न को पलट दिया जाए और नया लाइव प्रश्न स्क्रीन पर प्रस्तुत किया जाए!`;
+              broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+              scheduleKbcTimer(room);
+              return;
+            }
+            return;
+          }
+
+          if (action === "kbc:lock") {
+            if (kbc.phase !== "playing" || room.gameState.status !== "playing") return;
+            const optionIndex = Number(payload.optionIndex);
+            if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) return;
+            if (kbc.eliminatedIndices.includes(optionIndex)) return;
+
+            if (room.quizTimer) {
+              clearTimeout(room.quizTimer);
+              room.quizTimer = undefined;
+            }
+            const optLetter = ["A", "B", "C", "D"][optionIndex];
+            kbc.phase = "locked";
+            kbc.lockedIndex = optionIndex;
+            kbc.timerEndsAt = null;
+            kbc.lastEvent = `🔒 कंप्यूटर महाशय, विकल्प ${optLetter} पर ताला लगाया जाए! (सस्पेंस...)`;
+            kbc.hostDialogue = `तो क्या कंप्यूटर महाशय, विकल्प ${optLetter} पर ताला लगाया जाए? बिल्कुल, पूरे आत्मविश्वास के साथ लॉक किया जाए! देखते हैं...`;
+            broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+
+            if (room.auxTimer) clearTimeout(room.auxTimer as any);
+            room.auxTimer = setTimeout(() => {
+              const cur = room.gameState.kbc;
+              if (!cur || room.gameState.activeGame !== "kbc_crorepati" || cur.phase !== "locked") return;
+
+              if (cur.lockedIndex === cur.correctIndex) {
+                const tierWon = KBC_PRIZE_LADDER[cur.currentStep];
+                cur.currentWonLabel = tierWon.amountLabel;
+                cur.currentWonCoins = tierWon.coinsReward;
+                if (tierWon.isSafeHaven) {
+                  cur.guaranteedLabel = tierWon.amountLabel;
+                  cur.guaranteedCoins = tierWon.coinsReward;
+                }
+
+                // Instant +5 Coins bonus credited immediately on EVERY right answer!
+                cur.instantCoinsEarned = (cur.instantCoinsEarned || 0) + 5;
+                const liveRes = awardPlayerProgress(cur.playerUserId, {
+                  xpDelta: 12,
+                  coinsDelta: 5,
+                });
+                broadcastPlayerGrowth(cur.playerUserId, liveRes.leveledUp);
+
+                // Step 15 (Index 14) = 15,000 IOIS Coins 🏆 Jackpot Won!
+                if (cur.currentStep >= KBC_PRIZE_LADDER.length - 1) {
+                  settleKbcOutcome(room, "won_crorepati");
+                  return;
+                }
+
+                cur.phase = "revealed_correct";
+                cur.revealCorrectIndex = cur.correctIndex;
+                cur.lastEvent = tierWon.isSafeHaven
+                  ? `🎉 सही जवाब (+5 Coins तुरंत)! बधाई हो — ${tierWon.amountLabel} सुरक्षित पड़ाव पार!`
+                  : `✅ बिल्कुल सही जवाब (+5 Coins तुरंत)! आप पहुँचे ${tierWon.amountLabel} पर!`;
+                cur.hostDialogue = tierWon.isSafeHaven
+                  ? `अद्भुत! शानदार! देवियों और सज्जनों, आपने +5 लाइव कॉइन्स के साथ ${tierWon.amountLabel} का सुरक्षित पड़ाव पार कर लिया है — अब ये कॉइन्स आपसे कोई नहीं छीन सकता!`
+                  : `अद्भुत! बिल्कुल सही जवाब! +5 लाइव कॉइन्स आपके खाते में जुड़ चुके हैं और आप पहुँच चुके हैं ${tierWon.amountLabel} पर! तालियाँ बजती रहनी चाहिए!`;
+                room.gameState.summaryText = cur.lastEvent;
+                broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+
+                room.auxTimer = setTimeout(async () => {
+                  const nextCur = room.gameState.kbc;
+                  if (!nextCur || room.gameState.activeGame !== "kbc_crorepati" || nextCur.phase !== "revealed_correct") {
+                    return;
+                  }
+                  const nextStep = nextCur.currentStep + 1;
+                  const nextQ = await resolveKbcQuestionSmart(nextStep, nextCur.usedQuestionIds);
+                  const latestCur = room.gameState.kbc;
+                  if (!latestCur || room.gameState.activeGame !== "kbc_crorepati" || latestCur.phase !== "revealed_correct") {
+                    return;
+                  }
+                  latestCur.usedQuestionIds.push(nextQ.id);
+                  latestCur.currentStep = nextStep;
+                  latestCur.questionId = nextQ.id;
+                  latestCur.category = nextQ.category;
+                  latestCur.difficulty = nextQ.tier;
+                  latestCur.questionSource = nextQ.source;
+                  latestCur.question = nextQ.question;
+                  latestCur.options = nextQ.options;
+                  latestCur.correctIndex = nextQ.correctIndex;
+                  latestCur.hint = nextQ.hint;
+                  latestCur.phase = "playing";
+                  latestCur.lockedIndex = null;
+                  latestCur.revealCorrectIndex = null;
+                  latestCur.eliminatedIndices = [];
+                  latestCur.audiencePoll = null;
+                  latestCur.audienceVotes = {};
+                  latestCur.expertHint = null;
+                  const nextDur = getKbcTimerDurationMs(nextStep);
+                  latestCur.timerEndsAt = nextDur ? Date.now() + nextDur : null;
+                  const nextTier = KBC_PRIZE_LADDER[nextStep];
+                  latestCur.lastEvent = `सवाल #${nextStep + 1} (${nextTier.amountLabel}) अब आपकी स्क्रीन पर!`;
+                  latestCur.hostDialogue = `कंप्यूटर महाशय, कृपया ${nextTier.amountLabel} के लिए यह ${nextStep + 1}वाँ प्रश्न स्क्रीन पर प्रस्तुत किया जाए!`;
+                  room.gameState.summaryText = `🎙️ ${latestCur.playerName} • सवाल #${nextStep + 1}/15 (${nextTier.amountLabel})`;
+                  broadcastToRoom(room.roomId, "room:state", serializeRoomDetail(room));
+                  scheduleKbcTimer(room);
+                }, 1900) as unknown as NodeJS.Timeout;
+              } else {
+                settleKbcOutcome(room, "lost");
+              }
+            }, 1450) as unknown as NodeJS.Timeout;
+            return;
+          }
         }
       }
     };

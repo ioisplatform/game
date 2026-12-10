@@ -125,6 +125,16 @@ const GAME_CATALOG: GameCatalogItem[] = [
     badge: 'SINGING',
   },
   {
+    id: 'kbc_crorepati',
+    title: 'कौन बनेगा IOIS COINS WINNER 🏆',
+    subtitle: '3D Voice Seat Grab, कंप्यूटर महाशय Live GK & Coins',
+    gradient: 'from-indigo-950 via-blue-900 to-amber-700',
+    defaultRoomId: 'club-kbc-hotseat',
+    category: 'brain_speed',
+    hero: true,
+    badge: 'IOIS COINS 🏆',
+  },
+  {
     id: 'bomb_cats',
     title: 'BOMB Cats',
     subtitle: 'Pass the Ticking Fuse!',
@@ -314,10 +324,18 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const vadIntervalRef = useRef<number | null>(null);
   const wasSpeakingRef = useRef<boolean>(false);
+  const lastVoiceMsRef = useRef<number>(0);
+  const lastSentLevelRef = useRef<number>(0);
+  const lastSentLevelAtRef = useRef<number>(0);
+  const effectiveUidRef = useRef<string>('');
   const micMutedRef = useRef<boolean>(false);
   const speakerEnabledRef = useRef<boolean>(true);
   const lastHandledTargetRef = useRef<string | null>(null);
   const pendingLaunchGameRef = useRef<PartyGameId | null>(null);
+
+  useEffect(() => {
+    effectiveUidRef.current = (effectiveUser?.userId || '').trim().toUpperCase();
+  }, [effectiveUser?.userId]);
 
   useEffect(() => {
     micMutedRef.current = micMuted;
@@ -441,10 +459,29 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
       audioCtxRef.current.close().catch(() => {});
       audioCtxRef.current = null;
     }
-    if (wasSpeakingRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ event: 'voice:speaking', payload: { speaking: false } }));
+    if (wasSpeakingRef.current) {
+      const myUid = effectiveUidRef.current;
+      if (myUid) {
+        setActiveRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                seats: prev.seats.map((s) =>
+                  s.userId?.toUpperCase() === myUid ? { ...s, speaking: false, audioLevel: 0 } : s
+                ),
+              }
+            : prev
+        );
+      }
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({ event: 'voice:speaking', payload: { speaking: false, audioLevel: 0 } })
+        );
+      }
     }
     wasSpeakingRef.current = false;
+    lastVoiceMsRef.current = 0;
+    lastSentLevelRef.current = 0;
     peersRef.current.forEach((pc) => {
       pc.getSenders().forEach((sender) => {
         if (sender.track?.kind === 'audio') {
@@ -586,11 +623,31 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
 
       const buffer = new Uint8Array(analyser.frequencyBinCount);
       vadIntervalRef.current = window.setInterval(() => {
+        const now = Date.now();
+        const myUid = effectiveUidRef.current;
         if (micMutedRef.current) {
           setMicLevel(0);
-          if (wasSpeakingRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
+          if (wasSpeakingRef.current) {
             wasSpeakingRef.current = false;
-            wsRef.current.send(JSON.stringify({ event: 'voice:speaking', payload: { speaking: false } }));
+            lastVoiceMsRef.current = 0;
+            lastSentLevelRef.current = 0;
+            if (myUid) {
+              setActiveRoom((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      seats: prev.seats.map((s) =>
+                        s.userId?.toUpperCase() === myUid ? { ...s, speaking: false, audioLevel: 0 } : s
+                      ),
+                    }
+                  : prev
+              );
+            }
+            if (wsRef.current?.readyState === WebSocket.OPEN) {
+              wsRef.current.send(
+                JSON.stringify({ event: 'voice:speaking', payload: { speaking: false, audioLevel: 0 } })
+              );
+            }
           }
           return;
         }
@@ -598,14 +655,54 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
         let sum = 0;
         for (let i = 0; i < buffer.length; i++) sum += buffer[i];
         const avg = sum / Math.max(1, buffer.length);
-        const pct = Math.min(100, Math.round((avg / 65) * 100));
+        const pct = Math.min(100, Math.round((avg / 60) * 100));
         setMicLevel(pct);
-        const speaking = avg > 14;
-        if (speaking !== wasSpeakingRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
-          wasSpeakingRef.current = speaking;
-          wsRef.current.send(JSON.stringify({ event: 'voice:speaking', payload: { speaking } }));
+        if (avg > 12) {
+          lastVoiceMsRef.current = now;
         }
-      }, 220);
+        const speaking = avg > 12 || (lastVoiceMsRef.current > 0 && now - lastVoiceMsRef.current < 450);
+        const nextAudioLevel = speaking ? Math.max(16, pct) : 0;
+        const stateFlipped = speaking !== wasSpeakingRef.current;
+        const levelDelta =
+          speaking &&
+          now - lastSentLevelAtRef.current >= 240 &&
+          Math.abs(nextAudioLevel - lastSentLevelRef.current) >= 18;
+
+        if (stateFlipped || levelDelta) {
+          wasSpeakingRef.current = speaking;
+          lastSentLevelRef.current = nextAudioLevel;
+          lastSentLevelAtRef.current = now;
+
+          if (myUid) {
+            setActiveRoom((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    seats: prev.seats.map((s) =>
+                      s.userId?.toUpperCase() === myUid
+                        ? {
+                            ...s,
+                            speaking,
+                            audioLevel: nextAudioLevel,
+                            lastSpokeAt: speaking ? now : s.lastSpokeAt,
+                          }
+                        : s
+                    ),
+                  }
+                : prev
+            );
+          }
+
+          if (wsRef.current?.readyState === WebSocket.OPEN) {
+            wsRef.current.send(
+              JSON.stringify({
+                event: 'voice:speaking',
+                payload: { speaking, audioLevel: nextAudioLevel },
+              })
+            );
+          }
+        }
+      }, 140);
     } catch {
       // ignore if AudioContext blocked
     }
@@ -781,13 +878,29 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
             window.setTimeout(() => {
               setLiveRoomEffects((prev) => prev.filter((item) => item.id !== fx.id));
             }, 3000);
-          } else if (event === 'voice:speaking' && payload) {
+          } else if (event === 'voice:speaking' && payload?.userId) {
+            const targetUid = String(payload.userId).trim().toUpperCase();
+            const nextSpeaking = Boolean(payload.speaking);
+            const nextLevel =
+              typeof payload.audioLevel === 'number'
+                ? payload.audioLevel
+                : nextSpeaking
+                ? 65
+                : 0;
+            const nextSpokeAt = Number(payload.lastSpokeAt || Date.now());
             setActiveRoom((prev) =>
               prev
                 ? {
                     ...prev,
                     seats: prev.seats.map((s) =>
-                      s.userId === payload.userId ? { ...s, speaking: payload.speaking } : s
+                      s.userId && s.userId.toUpperCase() === targetUid
+                        ? {
+                            ...s,
+                            speaking: nextSpeaking && !s.muted,
+                            audioLevel: nextSpeaking && !s.muted ? nextLevel : 0,
+                            lastSpokeAt: nextSpeaking ? nextSpokeAt : s.lastSpokeAt,
+                          }
+                        : s
                     ),
                   }
                 : prev
@@ -1213,9 +1326,30 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
     if (localStreamRef.current) {
       localStreamRef.current.getAudioTracks().forEach((tr) => (tr.enabled = !next));
     }
-    if (next && wasSpeakingRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
-      wasSpeakingRef.current = false;
-      wsRef.current.send(JSON.stringify({ event: 'voice:speaking', payload: { speaking: false } }));
+    if (next) {
+      if (wasSpeakingRef.current) {
+        wasSpeakingRef.current = false;
+        lastVoiceMsRef.current = 0;
+        lastSentLevelRef.current = 0;
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          wsRef.current.send(
+            JSON.stringify({ event: 'voice:speaking', payload: { speaking: false, audioLevel: 0 } })
+          );
+        }
+      }
+      const myUid = effectiveUidRef.current;
+      if (myUid) {
+        setActiveRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                seats: prev.seats.map((s) =>
+                  s.userId?.toUpperCase() === myUid ? { ...s, muted: true, speaking: false, audioLevel: 0 } : s
+                ),
+              }
+            : prev
+        );
+      }
     }
     sendWsEvent('seat:mute', { muted: next });
   };
@@ -1759,6 +1893,8 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                   onDrawControl={(cmd) => sendWsEvent(cmd)}
                   onSendGift={(giftId) => sendWsEvent('party:gift', { giftId, targetUserId: activeRoom.hostUserId })}
                   onSoloReward={handleSoloReward}
+                  onTakeSeat={handleTakeSeat}
+                  onLeaveSeat={handleLeaveSeat}
                 />
               </div>
 

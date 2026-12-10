@@ -2,9 +2,11 @@ export type RoomThemeId =
   | 'starry_castle'
   | 'neon_heart'
   | 'royal_celebration'
-  | 'cinema_watch';
+  | 'cinema_watch'
+  | 'kbc_studio';
 
 export type PartyGameId =
+  | 'kbc_crorepati'
   | 'draw_guess'
   | 'whos_spy'
   | 'space_werewolf'
@@ -152,6 +154,8 @@ export interface RoomSeatClient {
   avatarPreset?: AvatarPreset;
   muted: boolean;
   speaking: boolean;
+  audioLevel?: number;
+  lastSpokeAt?: number;
   isHost?: boolean;
   locked?: boolean;
 }
@@ -416,6 +420,45 @@ export interface PartyRoomDetailClient extends PartyRoomSummaryClient {
         isBot?: boolean;
       }>;
       lastEvent: string;
+    };
+    kbc?: {
+      playerUserId: string;
+      playerName: string;
+      currentStep: number;
+      prizeLadder: Array<{
+        step: number;
+        amountLabel: string;
+        coinsReward: number;
+        isSafeHaven: boolean;
+      }>;
+      guaranteedLabel: string;
+      guaranteedCoins: number;
+      currentWonLabel: string;
+      currentWonCoins: number;
+      questionId: string;
+      category: string;
+      difficulty: 'easy' | 'medium' | 'hard' | 'jackpot';
+      questionSource?: 'live_gemini_gk' | 'live_opentdb_api' | 'curated_gk';
+      question: string;
+      options: string[];
+      phase: 'playing' | 'locked' | 'revealed_correct' | 'won_crorepati' | 'lost' | 'quit';
+      lockedIndex: number | null;
+      revealCorrectIndex: number | null;
+      eliminatedIndices: number[];
+      audiencePoll: number[] | null;
+      audienceVotesCount: number;
+      audienceVotedUsers: string[];
+      expertHint: string | null;
+      lifelines: {
+        fiftyFifty: boolean;
+        audiencePoll: boolean;
+        phoneFriend: boolean;
+        flipQuestion: boolean;
+      };
+      timerEndsAt: number | null;
+      lastEvent: string;
+      hostDialogue?: string;
+      instantCoinsEarned?: number;
     };
   };
 }

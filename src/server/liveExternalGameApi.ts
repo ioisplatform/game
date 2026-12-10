@@ -169,3 +169,173 @@ export async function fetchLiveExternalBrowserGames(force = false): Promise<{
 export function getExternalGamesCacheCount(): number {
   return externalGamesCache.length;
 }
+
+// =========================================================================
+// Live KBC GK Question API Pipeline (Gemini Hindi GK + OpenTDB Live GK)
+// =========================================================================
+export type KbcDifficultyTier = "easy" | "medium" | "hard" | "jackpot";
+export type KbcQuestionSource = "live_gemini_gk" | "live_opentdb_api" | "curated_gk";
+
+export interface LiveKbcQuestion {
+  id: string;
+  tier: KbcDifficultyTier;
+  category: string;
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+  hint: string;
+  source: KbcQuestionSource;
+}
+
+export type LiveKbcGeminiBatchGenerator = (
+  tier: KbcDifficultyTier,
+  count: number,
+  recentQuestions: string[]
+) => Promise<Array<Omit<LiveKbcQuestion, "id" | "source">>>;
+
+const liveKbcQueue: Record<KbcDifficultyTier, LiveKbcQuestion[]> = {
+  easy: [],
+  medium: [],
+  hard: [],
+  jackpot: [],
+};
+const recentAskedTexts: string[] = [];
+const inFlightTierRefresh: Partial<Record<KbcDifficultyTier, Promise<void>>> = {};
+let registeredGeminiKbcGen: LiveKbcGeminiBatchGenerator | null = null;
+
+export function registerLiveKbcGenerator(fn?: LiveKbcGeminiBatchGenerator) {
+  if (fn) registeredGeminiKbcGen = fn;
+}
+
+function trackRecentQuestionText(q: string) {
+  recentAskedTexts.push(q);
+  if (recentAskedTexts.length > 60) {
+    recentAskedTexts.splice(0, recentAskedTexts.length - 60);
+  }
+}
+
+async function fetchOpenTdbForKbcTier(tier: KbcDifficultyTier): Promise<LiveKbcQuestion[]> {
+  const diffParam =
+    tier === "easy" ? "easy" : tier === "medium" ? "medium" : "hard";
+  try {
+    const res = await fetch(
+      `https://opentdb.com/api.php?amount=8&category=9&difficulty=${diffParam}&type=multiple`,
+      { signal: AbortSignal.timeout(3500) }
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      results?: Array<{
+        category?: string;
+        question?: string;
+        correct_answer?: string;
+        incorrect_answers?: string[];
+      }>;
+    };
+    if (!Array.isArray(data?.results)) return [];
+
+    const out: LiveKbcQuestion[] = [];
+    for (const item of data.results) {
+      if (!item.question || !item.correct_answer || !Array.isArray(item.incorrect_answers)) continue;
+      const correct = decodeHtmlEntities(item.correct_answer);
+      const opts = [
+        correct,
+        ...item.incorrect_answers.slice(0, 3).map((x) => decodeHtmlEntities(x)),
+      ].slice(0, 4);
+      if (opts.length !== 4) continue;
+      for (let i = opts.length - 1; i > 0; i--) {
+        const j = crypto.randomInt(0, i + 1);
+        [opts[i], opts[j]] = [opts[j], opts[i]];
+      }
+      const correctIndex = opts.indexOf(correct) as 0 | 1 | 2 | 3;
+      if (correctIndex < 0) continue;
+      const cat = decodeHtmlEntities(item.category || "World GK");
+      out.push({
+        id: `live_otdb_${tier}_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+        tier,
+        category: `Live GK · ${cat}`,
+        question: decodeHtmlEntities(item.question),
+        options: [opts[0], opts[1], opts[2], opts[3]],
+        correctIndex,
+        hint: `कंप्यूटर महाशय Live GK एक्सपर्ट संकेत: यह प्रश्न "${cat}" श्रेणी से जुड़ा है — विकल्पों में से सबसे सटीक तथ्य चुनें।`,
+        source: "live_opentdb_api",
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export async function refillLiveKbcTierPool(tier: KbcDifficultyTier): Promise<void> {
+  if (liveKbcQueue[tier].length >= 6) return;
+  if (inFlightTierRefresh[tier]) return inFlightTierRefresh[tier];
+
+  inFlightTierRefresh[tier] = (async () => {
+    try {
+      let added = 0;
+      if (registeredGeminiKbcGen) {
+        try {
+          const generated = await registeredGeminiKbcGen(tier, 5, recentAskedTexts.slice(-20));
+          for (const g of generated) {
+            if (!g?.question || !Array.isArray(g.options) || g.options.length !== 4) continue;
+            const cIdx = Number(g.correctIndex);
+            if (![0, 1, 2, 3].includes(cIdx)) continue;
+            liveKbcQueue[tier].push({
+              id: `live_gem_${tier}_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+              tier,
+              category: g.category || "सामान्य ज्ञान (Live)",
+              question: g.question,
+              options: [g.options[0], g.options[1], g.options[2], g.options[3]],
+              correctIndex: cIdx as 0 | 1 | 2 | 3,
+              hint: g.hint || "तथ्य और ऐतिहासिक संदर्भ पर ध्यान दें।",
+              source: "live_gemini_gk",
+            });
+            added++;
+          }
+        } catch {
+          // fall through to OpenTDB Live GK API
+        }
+      }
+
+      if (added === 0 || liveKbcQueue[tier].length < 3) {
+        const otdb = await fetchOpenTdbForKbcTier(tier);
+        liveKbcQueue[tier].push(...otdb);
+      }
+    } finally {
+      delete inFlightTierRefresh[tier];
+    }
+  })();
+
+  return inFlightTierRefresh[tier];
+}
+
+export function warmAllLiveKbcPools() {
+  const tiers: KbcDifficultyTier[] = ["easy", "medium", "hard", "jackpot"];
+  tiers.forEach((t) => {
+    refillLiveKbcTierPool(t).catch(() => {});
+  });
+}
+
+export function popLiveKbcQuestionFromPool(
+  tier: KbcDifficultyTier,
+  usedIds: string[]
+): LiveKbcQuestion | null {
+  const bucket = liveKbcQueue[tier];
+  const idx = bucket.findIndex(
+    (q) => !usedIds.includes(q.id) && !recentAskedTexts.includes(q.question)
+  );
+  let picked: LiveKbcQuestion | null = null;
+  if (idx >= 0) {
+    picked = bucket.splice(idx, 1)[0];
+  } else if (bucket.length > 0) {
+    picked = bucket.shift() || null;
+  }
+  if (picked) {
+    trackRecentQuestionText(picked.question);
+  }
+  if (bucket.length < 3) {
+    refillLiveKbcTierPool(tier).catch(() => {});
+  }
+  return picked;
+}
+
