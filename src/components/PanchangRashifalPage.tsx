@@ -1,32 +1,23 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  calculateLiveVedicPanchang, 
-  getDetailedRashiHoroscope, 
-  DayFestivalInfo, 
-  LivePanchangDetails 
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  calculateLiveVedicPanchang,
+  getDetailedRashiHoroscope,
+  getUpcomingFestivals,
+  DayFestivalInfo,
+  LivePanchangDetails,
 } from '../services/festivalPanchangService';
 import { DailyFestivalWelcomeModal } from './DailyFestivalWelcomeModal';
 import { DailyRashifalModal } from './DailyRashifalModal';
 import { DailyRashiForecast } from '../services/vedicAstrologyEngine';
-import { 
-  Clock, 
-  Sun, 
-  Moon, 
-  Sparkles, 
-  Compass, 
-  Calendar, 
-  ShieldCheck, 
-  Star, 
-  Heart, 
-  Briefcase, 
-  Activity, 
-  Flame, 
-  Search,
-  CheckCircle2,
-  Share2,
-  ArrowRight,
+import {
+  Clock,
+  Sun,
+  Moon,
+  Sparkles,
+  Calendar,
+  Star,
   Maximize2,
-  BookOpen
+  Compass,
 } from 'lucide-react';
 
 function getIstDateKey(date: Date = new Date()): string {
@@ -47,10 +38,12 @@ export const PanchangRashifalPage: React.FC = () => {
   const [panchang, setPanchang] = useState<LivePanchangDetails>(() => calculateLiveVedicPanchang());
   const [selectedRashiId, setSelectedRashiId] = useState<string>('all');
   const [rashifalList, setRashifalList] = useState<DailyRashiForecast[]>(() => getDetailedRashiHoroscope());
-  const lastIstDayRef = useRef<string>(getIstDateKey());
-  
+  const [istDateKey, setIstDateKey] = useState<string>(() => getIstDateKey());
+  const lastIstDayRef = useRef<string>(istDateKey);
+
   // Modals state
   const [isFestivalModalOpen, setIsFestivalModalOpen] = useState<boolean>(false);
+  const [modalFestival, setModalFestival] = useState<DayFestivalInfo | undefined>(undefined);
   const [isRashifalModalOpen, setIsRashifalModalOpen] = useState<boolean>(false);
   const [modalRashiId, setModalRashiId] = useState<string>('mesh');
 
@@ -61,12 +54,18 @@ export const PanchangRashifalPage: React.FC = () => {
       const nextIstDay = getIstDateKey(now);
       if (nextIstDay !== lastIstDayRef.current) {
         lastIstDayRef.current = nextIstDay;
+        setIstDateKey(nextIstDay);
         setPanchang(calculateLiveVedicPanchang(now));
         setRashifalList(getDetailedRashiHoroscope(undefined, now));
       }
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const upcomingFestivals = useMemo(
+    () => getUpcomingFestivals(new Date(), 4, 65),
+    [istDateKey]
+  );
 
   const hours = time.getHours();
   const minutes = time.getMinutes();
@@ -83,37 +82,43 @@ export const PanchangRashifalPage: React.FC = () => {
     second: '2-digit',
   });
 
-  const selectedRashi = rashifalList.find(r => r.id === selectedRashiId);
+  const selectedRashi = rashifalList.find((r) => r.id === selectedRashiId);
+
+  const openFestivalPopup = (fest?: DayFestivalInfo) => {
+    setModalFestival(fest || panchang.festivalsToday);
+    setIsFestivalModalOpen(true);
+  };
 
   return (
-    <div className="space-y-8 sm:space-y-12 max-w-6xl mx-auto">
-      
+    <div className="space-y-8 sm:space-y-10 max-w-6xl mx-auto">
       {/* 1. Page Header & Quick Launch Bar */}
       <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 border-2 border-amber-500/50 rounded-3xl p-5 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-amber-400 text-xs font-black uppercase tracking-widest">
-              <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
-              <span>वैदिक पंचांग • पावन पर्व व 12 राशि भविष्य 2026</span>
+            <div className="flex flex-wrap items-center gap-2 text-amber-400 text-xs font-black uppercase tracking-wider">
+              <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>दृक् वैदिक पंचांग · पावन पर्व व 12 राशि भविष्य</span>
+              <span className="text-slate-500">·</span>
+              <span className="text-emerald-300 normal-case">{panchang.hinduMonth} · {panchang.tithi}</span>
             </div>
             <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight">
               लाइव दैनिक पंचांग व शुभ मुहूर्त
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-              सटीक तिथि, नक्षत्र, योग, अभिजित मुहूर्त, अमृत चौघड़िया तथा आज के पावन पर्व का संपूर्ण विवरण व राशिफल।
+            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed tabular-nums">
+              {panchang.panchangSummaryLine}
             </p>
           </div>
 
           {/* Quick Action Pop-up Buttons */}
-          <div className="flex flex-wrap items-center gap-2 pt-2 md:pt-0">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 md:pt-0">
             <button
               type="button"
-              onClick={() => setIsFestivalModalOpen(true)}
-              className="btn-gold-gradient px-4 py-2.5 rounded-xl font-black text-xs text-slate-950 flex items-center gap-1.5 shadow-xl cursor-pointer active:scale-95 transition"
+              onClick={() => openFestivalPopup(panchang.festivalsToday)}
+              className="min-h-[44px] btn-gold-gradient px-4 py-2.5 rounded-xl font-black text-xs text-slate-950 flex items-center gap-1.5 shadow-xl cursor-pointer active:scale-95 transition"
             >
-              <Sparkles className="w-4 h-4 text-slate-950" />
-              <span>🎉 आज का पावन पर्व व स्वागत</span>
+              <Sparkles className="w-4 h-4 text-slate-950 shrink-0" />
+              <span>आज का पंचांग व पर्व पॉपअप</span>
             </button>
 
             <button
@@ -122,53 +127,57 @@ export const PanchangRashifalPage: React.FC = () => {
                 setModalRashiId('mesh');
                 setIsRashifalModalOpen(true);
               }}
-              className="btn-3d-rainbow-special px-4 py-2.5 rounded-xl font-black text-xs text-black flex items-center gap-1.5 shadow-xl cursor-pointer active:scale-95 transition"
+              className="min-h-[44px] btn-3d-rainbow-special px-4 py-2.5 rounded-xl font-black text-xs text-black flex items-center gap-1.5 shadow-xl cursor-pointer active:scale-95 transition"
             >
-              <span>🔮 दैनिक राशिफल पॉपअप</span>
+              <span>दैनिक राशिफल पॉपअप</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* 2. Today's Festival / Divas Featured Banner Card */}
-      <div className="relative rounded-3xl overflow-hidden border-2 border-amber-500/70 shadow-2xl bg-slate-950 p-4 sm:p-7 space-y-4">
+      <div className="relative rounded-3xl overflow-hidden border-2 border-amber-500/70 shadow-2xl bg-slate-950 p-4 sm:p-7 space-y-5">
         <div className="flex flex-col lg:flex-row items-center gap-6">
-          
           {/* Festival Image Frame (100% Uncropped 16:9 View) */}
-          <div 
-            onClick={() => setIsFestivalModalOpen(true)}
+          <div
+            onClick={() => openFestivalPopup(panchang.festivalsToday)}
             className="w-full lg:w-96 aspect-video rounded-2xl overflow-hidden border-2 border-amber-400/60 shadow-xl bg-black shrink-0 relative cursor-pointer group"
             title="विस्तृत विवरण के लिए क्लिक करें"
           >
             {panchang?.festivalsToday?.imageUrl ? (
-              <img 
-                src={panchang.festivalsToday.imageUrl} 
-                alt={panchang?.festivalsToday?.nameHindi || 'पावन दिवस'} 
+              <img
+                src={panchang.festivalsToday.imageUrl}
+                alt={panchang?.festivalsToday?.nameHindi || 'पावन दिवस'}
                 className="w-full h-full object-contain group-hover:scale-102 transition-transform select-none"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-900 via-amber-950/40 to-slate-950 text-amber-300 font-black text-sm">
-                {panchang?.festivalsToday?.nameHindi || 'IOIS FESTIVAL 2026'}
+                {panchang?.festivalsToday?.nameHindi || 'IOIS FESTIVAL'}
               </div>
             )}
-            <div className="absolute top-2 right-2 bg-slate-950/90 text-amber-300 border border-amber-400/50 px-2 py-0.5 rounded-full text-[9.5px] font-black flex items-center gap-1 shadow-md">
+            <div className="absolute top-2 right-2 bg-slate-950/90 text-amber-300 border border-amber-400/50 px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 shadow-md">
               <Maximize2 className="w-3 h-3 text-amber-400" />
               <span>पॉपअप खोलें</span>
             </div>
-            <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-[10px] font-bold text-white bg-slate-950/80 px-2.5 py-1 rounded-xl border border-slate-800">
+            <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-[10px] font-bold text-white bg-slate-950/85 px-2.5 py-1 rounded-lg border border-slate-800">
               <span className="text-amber-300">{panchang.festivalsToday.badge}</span>
-              <span>IOIS 2026</span>
+              <span className="tabular-nums">{panchang.tithi}</span>
             </div>
           </div>
 
           {/* Festival Narrative Details */}
           <div className="space-y-3 flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-black text-amber-400 bg-amber-500/15 border border-amber-500/30 px-3 py-1 rounded-full uppercase tracking-wider">
+            <div className="flex items-center gap-2 flex-wrap text-xs">
+              <span className="font-black text-amber-400 uppercase tracking-wider">
                 {panchang.festivalsToday.badge}
               </span>
-              <span className="text-xs font-mono text-slate-300 bg-slate-900 px-2.5 py-0.5 rounded-md border border-slate-800">
+              <span className="text-slate-600">·</span>
+              <span className="font-semibold text-slate-300 tabular-nums">
                 {panchang.festivalsToday.dateStr}
+              </span>
+              <span className="text-slate-600">·</span>
+              <span className="font-bold text-emerald-300">
+                {panchang.hinduMonth} · {panchang.tithi}
               </span>
             </div>
 
@@ -180,42 +189,75 @@ export const PanchangRashifalPage: React.FC = () => {
               {panchang.festivalsToday.tagline}
             </p>
 
-            <p className="text-xs text-slate-300 leading-relaxed bg-slate-900/70 p-3 rounded-2xl border border-slate-800">
+            <p className="text-xs text-slate-300 leading-relaxed bg-slate-900/70 p-3.5 rounded-2xl border border-slate-800">
               {panchang.festivalsToday.significance}
             </p>
 
             {/* Shubh Muhurat Callout */}
-            <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
                 <span className="text-[10.5px] font-bold text-emerald-400 uppercase tracking-wider block">
                   आज का पावन शुभ मुहूर्त:
                 </span>
-                <strong className="text-xs sm:text-sm text-white font-mono">
+                <strong className="text-xs sm:text-sm text-white tabular-nums">
                   {panchang.festivalsToday.shubhMuhurat}
                 </strong>
               </div>
 
               <button
                 type="button"
-                onClick={() => setIsFestivalModalOpen(true)}
-                className="btn-gold-gradient px-4 py-2 rounded-xl text-xs font-black text-slate-950 flex items-center gap-1.5 shadow-md cursor-pointer shrink-0"
+                onClick={() => openFestivalPopup(panchang.festivalsToday)}
+                className="min-h-[44px] btn-gold-gradient px-4 py-2 rounded-xl text-xs font-black text-slate-950 flex items-center gap-1.5 shadow-md cursor-pointer shrink-0"
               >
-                <span>पूजा विधि व कथा देखें ➔</span>
+                <span>पूजा विधि व पंचांग पॉपअप देखें ➔</span>
               </button>
             </div>
-
           </div>
-
         </div>
+
+        {/* Upcoming Festivals Calendar Strip (Clearly separated with exact dates) */}
+        {upcomingFestivals.length > 0 && (
+          <div className="pt-4 border-t border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h3 className="text-xs sm:text-sm font-black text-sky-300 flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-sky-400" />
+                <span>आगामी पावन पर्व एवं व्रत कैलेंडर</span>
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                किसी भी आगामी पर्व पर क्लिक कर उसकी तिथि व मुहूर्त देखें
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {upcomingFestivals.map((fest) => (
+                <button
+                  key={fest.id}
+                  type="button"
+                  onClick={() => openFestivalPopup(fest)}
+                  className="text-left p-3 rounded-2xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-400/60 transition cursor-pointer flex flex-col justify-between gap-1.5 min-h-[76px]"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] tabular-nums">
+                    <span className="text-sky-300 font-bold">{fest.dateStr}</span>
+                    <span className="text-amber-300 font-black">
+                      {fest.daysRemaining} दिन शेष
+                    </span>
+                  </div>
+                  <div className="text-xs font-black text-white leading-snug line-clamp-2">
+                    {fest.nameHindi}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 3. Live System Clock & Hindu Vedic Panchang Detailed Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        
         {/* Left: Realistic Live Analog & Digital Clock */}
         <div className="lg:col-span-5 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 border-2 border-amber-500/40 rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-between text-center space-y-5 shadow-2xl">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-amber-400 animate-pulse" />
+            <Clock className="w-4 h-4 text-amber-400" />
             <h3 className="gold-metallic-text font-black uppercase text-sm sm:text-base tracking-wider">
               लाइव वैदिक मानक समय (IST)
             </h3>
@@ -253,132 +295,143 @@ export const PanchangRashifalPage: React.FC = () => {
           </div>
 
           {/* Digital Time & Date */}
-          <div className="w-full space-y-1">
-            <div className="text-3xl sm:text-4xl font-mono font-black text-white tracking-widest drop-shadow-md">
+          <div className="w-full space-y-1.5">
+            <div className="text-3xl sm:text-4xl font-mono tabular-nums font-black text-white tracking-wider drop-shadow-md">
               {digitalTimeStr}
             </div>
-            <div className="text-xs text-amber-300 font-bold uppercase tracking-wider flex items-center justify-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-amber-400" />
+            <div className="text-xs text-amber-300 font-bold tracking-wide flex items-center justify-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>{panchang.dateHindi}</span>
             </div>
             <p className="text-[11px] text-slate-400 font-bold">
-              {panchang.vaara} • {panchang.ritu}
+              {panchang.hinduMonth} · {panchang.tithi} · {panchang.ritu}
             </p>
           </div>
         </div>
 
         {/* Right: Detailed Live Panchang Card */}
-        <div className="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-4 flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-4 flex flex-col justify-between tabular-nums">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3 flex-wrap gap-2">
             <div className="flex items-center gap-2">
-              <Sun className="w-5 h-5 text-amber-400" />
+              <Compass className="w-5 h-5 text-amber-400 shrink-0" />
               <h3 className="text-base sm:text-lg font-black text-white">
-                आज का सम्पूर्ण वैदिक पंचांग (Live Tithi & Nakshatra)
+                आज का सम्पूर्ण वैदिक पंचांग (5 अंग)
               </h3>
             </div>
-            <span className="text-[10.5px] font-bold text-amber-400 bg-amber-400/10 px-3 py-1 rounded-full border border-amber-400/20">
-              {panchang.samvat}
+            <span className="text-[11px] font-bold text-amber-300">
+              {panchang.samvat} · {panchang.locationLabel}
             </span>
           </div>
 
-          {/* Panchang Highlights Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800">
-              <span className="text-slate-400 block text-[10.5px]">तिथि (Tithi):</span>
-              <strong className="text-white font-bold block">{panchang.tithi}</strong>
-              <span className="text-[9px] text-amber-400">{panchang.tithiEndTime}</span>
+          {/* Panchang 5-Anga Highlights Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800 space-y-0.5">
+              <span className="text-slate-400 block text-[10.5px] font-bold">तिथि व चंद्रमास:</span>
+              <strong className="text-white font-black block">
+                {panchang.hinduMonth} · {panchang.tithi}
+              </strong>
+              <span className="text-[10.5px] text-amber-400 block">{panchang.tithiEndTime}</span>
+              <span className="text-[10px] text-slate-400 block">आगामी: {panchang.nextTithi}</span>
             </div>
 
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800">
-              <span className="text-slate-400 block text-[10.5px]">नक्षत्र (Nakshatra):</span>
-              <strong className="text-amber-300 font-bold block">{panchang.nakshatra}</strong>
-              <span className="text-[9px] text-emerald-400">{panchang.nakshatraEndTime}</span>
+            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800 space-y-0.5">
+              <span className="text-slate-400 block text-[10.5px] font-bold">नक्षत्र (Nakshatra):</span>
+              <strong className="text-amber-300 font-black block">{panchang.nakshatra}</strong>
+              <span className="text-[10.5px] text-emerald-400 block">{panchang.nakshatraEndTime}</span>
+              <span className="text-[10px] text-sky-300 block">{panchang.chandraRashi}</span>
             </div>
 
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800">
-              <span className="text-slate-400 block text-[10.5px]">पक्ष व ऋतु:</span>
-              <strong className="text-emerald-400 font-bold block">{panchang.paksha}</strong>
-              <span className="text-[9.5px] text-slate-400">{panchang.ritu}</span>
+            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800 space-y-0.5">
+              <span className="text-slate-400 block text-[10.5px] font-bold">योग व करण:</span>
+              <strong className="text-sky-300 font-black block">{panchang.yoga}</strong>
+              <span className="text-[10px] text-slate-400 block">{panchang.yogaEndTime}</span>
+              <span className="text-[10.5px] text-amber-200 block">
+                {panchang.karana} ({panchang.karanaEndTime})
+              </span>
             </div>
 
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800">
-              <span className="text-slate-400 block text-[10.5px]">योग व करण:</span>
-              <strong className="text-sky-300 font-bold block">{panchang.yoga}</strong>
-              <span className="text-[9.5px] text-slate-400">{panchang.karana}</span>
+            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800 space-y-0.5">
+              <span className="text-slate-400 block text-[10.5px] font-bold">वार, पक्ष व ऋतु:</span>
+              <strong className="text-emerald-400 font-bold block">{panchang.vaara}</strong>
+              <span className="text-[10.5px] text-slate-300 block">
+                {panchang.paksha} · {panchang.ritu}
+              </span>
             </div>
 
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800">
-              <span className="text-slate-400 block text-[10.5px]">सूर्योदय व सूर्यास्त:</span>
-              <strong className="text-amber-200 font-mono block">🌅 {panchang.sunrise}</strong>
-              <span className="text-[9.5px] text-slate-400 font-mono">🌇 {panchang.sunset}</span>
+            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800 space-y-0.5">
+              <span className="text-slate-400 flex items-center gap-1 text-[10.5px] font-bold">
+                <Sun className="w-3 h-3 text-amber-400" /> सूर्योदय व सूर्यास्त:
+              </span>
+              <strong className="text-amber-200 block">{panchang.sunrise}</strong>
+              <span className="text-[10.5px] text-slate-400 block">अस्त: {panchang.sunset}</span>
             </div>
 
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800">
-              <span className="text-slate-400 block text-[10.5px]">सूर्य व चंद्र राशि:</span>
-              <strong className="text-yellow-300 font-bold block">{panchang.suryaRashi}</strong>
-              <span className="text-[9.5px] text-sky-300">{panchang.chandraRashi}</span>
+            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800 space-y-0.5">
+              <span className="text-slate-400 flex items-center gap-1 text-[10.5px] font-bold">
+                <Moon className="w-3 h-3 text-sky-300" /> चंद्रोदय व सूर्य राशि:
+              </span>
+              <strong className="text-yellow-300 font-bold block">{panchang.moonrise}</strong>
+              <span className="text-[10px] text-slate-400 block">{panchang.suryaRashi}</span>
             </div>
           </div>
 
           {/* Shubh & Ashubh Muhurat Timings */}
-          <div className="space-y-2 pt-1 text-xs">
-            <div className="flex justify-between items-center p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-              <span className="text-emerald-300 font-bold flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                <span>अभिजित मुहूर्त (सर्वश्रेष्ठ समय):</span>
-              </span>
-              <strong className="text-white font-mono">{panchang.abhijitMuhurat}</strong>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
+            <div className="flex justify-between items-center p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 gap-2">
+              <span className="text-emerald-300 font-bold">अभिजित मुहूर्त:</span>
+              <strong className="text-white">{panchang.abhijitMuhurat}</strong>
             </div>
 
-            <div className="flex justify-between items-center p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30">
-              <span className="text-rose-300 font-bold flex items-center gap-1.5">
-                <span>⛔ राहु काल (अशुभ समय):</span>
-              </span>
-              <strong className="text-rose-200 font-mono">{panchang.rahuKaal}</strong>
+            <div className="flex justify-between items-center p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 gap-2">
+              <span className="text-amber-300 font-bold">ब्रह्म मुहूर्त:</span>
+              <strong className="text-amber-100">{panchang.brahmaMuhurat}</strong>
             </div>
 
-            <div className="flex justify-between items-center p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
-              <span className="text-amber-300 font-bold flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-amber-400" />
-                <span>अमृत चौघड़िया मुहूर्त:</span>
-              </span>
-              <strong className="text-amber-200 font-mono">{panchang.choghadiya.amrit}</strong>
+            <div className="flex justify-between items-center p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 gap-2">
+              <span className="text-rose-300 font-bold">राहु काल (वर्ज्य):</span>
+              <strong className="text-rose-200">{panchang.rahuKaal}</strong>
+            </div>
+
+            <div className="flex justify-between items-center p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 gap-2">
+              <span className="text-slate-300 font-bold">यमगंड / गुलिक:</span>
+              <strong className="text-slate-200 text-[11px]">
+                {panchang.yamaganda}
+              </strong>
             </div>
           </div>
-
         </div>
       </div>
 
-      {/* 4. Complete Choghadiya (Day & Night Muhurat Matrix) */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-4">
+      {/* 4. Complete Choghadiya (Day Muhurat Matrix) */}
+      <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-4 tabular-nums">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3 flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Clock className="w-5 h-5 text-amber-400" />
             <h3 className="text-base sm:text-lg font-black text-white">
-              दैनिक चौघड़िया मुहूर्त चक्र (Auspicious Choghadiya Matrix)
+              दैनिक चौघड़िया मुहूर्त चक्र ({panchang.vaara.split(' (')[0]})
             </h3>
           </div>
           <span className="text-xs text-slate-400 font-bold">
-            शुभ व अमृत समय में शुरू किए गए कार्य सफल होते हैं
+            शुभ व अमृत समय में शुरू किए गए कार्य फलदायी होते हैं
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
-            <span className="text-emerald-400 font-bold block text-[11px]">✨ अमृत (सर्वोत्तम):</span>
-            <strong className="text-white font-mono text-xs">{panchang.choghadiya.amrit}</strong>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-1">
+            <span className="text-emerald-400 font-bold block text-[11px]">अमृत (सर्वोत्तम):</span>
+            <strong className="text-white text-xs block">{panchang.choghadiya.amrit}</strong>
           </div>
-          <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30">
-            <span className="text-amber-400 font-bold block text-[11px]">🌟 शुभ (मांगलिक):</span>
-            <strong className="text-white font-mono text-xs">{panchang.choghadiya.shubh}</strong>
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+            <span className="text-amber-400 font-bold block text-[11px]">शुभ (मांगलिक):</span>
+            <strong className="text-white text-xs block">{panchang.choghadiya.shubh}</strong>
           </div>
-          <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/30">
-            <span className="text-sky-400 font-bold block text-[11px]">💼 लाभ (व्यापार):</span>
-            <strong className="text-white font-mono text-xs">{panchang.choghadiya.labh}</strong>
+          <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-1">
+            <span className="text-sky-400 font-bold block text-[11px]">लाभ (व्यापार व ज्ञान):</span>
+            <strong className="text-white text-xs block">{panchang.choghadiya.labh}</strong>
           </div>
-          <div className="p-3 rounded-2xl bg-purple-500/10 border border-purple-500/30">
-            <span className="text-purple-400 font-bold block text-[11px]">🚶 चल (सामान्य):</span>
-            <strong className="text-white font-mono text-xs">{panchang.choghadiya.chal}</strong>
+          <div className="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/30 space-y-1">
+            <span className="text-purple-400 font-bold block text-[11px]">चल (यात्रा व सामान्य):</span>
+            <strong className="text-white text-xs block">{panchang.choghadiya.chal}</strong>
           </div>
         </div>
       </div>
@@ -389,21 +442,22 @@ export const PanchangRashifalPage: React.FC = () => {
           <div>
             <h3 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2 flex-wrap">
               <Sparkles className="w-5 h-5 text-amber-400" />
-              <span>दैनिक 12 राशि भविष्य (Live Daily Horoscope)</span>
-              <span className="text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
-                {rashifalList[0]?.forecastDateHi || panchang.englishDate}
+              <span>दैनिक 12 राशि भविष्य</span>
+              <span className="text-xs font-bold text-amber-300">
+                · {rashifalList[0]?.forecastDateHi || panchang.englishDate}
               </span>
             </h3>
             <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-              प्रतिदिन बदलने वाला सटीक राशिफल — अपनी राशि चुनें और जानें आज का लकी कलर, लकी नंबर, शुभ समय व कैरियर मार्गदर्शन।
+              अपनी राशि चुनें और जानें आज का लकी कलर, लकी नंबर, शुभ समय व कैरियर मार्गदर्शन।
             </p>
           </div>
 
           {/* Quick Rashi Selector */}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setSelectedRashiId('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                 selectedRashiId === 'all'
                   ? 'bg-amber-400 text-slate-950 font-black shadow-md'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
@@ -414,8 +468,9 @@ export const PanchangRashifalPage: React.FC = () => {
             {rashifalList.map((r) => (
               <button
                 key={r.id}
+                type="button"
                 onClick={() => setSelectedRashiId(r.id)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1 ${
+                className={`min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1 ${
                   selectedRashiId === r.id
                     ? 'bg-amber-400 text-slate-950 font-black shadow-md'
                     : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-800'
@@ -444,18 +499,20 @@ export const PanchangRashifalPage: React.FC = () => {
                     </div>
                     <div>
                       <h4 className="text-lg font-black text-white">{rashi.nameHindi}</h4>
-                      <span className="text-xs text-slate-400">{rashi.nameEnglish} ({rashi.dateRange})</span>
+                      <span className="text-xs text-slate-400">
+                        {rashi.nameEnglish} ({rashi.dateRange})
+                      </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-0.5 text-amber-400">
+                  <div className="flex items-center gap-0.5 text-amber-400 tabular-nums">
                     <Star className="w-3.5 h-3.5 fill-amber-400" />
                     <span className="text-xs font-bold">{rashi.rating}</span>
                   </div>
                 </div>
 
                 {/* Lucky Indicators Row */}
-                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
                   <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
                     <span className="text-[10px] text-slate-400 block font-bold">शुभ रंग:</span>
                     <strong className="text-amber-400 font-bold block truncate">{rashi.luckyColor}</strong>
@@ -463,12 +520,14 @@ export const PanchangRashifalPage: React.FC = () => {
 
                   <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
                     <span className="text-[10px] text-slate-400 block font-bold">लकी नंबर:</span>
-                    <strong className="text-emerald-400 font-mono font-bold block">{rashi.luckyNumber}</strong>
+                    <strong className="text-emerald-400 font-bold block">{rashi.luckyNumber}</strong>
                   </div>
 
                   <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
                     <span className="text-[10px] text-slate-400 block font-bold">शुभ समय:</span>
-                    <strong className="text-sky-300 font-bold block text-[10px] truncate">{rashi.luckyTime.split(' - ')[0]}</strong>
+                    <strong className="text-sky-300 font-bold block text-[10px] truncate">
+                      {rashi.luckyTime.split(' - ')[0]}
+                    </strong>
                   </div>
                 </div>
 
@@ -494,7 +553,7 @@ export const PanchangRashifalPage: React.FC = () => {
               {/* Astrological Remedy & Popup button */}
               <div className="space-y-2 pt-2 border-t border-slate-800/80">
                 <div className="p-2.5 bg-amber-500/10 rounded-xl border border-amber-500/20 text-[11px] text-amber-300 leading-relaxed">
-                  <strong className="text-white block mb-0.5">🌟 आज का शुभ उपाय:</strong>
+                  <strong className="text-white block mb-0.5">आज का शुभ उपाय:</strong>
                   {rashi.remedy}
                 </div>
 
@@ -504,7 +563,7 @@ export const PanchangRashifalPage: React.FC = () => {
                     setModalRashiId(rashi.id);
                     setIsRashifalModalOpen(true);
                   }}
-                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>विस्तृत पॉपअप विंडो में देखें ➔</span>
                 </button>
@@ -514,9 +573,9 @@ export const PanchangRashifalPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Daily Festival Welcome Modal */}
+      {/* Daily Festival & Panchang Welcome Modal */}
       <DailyFestivalWelcomeModal
-        festival={panchang.festivalsToday}
+        festival={modalFestival || panchang.festivalsToday}
         isOpen={isFestivalModalOpen}
         onClose={() => setIsFestivalModalOpen(false)}
         onOpenRashifal={() => setIsRashifalModalOpen(true)}
@@ -528,7 +587,6 @@ export const PanchangRashifalPage: React.FC = () => {
         onClose={() => setIsRashifalModalOpen(false)}
         defaultRashiId={modalRashiId}
       />
-
     </div>
   );
 };

@@ -27,7 +27,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'menu' }> = ({
           <button
             type="button"
             onClick={handleTrigger}
-            className="h-7 sm:h-8.5 px-2 sm:px-2.5 rounded-lg sm:rounded-xl btn-3d-emerald text-white font-black text-[10px] sm:text-xs flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 shadow-md whitespace-nowrap"
+            className="h-7 sm:h-9 px-2 sm:px-2.5 rounded-lg sm:rounded-xl btn-3d-emerald text-white font-black text-[10px] sm:text-xs flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 shadow-md whitespace-nowrap"
             title="IOIS ऐप अपने मोबाइल या पीसी पर इंस्टॉल करें"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />

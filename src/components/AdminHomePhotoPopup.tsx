@@ -21,7 +21,7 @@ import {
   isPopupExpiredOrScheduledOut,
 } from '../data/homePopupData';
 import { toLocalIsoDateKey } from '../data/homeSliderData';
-import { generateRealTimeFestivalPopups } from '../services/festivalPanchangService';
+import { generateRealTimeFestivalPopups, calculateLiveVedicPanchang } from '../services/festivalPanchangService';
 import { PageType, UserProfile } from '../types';
 import { openExternalUrlSafe } from '../utils/safeExternalLink';
 
@@ -147,6 +147,8 @@ export const AdminHomePhotoPopup = ({
       .join('|');
   }, [effectivePhotos, dateKey]);
 
+  const livePanchang = useMemo(() => calculateLiveVedicPanchang(new Date()), [dateKey, isOpen]);
+
   // Auto-open popup with spring entrance animation
   useEffect(() => {
     if (forceShowForPreview) {
@@ -252,6 +254,8 @@ export const AdminHomePhotoPopup = ({
       else onNavigate('idcard');
     } else if (currentPhoto.actionType === 'rtps-services') {
       onNavigate('rtps-services');
+    } else if (currentPhoto.actionType === 'panchang-rashifal') {
+      onNavigate('panchang-rashifal');
     }
   };
 
@@ -358,7 +362,7 @@ export const AdminHomePhotoPopup = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="min-h-[36px] min-w-[36px] rounded-full bg-slate-950 hover:bg-red-600 text-white flex items-center justify-center transition cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-full bg-slate-950 hover:bg-red-600 text-white flex items-center justify-center transition cursor-pointer"
                 title="बंद करें (Close)"
                 aria-label="Close Popup"
               >
@@ -377,7 +381,7 @@ export const AdminHomePhotoPopup = ({
                     key={item.id}
                     type="button"
                     onClick={() => setCurrentIndex(idx)}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-bold shrink-0 transition cursor-pointer border ${
+                    className={`min-h-[40px] px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition cursor-pointer border ${
                       safeIndex === idx
                         ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
                         : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-amber-500/60'
@@ -429,7 +433,7 @@ export const AdminHomePhotoPopup = ({
                       <button
                         type="button"
                         onClick={handlePrev}
-                        className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-950/85 hover:bg-black text-white flex items-center justify-center border border-amber-400/60 shadow-lg active:scale-90 transition cursor-pointer"
+                        className="absolute left-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-slate-950/85 hover:bg-black text-white flex items-center justify-center border border-amber-400/60 shadow-lg active:scale-90 transition cursor-pointer"
                         title="पिछला बैनर"
                         aria-label="Previous Banner"
                       >
@@ -438,7 +442,7 @@ export const AdminHomePhotoPopup = ({
                       <button
                         type="button"
                         onClick={handleNext}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-950/85 hover:bg-black text-white flex items-center justify-center border border-amber-400/60 shadow-lg active:scale-90 transition cursor-pointer"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-slate-950/85 hover:bg-black text-white flex items-center justify-center border border-amber-400/60 shadow-lg active:scale-90 transition cursor-pointer"
                         title="अगला बैनर"
                         aria-label="Next Banner"
                       >
@@ -479,16 +483,32 @@ export const AdminHomePhotoPopup = ({
               </div>
             )}
 
-            {/* Official IOIS INDIA Congratulatory Banner Details */}
+            {/* Official IOIS INDIA Congratulatory Banner Details + Live Panchang Summary */}
             <div className="p-3.5 sm:p-5 space-y-3 bg-gradient-to-b from-slate-950 to-slate-900/95">
               {currentPhoto.celebrationHeadline && (
-                <div className="p-3 sm:p-4 rounded-xl bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-orange-500/15 border border-amber-400/50 text-center space-y-1">
+                <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-orange-500/15 border border-amber-400/50 text-center space-y-2.5">
                   <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 block">
-                    IOIS INDIA की ओर से विशेष बधाई संदेश
+                    IOIS INDIA · आज का सटीक पंचांग व विशेष बधाई संदेश
                   </span>
                   <h4 className="text-sm sm:text-lg font-black text-amber-100 leading-snug">
                     {currentPhoto.celebrationHeadline}
                   </h4>
+
+                  {/* Verified Today's Live Panchang Strip */}
+                  <div className="pt-2 border-t border-amber-400/25 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] tabular-nums text-left">
+                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-950/75 border border-amber-500/25">
+                      <span className="text-amber-300 font-bold">आज का पंचांग: </span>
+                      <span className="text-white font-semibold">
+                        {livePanchang.hinduMonth} · {livePanchang.tithi} ({livePanchang.tithiEndTime})
+                      </span>
+                    </div>
+                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-950/75 border border-emerald-500/25">
+                      <span className="text-emerald-300 font-bold">नक्षत्र व मुहूर्त: </span>
+                      <span className="text-white font-semibold">
+                        {livePanchang.nakshatra} · अभिजित {livePanchang.abhijitMuhurat}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               )}
 

@@ -1,1 +1,15 @@
-[]
+[
+  {
+    "id": "SMSG-1797047183551-6ifxg",
+    "threadType": "dm",
+    "threadId": "dm:IOIS00TP10__IOIS88AN01",
+    "senderId": "IOIS00TP10",
+    "senderName": "Test Player",
+    "recipientId": "IOIS88AN01",
+    "text": "Hi Ananya! KBC khelein?",
+    "createdAt": "2026-12-12T03:46:23.551Z",
+    "readBy": [
+      "IOIS00TP10"
+    ]
+  }
+]

@@ -1,1 +1,22 @@
-[]
+[
+  {
+    "id": "FR-1797047150539-w4n4",
+    "fromUserId": "IOIS00TP09",
+    "fromUserName": "Test Player",
+    "fromUserUsername": "test_player_tp09",
+    "toUserId": "IOIS88AN01",
+    "status": "accepted",
+    "createdAt": "2026-12-12T03:45:50.539Z",
+    "updatedAt": "2026-12-12T03:45:50.539Z"
+  },
+  {
+    "id": "FR-1797047122086-0ff5",
+    "fromUserId": "IOIS00TP08",
+    "fromUserName": "Test Player",
+    "fromUserUsername": "test_player",
+    "toUserId": "IOIS88AN01",
+    "status": "accepted",
+    "createdAt": "2026-12-12T03:45:22.086Z",
+    "updatedAt": "2026-12-12T03:45:22.086Z"
+  }
+]

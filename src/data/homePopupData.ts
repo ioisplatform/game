@@ -11,7 +11,7 @@ export interface HomePopupPhoto {
   celebrationHeadline?: string;
   celebrationEffect?: boolean;
   displayTargets?: PopupDisplayTarget[];
-  actionType: 'plans' | 'register' | 'idcard' | 'rtps-services' | 'none';
+  actionType: 'plans' | 'register' | 'idcard' | 'rtps-services' | 'panchang-rashifal' | 'none';
   actionText: string;
   actionPlanId?: number;
   active: boolean;

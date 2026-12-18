@@ -13,7 +13,7 @@ interface DashboardModalProps {
   onOpenSponsorAddMember?: (planId?: number) => void;
   onOpenPublicProfile?: (userOrHandle: UserProfile | string) => void;
   onOpenGamingClub?: () => void;
-  initialDashboardTab?: 'referral' | 'referral_tree' | 'successful_referrals' | 'idcard' | 'chat' | 'iois_chat' | 'posters' | 'marketing' | 'profile' | 'support';
+  initialDashboardTab?: 'referral' | 'referral_tree' | 'successful_referrals' | 'idcard' | 'chat' | 'iois_chat' | 'posters' | 'marketing' | 'profile' | 'profile_showcase' | 'support';
 }
 
 export const DashboardModal: React.FC<DashboardModalProps> = ({

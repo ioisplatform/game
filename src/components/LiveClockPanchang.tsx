@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Clock, Sun, Sparkles, Tv, Calendar } from 'lucide-react';
+import { calculateLiveVedicPanchang } from '../services/festivalPanchangService';
+import { toLocalIsoDateKey } from '../data/homeSliderData';
 
 export const LiveClockPanchang: React.FC = () => {
   const [time, setTime] = useState<Date>(new Date());
@@ -10,6 +12,9 @@ export const LiveClockPanchang: React.FC = () => {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const istDateKey = toLocalIsoDateKey(time);
+  const livePanchang = useMemo(() => calculateLiveVedicPanchang(time), [istDateKey]);
 
   const hours = time.getHours();
   const minutes = time.getMinutes();
@@ -27,6 +32,7 @@ export const LiveClockPanchang: React.FC = () => {
   });
 
   const hindiDateStr = time.toLocaleDateString('hi-IN', {
+    timeZone: 'Asia/Kolkata',
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -83,8 +89,8 @@ export const LiveClockPanchang: React.FC = () => {
               { num: '12', a: 0 }, { num: '1', a: 30 }, { num: '2', a: 60 },
               { num: '3', a: 90 }, { num: '4', a: 120 }, { num: '5', a: 150 },
               { num: '6', a: 180 }, { num: '7', a: 210 }, { num: '8', a: 240 },
-              { num: '9', a: 270 }, { num: '10', a: 300 }, { num: '11', a: 330 }
-            ].map(item => {
+              { num: '9', a: 270 }, { num: '10', a: 300 }, { num: '11', a: 330 },
+            ].map((item) => {
               const rad = (item.a - 90) * (Math.PI / 180);
               const x = 100 + 63 * Math.cos(rad);
               const y = 100 + 63 * Math.sin(rad) + 3.5;
@@ -151,46 +157,57 @@ export const LiveClockPanchang: React.FC = () => {
         </div>
 
         <div>
-          <div id="live-digital-clock" className="text-3xl sm:text-4xl font-mono font-black text-white tracking-wider">
+          <div id="live-digital-clock" className="text-3xl sm:text-4xl font-mono tabular-nums font-black text-white tracking-wider">
             {digitalTimeStr}
           </div>
           <div className="text-[11px] text-amber-400 mt-2 font-bold uppercase tracking-wide flex items-center justify-center gap-1">
-            <Calendar className="w-3 h-3" />
+            <Calendar className="w-3 h-3 shrink-0" />
             <span>{hindiDateStr}</span>
           </div>
         </div>
       </div>
 
-      {/* 2. Daily Panchang Card */}
-      <div className="glass-card-premium p-6 sm:p-8 space-y-5">
+      {/* 2. Live Synchronized Daily Panchang Card */}
+      <div className="glass-card-premium p-6 sm:p-8 space-y-5 tabular-nums">
         <div className="flex items-center justify-center gap-2 text-center">
-          <Sun className="w-4 h-4 text-amber-400" />
+          <Sun className="w-4 h-4 text-amber-400 shrink-0" />
           <h3 className="gold-metallic-text font-black uppercase text-sm sm:text-base tracking-wider">
             दैनिक पंचांग एवं शुभ मुहूर्त
           </h3>
         </div>
 
-        <div className="space-y-3.5 text-xs sm:text-sm text-slate-200">
-          <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
-            <span className="text-slate-400 font-medium">शुभ मुहूर्त:</span>
-            <strong className="text-emerald-400 font-black">08:15 AM - 10:30 AM</strong>
+        <div className="space-y-3 text-xs sm:text-sm text-slate-200">
+          <div className="flex justify-between items-start gap-2 border-b border-slate-800 pb-2.5">
+            <span className="text-slate-400 font-medium shrink-0">तिथि व मास:</span>
+            <strong className="text-amber-300 font-black text-right">
+              {livePanchang.hinduMonth} · {livePanchang.tithi}
+            </strong>
           </div>
-          <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
-            <span className="text-slate-400 font-medium">शुभ रंग:</span>
-            <strong className="text-amber-400 font-black">पीला, केसरिया, सफेद</strong>
+          <div className="flex justify-between items-start gap-2 border-b border-slate-800 pb-2.5">
+            <span className="text-slate-400 font-medium shrink-0">अभिजित मुहूर्त:</span>
+            <strong className="text-emerald-400 font-black text-right">{livePanchang.abhijitMuhurat}</strong>
           </div>
-          <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
-            <span className="text-slate-400 font-medium">आज का नक्षत्र:</span>
-            <strong className="text-sky-300 font-black">पुष्य नक्षत्र (सफलता के लिए श्रेष्ठ)</strong>
+          <div className="flex justify-between items-start gap-2 border-b border-slate-800 pb-2.5">
+            <span className="text-slate-400 font-medium shrink-0">नक्षत्र व योग:</span>
+            <strong className="text-sky-300 font-black text-right">
+              {livePanchang.nakshatra} · {livePanchang.yoga}
+            </strong>
+          </div>
+          <div className="flex justify-between items-start gap-2 border-b border-slate-800 pb-2.5">
+            <span className="text-slate-400 font-medium shrink-0">राहु काल (वर्ज्य):</span>
+            <strong className="text-rose-300 font-bold text-right">{livePanchang.rahuKaal}</strong>
           </div>
 
-          <div className="p-3.5 bg-slate-900/90 rounded-2xl border border-amber-500/20 mt-4 text-xs text-slate-300 leading-relaxed space-y-1">
-            <div className="flex items-center gap-1 text-amber-400 font-bold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>ज्योतिष एवं सफलता सूत्र:</span>
+          <div className="p-3.5 bg-slate-900/90 rounded-2xl border border-amber-500/20 mt-3 text-xs text-slate-300 leading-relaxed space-y-1">
+            <div className="flex items-center gap-1.5 text-amber-400 font-bold">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>आज का पावन पर्व:</span>
             </div>
-            <p className="italic">
-              आज डिजिटल स्किल और ज्ञान पर किया गया छोटा निवेश भविष्य में 100 गुना फल और आत्मनिर्भरता प्रदान करेगा।
+            <p className="text-white font-semibold">
+              {livePanchang.festivalsToday.nameHindi}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              {livePanchang.tithiEndTime} · सूर्योदय {livePanchang.sunrise}
             </p>
           </div>
         </div>

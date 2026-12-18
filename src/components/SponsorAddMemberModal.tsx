@@ -408,10 +408,10 @@ export const SponsorAddMemberModal: React.FC<SponsorAddMemberModalProps> = ({
               <UserPlus className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black text-white truncate">
+              <h2 className="text-sm sm:text-base font-black text-white leading-snug break-words">
                 अपने स्पॉन्सर के नीचे नया सदस्य जोड़ें (संपूर्ण पंजीकरण पोर्टल)
               </h2>
-              <p className="text-[11px] text-cyan-100 truncate">
+              <p className="text-[11px] text-cyan-100 leading-snug break-words">
                 स्पॉन्सर: {sponsorUser.fullName} ({sponsorUser.userId}) • आपका लॉगिन सुरक्षित रहेगा
               </p>
             </div>

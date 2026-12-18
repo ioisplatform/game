@@ -78,12 +78,12 @@ export const GuestPortalPopupModal: React.FC<GuestPortalPopupModalProps> = ({
             <div className="min-w-0">
               <h2
                 id="guest-welcome-popup-title"
-                className="text-sm sm:text-base font-black truncate block"
+                className="text-sm sm:text-base font-black leading-snug break-words"
                 style={{ color: 'var(--text-primary)' }}
               >
                 IOIS डिजिटल पोर्टल · स्वागत है
               </h2>
-              <p className="text-[11px] font-bold truncate" style={{ color: 'var(--accent-color)' }}>
+              <p className="text-[11px] font-bold leading-snug break-words" style={{ color: 'var(--accent-color)' }}>
                 रजिस्टर या लॉगिन करें · सभी सेवाएं व गेमिंग तुरंत शुरू करें
               </p>
             </div>
@@ -150,10 +150,10 @@ export const GuestPortalPopupModal: React.FC<GuestPortalPopupModalProps> = ({
                 onClose();
                 onOpenFreeRegister();
               }}
-              className="btn-3d-rainbow-special w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer text-black"
+              className="btn-3d-rainbow-special w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer text-black leading-snug text-center"
             >
               <Zap className="w-4 h-4 shrink-0 text-black" />
-              <span className="truncate">Free Gamer बनें (₹0)</span>
+              <span>Free Gamer बनें (₹0)</span>
             </button>
 
             <button
@@ -162,10 +162,10 @@ export const GuestPortalPopupModal: React.FC<GuestPortalPopupModalProps> = ({
                 onClose();
                 onOpenGamingClub();
               }}
-              className="btn-3d-emerald w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer text-white"
+              className="btn-3d-emerald w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer text-white leading-snug text-center"
             >
               <Gamepad2 className="w-4 h-4 shrink-0 text-white" />
-              <span className="truncate">Gaming Club देखें</span>
+              <span>Gaming Club देखें</span>
             </button>
 
             <button
@@ -174,10 +174,10 @@ export const GuestPortalPopupModal: React.FC<GuestPortalPopupModalProps> = ({
                 onClose();
                 onOpenLogin();
               }}
-              className="btn-3d-gold w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer text-slate-950"
+              className="btn-3d-gold w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer text-slate-950 leading-snug text-center"
             >
               <LogIn className="w-4 h-4 shrink-0 text-slate-950" />
-              <span className="truncate">पहले से खाता है? लॉगिन</span>
+              <span>पहले से खाता है? लॉगिन</span>
             </button>
 
             <button
@@ -186,10 +186,10 @@ export const GuestPortalPopupModal: React.FC<GuestPortalPopupModalProps> = ({
                 onClose();
                 onOpenPaidRegister();
               }}
-              className="btn-3d-silver w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer text-slate-950"
+              className="btn-3d-silver w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer text-slate-950 leading-snug text-center"
             >
               <UserPlus className="w-4 h-4 shrink-0 text-slate-950" />
-              <span className="truncate">मेंबर रजिस्ट्रेशन (₹10+)</span>
+              <span>मेंबर रजिस्ट्रेशन (₹10+)</span>
             </button>
           </div>
         </div>

@@ -67,17 +67,23 @@ export const CATALOG_FESTIVAL_CUTOFFS: Record<string, string> = {
   'chhath-2026': '2026-11-16',
   'tulsi-vivah-2026': '2026-11-21',
   'dev-deepawali-2026': '2026-11-25',
+  'vivah-panchami-2026': '2026-12-14',
   'gita-jayanti-2026': '2026-12-20',
+  'margashirsha-purnima-2026': '2026-12-23',
   'winter-festive-2026': '2026-12-26',
   'newyear-2027': '2027-01-02',
   'makar-sankranti-2027': '2027-01-15',
   'republic-day-2027': '2027-01-26',
-  'vasant-panchami-2027': '2027-02-12',
-  'mahashivaratri-2027': '2027-03-07',
-  'holi-2027': '2027-03-23',
-  'navratri-ramnavami-2027': '2027-04-16',
-  'independence-day-2027': '2027-08-16',
-  'diwali-2027': '2027-11-04',
+  'vasant-panchami-2027': '2027-02-11',
+  'mahashivaratri-2027': '2027-03-06',
+  'holi-2027': '2027-03-22',
+  'navratri-ramnavami-2027': '2027-04-15',
+  'independence-day-2027': '2027-08-15',
+  'raksha-bandhan-2027': '2027-08-17',
+  'janmashtami-2027': '2027-08-25',
+  'ganesh-chaturthi-2027': '2027-09-04',
+  'dussehra-2027': '2027-10-09',
+  'diwali-2027': '2027-10-31',
 };
 
 const PAST_2026_FESTIVAL_KEYWORD_CUTOFFS: Array<{ cutoff: string; pattern: RegExp }> = [
@@ -86,6 +92,7 @@ const PAST_2026_FESTIVAL_KEYWORD_CUTOFFS: Array<{ cutoff: string; pattern: RegEx
   { cutoff: '2026-11-10', pattern: /(गोवर्धन|अन्नकूट|govardhan|annakoot)/i },
   { cutoff: '2026-11-12', pattern: /(भाई दूज|भैया दूज|bhaidooj|bhai dooj)/i },
   { cutoff: '2026-11-16', pattern: /(छठ|छठी मैया|chhath|nahay-khay|sandhya arghya|usha arghya)/i },
+  { cutoff: '2026-12-14', pattern: /(विवाह पंचमी|vivah panchami)/i },
 ];
 
 export function hasExpiredFestivalSignature(
@@ -103,6 +110,11 @@ export function hasExpiredFestivalSignature(
   },
   todayKey: string
 ): boolean {
+  const searchable = `${item.id || ''} ${item.festivalName || ''} ${item.title || ''} ${item.subtitle || ''} ${item.celebrationHeadline || ''} ${item.tag || ''} ${item.badgeText || ''}`;
+  // Immediately discard legacy merged Dec 14-20 item that combined Ekadashi & Vivah Panchami
+  if (/मोक्षदा एकादशी.*विवाह पंचमी|Gita Jayanti & Vivah Panchami/i.test(searchable)) {
+    return true;
+  }
   const hasFutureExplicitEnd = Boolean(
     item.endDate && /^\d{4}-\d{2}-\d{2}$/.test(item.endDate) && item.endDate >= todayKey
   );
@@ -117,7 +129,6 @@ export function hasExpiredFestivalSignature(
     return false;
   }
   // Otherwise, auto-expire legacy/template items referencing already-ended 2026 festivals
-  const searchable = `${item.id || ''} ${item.festivalName || ''} ${item.title || ''} ${item.subtitle || ''} ${item.celebrationHeadline || ''} ${item.tag || ''} ${item.badgeText || ''}`;
   for (const rule of PAST_2026_FESTIVAL_KEYWORD_CUTOFFS) {
     if (todayKey > rule.cutoff && rule.pattern.test(searchable)) {
       return true;

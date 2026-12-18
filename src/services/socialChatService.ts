@@ -46,6 +46,7 @@ export interface SocialUnreadCache {
 
 export interface SocialBootstrapData {
   directory: UserProfile[];
+  companionOnlineIds?: string[];
   friendRequests: FriendRequest[];
   groups: SocialGroup[];
   visitLogs: ProfileVisitLog[];
@@ -258,6 +259,7 @@ export const fetchSocialBootstrapAsync = async (userId: string): Promise<SocialB
 
         return {
           directory,
+          companionOnlineIds: Array.isArray(data.companionOnlineIds) ? data.companionOnlineIds : [],
           friendRequests,
           groups,
           visitLogs,

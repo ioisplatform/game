@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bomb,
-  Bot,
   Check,
   Coins,
   Crown,
@@ -10,6 +9,7 @@ import {
   Eye,
   Flame,
   Gift,
+  Headphones,
   Heart,
   HelpCircle,
   Mic,
@@ -48,6 +48,7 @@ interface PlayGamesArenaProps {
   onSoloReward?: (gameId: 'tile_connect' | 'reflex_math', score: number) => Promise<void>;
   onTakeSeat?: (seatIndex: number) => void;
   onLeaveSeat?: () => void;
+  onSpeakGameGuide?: (gameId: PartyGameId) => void;
 }
 
 import { soundFx } from '../../utils/soundFx';
@@ -72,6 +73,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
   onSendGift,
   onTakeSeat,
   onLeaveSeat,
+  onSpeakGameGuide,
 }) => {
   const gs = room.gameState;
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -220,14 +222,27 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onStartGame(activeTabGame)}
-            className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 text-black" />
-            <span>{isSelectedRoomGameActive ? 'New Round' : 'Start Game Now'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onSpeakGameGuide && (
+              <button
+                type="button"
+                onClick={() => onSpeakGameGuide(activeTabGame)}
+                className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-200 text-xs font-black flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                title="इस खेल के नियम हिंदी Voice Guide में सुनें"
+              >
+                <Headphones className="w-3.5 h-3.5 shrink-0" />
+                <span>Voice Guide</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onStartGame(activeTabGame)}
+              className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 text-black" />
+              <span>{isSelectedRoomGameActive ? 'New Round' : 'Start Game Now'}</span>
+            </button>
+          </div>
         </div>
 
         {!isSelectedRoomGameActive ? (
@@ -236,7 +251,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
               इस गेम को अभी लाइव रूम में शुरू करने के लिए ऊपर &quot;Start Game Now&quot; दबाएं!
             </div>
             <p className="text-xs text-slate-300">
-              सभी खेलों में रियल-टाइम WebSocket मल्टीप्लेयर + स्मार्ट AI Squad सपोर्ट सक्रिय है।
+              सभी खेलों में रियल-टाइम WebSocket मल्टीप्लेयर + लाइव रूम फ्रेंड्स स्क्वाड सक्रिय है।
             </p>
           </div>
         ) : (
@@ -278,7 +293,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                         onClick={() => onGameAction('draw:ai_guess')}
                         className="px-2.5 py-1 rounded-lg bg-amber-300 text-slate-950 text-[11px] font-black cursor-pointer"
                       >
-                        Ask AI Friend
+                        Ask Room Friend
                       </button>
                     </>
                   )}
@@ -409,7 +424,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                 </form>
               ) : (
                 <div className="px-3 py-2 bg-emerald-600 text-white text-xs font-bold text-center play-keep-white">
-                  कैनवास पर चित्र बनाएं — दोस्त चैट या गेस बॉक्स में सही शब्द पहचानेंगे! (या Ask AI Friend दबाएं)
+                  कैनवास पर चित्र बनाएं — रूम के दोस्त चैट या गेस बॉक्स में सही शब्द पहचानेंगे!
                 </div>
               )}
             </div>
@@ -469,7 +484,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                             {pl.seatNo}
                           </span>
                           <div className="min-w-0">
-                            <div className="text-xs font-black text-white play-keep-white truncate">
+                            <div className="text-xs font-black text-white play-keep-white leading-snug break-words">
                               {pl.fullName}{' '}
                               {pl.roleReveal ? (
                                 <span className={pl.roleReveal === 'spy' ? 'text-rose-300' : 'text-emerald-300'}>
@@ -477,7 +492,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                                 </span>
                               ) : null}
                             </div>
-                            <div className="text-[11px] text-amber-200 font-bold truncate">
+                            <div className="text-[11px] text-amber-200 font-bold leading-snug break-words mt-0.5">
                               {pl.clue ? `"${pl.clue}"` : 'Waiting for clue...'}
                             </div>
                           </div>
@@ -635,7 +650,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                               {pl.seatNo}
                             </span>
                           </div>
-                          <div className="mt-1.5 text-[10px] font-black text-white play-keep-white truncate max-w-full">
+                          <div className="mt-1.5 text-[10px] font-black text-white play-keep-white leading-tight text-center break-words max-w-full">
                             {pl.fullName}
                           </div>
                           {pl.roleReveal && (
@@ -854,7 +869,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                       onClick={() => onGameAction('gobang:bot_join')}
                       className="btn-3d-gold px-3 py-1 rounded-xl font-black text-slate-950 flex items-center gap-1 cursor-pointer"
                     >
-                      <Bot className="w-3.5 h-3.5" /> Play vs Master AI
+                      <Users className="w-3.5 h-3.5" /> Invite Room Player
                     </button>
                   </div>
                 )}
@@ -1129,7 +1144,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                       onClick={() => onGameAction('dice:bot_join')}
                       className="btn-3d-gold px-3 py-1 rounded-xl font-black text-slate-950 flex items-center gap-1 cursor-pointer"
                     >
-                      <Bot className="w-3.5 h-3.5" /> Start with AI Racers
+                      <Users className="w-3.5 h-3.5" /> Add Room Friends
                     </button>
                   </div>
                 )}
@@ -1236,7 +1251,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                     onClick={() => onGameAction('ttt:bot_join')}
                     className="btn-3d-gold px-3.5 py-1.5 rounded-xl text-xs font-black text-slate-950 flex items-center gap-1 cursor-pointer"
                   >
-                    <Bot className="w-3.5 h-3.5" /> Play vs IOIS Bot
+                    <Users className="w-3.5 h-3.5" /> Invite Club Player
                   </button>
                 </div>
               )}
@@ -1390,7 +1405,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                         betAmount === amt ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
                       }`}
                     >
-                      🪙 {amt}
+                      {amt} IOIS
                     </button>
                   ))}
                 </div>
@@ -1413,8 +1428,8 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                     >
                       {gs.colorArena.lastResult.color} · {gs.colorArena.lastResult.number}
                     </span>
-                    <span className="text-emerald-300 font-bold">
-                      Payout: +{gs.colorArena.lastResult.totalPayoutCoins} 🪙
+                    <span className="text-emerald-300 font-bold tabular-nums">
+                      Payout: +{gs.colorArena.lastResult.totalPayoutCoins} IOIS Coins
                     </span>
                   </div>
                 </div>
@@ -1494,7 +1509,7 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
                   <div className="flex flex-wrap gap-1.5">
                     {gs.colorArena.bets.map((b, i) => (
                       <span key={`${b.userId}-${i}`} className="px-2 py-0.5 rounded-lg bg-slate-800 text-[11px] font-bold text-amber-200">
-                        {b.fullName}: {b.choice.toUpperCase()} (🪙{b.amount})
+                        {b.fullName}: {b.choice.toUpperCase()} ({b.amount} IOIS)
                       </span>
                     ))}
                   </div>

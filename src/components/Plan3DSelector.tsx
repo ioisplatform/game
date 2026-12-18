@@ -181,7 +181,7 @@ export const Plan3DSelector: React.FC<Plan3DSelectorProps> = ({
                   बिना शुल्क · तुरंत सक्रिय (No Payment)
                 </span>
               </div>
-              <h4 className="text-xs sm:text-sm font-black text-white truncate">
+              <h4 className="text-xs sm:text-sm font-black text-white leading-snug break-words">
                 {FREE_GAMER_PLAN.name} — मल्टीप्लेयर गेम्स, वॉइस रूम व पार्टी क्लब
               </h4>
             </div>
@@ -277,7 +277,7 @@ export const Plan3DSelector: React.FC<Plan3DSelectorProps> = ({
                     {plan.code}
                   </span>
                 </div>
-                <h4 className="text-[11px] sm:text-xs font-black text-white truncate leading-tight group-hover:text-amber-200 transition">
+                <h4 className="text-[11px] sm:text-xs font-black text-white leading-snug break-words group-hover:text-amber-200 transition">
                   {plan.name}
                 </h4>
               </div>
@@ -321,7 +321,7 @@ export const Plan3DSelector: React.FC<Plan3DSelectorProps> = ({
           }`}>
             <div className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <div className="truncate">
+              <div className="leading-snug break-words">
                 <span className="text-slate-400">चयनित सदस्यता: </span>
                 <strong className="text-white">{cur.code}: {cur.name}</strong>
                 <span className="text-amber-400 font-mono tabular-nums font-bold ml-1.5">(₹{cur.price})</span>

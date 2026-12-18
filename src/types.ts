@@ -109,6 +109,14 @@ export interface UserProfile {
   lastLoginAt?: string;
   // IOIS CHAT & HELP social profile fields
   bio?: string;
+  signature?: string;
+  country?: string;
+  priceTagFlowers?: number;
+  friendRequiresGift?: boolean;
+  activeTitle?: string;
+  profileStyle?: 'avatar_only' | 'show_second' | 'show_first';
+  luckyId?: string;
+  onboardingDone?: boolean;
   coverUrl?: string;
   profileViews?: number;
   profileLikes?: string[];
@@ -129,6 +137,9 @@ export interface GamerProgress {
   xp: number;
   level: number;
   coins: number;
+  silverCoins?: number;
+  diamondCoins?: number;
+  familyCoins?: number;
   wins: number;
   gamesPlayed: number;
   voiceMinutes: number;

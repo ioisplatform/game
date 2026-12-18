@@ -339,3 +339,40 @@ export function popLiveKbcQuestionFromPool(
   return picked;
 }
 
+// =========================================================================
+// Live Draw & Guess Word Pool API (random-word-api)
+// =========================================================================
+let liveDrawWordsCache: string[] = [];
+let lastDrawWordsFetchAt = 0;
+
+export async function refreshLiveDrawWordsCache(force = false): Promise<string[]> {
+  const now = Date.now();
+  if (!force && liveDrawWordsCache.length >= 6 && now - lastDrawWordsFetchAt < 10 * 60 * 1000) {
+    return liveDrawWordsCache;
+  }
+  try {
+    const res = await fetch("https://random-word-api.herokuapp.com/word?number=16&length=6", {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return liveDrawWordsCache;
+    const raw = (await res.json()) as unknown;
+    if (!Array.isArray(raw)) return liveDrawWordsCache;
+    const clean = raw
+      .map((w) => String(w || "").trim().toLowerCase())
+      .filter((w) => /^[a-z]{4,10}$/.test(w))
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1));
+    if (clean.length > 0) {
+      liveDrawWordsCache = clean;
+      lastDrawWordsFetchAt = Date.now();
+    }
+    return liveDrawWordsCache;
+  } catch {
+    return liveDrawWordsCache;
+  }
+}
+
+export function getCachedLiveDrawWords(): string[] {
+  return liveDrawWordsCache;
+}
+
+

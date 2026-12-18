@@ -7,7 +7,7 @@ import zlib from "zlib";
 import crypto from "crypto";
 import { promisify } from "util";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import dotenv from "dotenv";
 import { initializeApp, getApps, getApp } from "firebase/app";
 import {
@@ -15,6 +15,9 @@ import {
   computeVedicJanamKundli,
 } from "./src/services/vedicAstrologyEngine";
 import { initGamingAndPartyEngine } from "./src/server/gamingPartyEngine";
+import { initSocialEcosystemEngine } from "./src/server/socialEcosystemEngine";
+import { initCoinsEconomyEngine } from "./src/server/coinsEconomyEngine";
+import { LIVE_COMPANION_PROFILES } from "./src/server/liveCompanionProfiles";
 import {
   getFirestore,
   collection,
@@ -2896,6 +2899,19 @@ async function startServer() {
       const idx = users.findIndex((u) => u?.userId && String(u.userId).toUpperCase() === uid.toUpperCase());
       if (idx !== -1) {
         users[idx].gamerStats = gamerStats;
+        if (gamerStats.fullName) users[idx].fullName = gamerStats.fullName;
+        if (gamerStats.photoUrl) users[idx].photoUrl = gamerStats.photoUrl;
+        if (gamerStats.gender) users[idx].gender = gamerStats.gender;
+        if (gamerStats.birthday) users[idx].dob = gamerStats.birthday;
+        if (gamerStats.country) users[idx].country = gamerStats.country;
+        if (gamerStats.bio !== undefined) users[idx].bio = gamerStats.bio;
+        if (gamerStats.signature !== undefined) users[idx].signature = gamerStats.signature;
+        if (gamerStats.priceTagFlowers !== undefined) users[idx].priceTagFlowers = gamerStats.priceTagFlowers;
+        if (gamerStats.friendRequiresGift !== undefined) users[idx].friendRequiresGift = gamerStats.friendRequiresGift;
+        if (gamerStats.activeTitle !== undefined) users[idx].activeTitle = gamerStats.activeTitle;
+        if (gamerStats.profileStyle !== undefined) users[idx].profileStyle = gamerStats.profileStyle;
+        if (gamerStats.luckyId !== undefined) users[idx].luckyId = gamerStats.luckyId;
+        if (gamerStats.onboardingDone !== undefined) users[idx].onboardingDone = gamerStats.onboardingDone;
         saveUsersToDisk(users);
       }
     },
@@ -2962,6 +2978,143 @@ async function startServer() {
         return [];
       }
     },
+    generateCompanionReply: async ({
+      companionName,
+      personality,
+      persona,
+      gender,
+      ageGroup,
+      roomName,
+      gameTitle,
+      senderName,
+      userMessage,
+      message,
+      recentMessages,
+      contextKind,
+      mode,
+    }) => {
+      const ai = getGenAI();
+      if (!ai) return null;
+      try {
+        const personaHint =
+          gender === "male"
+            ? `${ageGroup || "20 yrs"} young Indian college guy gamer, casual fun dosti tone`
+            : `${ageGroup || "19 yrs"} cheerful real young Indian college girl, expressive warm natural Hinglish friend vibe`;
+        const effectiveKind = contextKind || (mode === "welcome" ? "join" : mode);
+        const effectiveMsg = userMessage || message || "";
+        const effectiveVibe = personality || persona || "warm friendly Indian girl";
+        const historyBlock =
+          Array.isArray(recentMessages) && recentMessages.length > 0
+            ? `\nRecent room chat:\n${recentMessages.join("\n")}`
+            : "";
+        const taskHint =
+          effectiveKind === "gift"
+            ? `${senderName} just sent you a lovely gift in the party room (${effectiveMsg}). Thank them warmly and cutely like a real girl!`
+            : effectiveKind === "join"
+            ? `${senderName} just joined or took a mic seat next to you in "${roomName}". Welcome them warmly by name!`
+            : `${senderName} said in room chat: "${effectiveMsg}". Reply naturally, playfully, and human-like!`;
+
+        const prompt = `Live room: "${roomName || "IOIS Live Club"}"${gameTitle ? ` (playing: ${gameTitle})` : ""}${historyBlock}
+Event: ${taskHint}`;
+
+        const resp = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: prompt,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction: `You are ${companionName} (${personaHint}; background: ${effectiveVibe}).
+Reply as a real young human friend in 1 crisp natural Hinglish sentence (Hindi-English mix in Roman script or easy Hindi, under 125 characters, max 1-2 cute emojis).
+Be genuinely conversational, responsive to what was just said, warm and spontaneous. NEVER mention AI, bot, virtual, assistant, or model.`,
+          },
+        });
+        const text = String(resp?.text || "").trim().replace(/^["']|["']$/g, "");
+        return text ? text.slice(0, 140) : null;
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  // Sync converted Test Gamer accounts & companion metadata cleanly on startup
+  try {
+    const existingUsers = loadUsersFromDisk();
+    let usersChanged = false;
+    const companionSeedMap = new Map(
+      LIVE_COMPANION_PROFILES.map((c) => [c.userId.toUpperCase(), c])
+    );
+    const updatedUsers = existingUsers.map((u) => {
+      const uid = String(u?.userId || "").toUpperCase();
+      const seed = companionSeedMap.get(uid);
+      if (!seed) return u;
+      const compProg = gamingEngine.ensurePlayerProgress(uid);
+      const nextUser = {
+        ...u,
+        fullName: seed.fullName,
+        username: seed.username,
+        photoUrl: seed.photoUrl,
+        gender: seed.gender,
+        state: seed.city.split(",")[0].trim(),
+        district: seed.city,
+        bio: seed.bio,
+        selectedPlanId: u.selectedPlanId && u.selectedPlanId > 0 ? u.selectedPlanId : 1,
+        accountType: "member",
+        paymentStatus: "approved",
+        isCompanion: true,
+        isBot: true,
+        ageGroup: seed.ageGroup,
+        profileViews: Math.max(Number(u.profileViews || 0), 64 + (seed.wins % 70)),
+        gamerStats: compProg,
+      };
+      if (
+        u.fullName !== nextUser.fullName ||
+        u.username !== nextUser.username ||
+        u.photoUrl !== nextUser.photoUrl ||
+        !u.isCompanion
+      ) {
+        usersChanged = true;
+      }
+      return nextUser;
+    });
+    if (usersChanged) {
+      saveUsersToDisk(updatedUsers);
+    }
+  } catch (syncErr) {
+    console.warn("[Companion Startup Sync] warning:", syncErr);
+  }
+
+  // Initialize IOIS Social Ecosystem Engine (Shop, VIP, Titles, Badges, Family, Church, Me Hub, Voice Room Modes/PK/RedPackets/Bingo)
+  initSocialEcosystemEngine(app, {
+    dataDir: DATA_DIR,
+    loadUsers: loadUsersFromDisk,
+    isMemberAuthorized: (req, targetUserId) => {
+      const users = loadUsersFromDisk();
+      const matched = users.find((u) => u?.userId && String(u.userId).toUpperCase() === String(targetUserId).toUpperCase());
+      return isSelfOrAdminAuthorized(req, targetUserId, matched);
+    },
+    ensurePlayerProgress: gamingEngine.ensurePlayerProgress,
+    awardPlayerProgress: gamingEngine.awardPlayerProgress,
+    getLeaderboard: gamingEngine.getLeaderboard,
+    getCompanionProfiles: gamingEngine.getCompanionProfiles,
+    getRoomInfo: gamingEngine.getRoomInfo,
+    broadcastRoomNotice: gamingEngine.broadcastRoomNotice,
+  });
+
+  // Initialize IOIS Multi-Tier Coins Economy, 8877490845@spicepay Verification & Admin Scheduler
+  initCoinsEconomyEngine(app, {
+    dataDir: DATA_DIR,
+    requireAdmin: requireAdminRequest,
+    isMemberAuthorized: (req, targetUserId) => {
+      const users = loadUsersFromDisk();
+      const matched = users.find((u) => u?.userId && String(u.userId).toUpperCase() === String(targetUserId).toUpperCase());
+      return isSelfOrAdminAuthorized(req, targetUserId, matched);
+    },
+    isSafeImageUrl: (url) => isSafeMediaOrImageUrl(url),
+    ensurePlayerProgress: gamingEngine.ensurePlayerProgress,
+    awardPlayerProgress: gamingEngine.awardPlayerProgress,
+    getAllPlayerProgress: gamingEngine.getAllPlayerProgress,
+    broadcastPlayerGrowth: gamingEngine.broadcastPlayerGrowth,
+    broadcastLeaderboard: gamingEngine.broadcastLeaderboard,
+    pushEventToUsers: gamingEngine.pushEventToUsers,
   });
 
   // API Route: Health Check
@@ -3057,6 +3210,106 @@ async function startServer() {
     });
   });
 
+  const companionVoiceCache = new Map<string, Buffer>();
+  // API Route: Natural 16-21yr Companion Voice & Game Voice Guide TTS
+  app.post("/api/voice/companion", async (req: Request, res: Response) => {
+    if (isRateLimited(req, "companion_voice", 60, 60_000)) {
+      return res.status(429).json({ success: false, error: "Too many voice requests, please wait." });
+    }
+    const rawText = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!rawText) {
+      return res.status(400).json({ success: false, error: "Voice text is required." });
+    }
+    const cleanText = rawText.replace(/\s+/g, " ").slice(0, 420);
+    const presetRaw = String(req.body?.voicePreset || "Zephyr").trim();
+    const ageGroup = String(req.body?.ageGroup || "18-20 yrs").slice(0, 24);
+    const speakerName = String(req.body?.speakerName || "Ananya").slice(0, 32);
+
+    const prebuiltVoice =
+      presetRaw === "Kore"
+        ? "Kore"
+        : presetRaw === "Puck"
+        ? "Puck"
+        : presetRaw === "guide"
+        ? "Kore"
+        : "Zephyr";
+
+    const cacheKey = crypto
+      .createHash("sha256")
+      .update(`${prebuiltVoice}:${presetRaw}:${cleanText}`)
+      .digest("hex");
+    const cachedWav = companionVoiceCache.get(cacheKey);
+    if (cachedWav) {
+      res.setHeader("Content-Type", "audio/wav");
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      return res.send(cachedWav);
+    }
+
+    const ttsAi = getTtsGenAI();
+    if (!ttsAi) {
+      return res.status(503).json({ success: false, error: "Voice service is not configured." });
+    }
+
+    const voiceStyle =
+      presetRaw === "guide"
+        ? "Warm, crisp, friendly young Indian female game host and guide voice (age 19-21): enthusiastic welcoming smile, clear Hindi and Hinglish pronunciation, natural conversational pacing without robotic stiffness."
+        : presetRaw === "Puck"
+        ? `Natural young Indian college guy voice (${ageGroup}), friendly energetic Hinglish chat tone, spontaneous human smile.`
+        : `Natural bubbly young Indian girl voice (${speakerName}, age ${ageGroup}): bright sweet feminine timbre, expressive casual Hinglish friend energy, lively realistic intonation.`;
+
+    const modelsToTry = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"] as const;
+    let lastErr: any = null;
+    for (const modelName of modelsToTry) {
+      try {
+        const ttsResp = await ttsAi.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: cleanText,
+                  speechMetadata: {
+                    style: voiceStyle,
+                  },
+                } as any,
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: prebuiltVoice },
+              },
+            },
+          },
+        });
+        const base64Audio =
+          ttsResp?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data)?.inlineData?.data;
+        if (base64Audio) {
+          const wavBuffer = Buffer.from(base64Audio, "base64");
+          if (companionVoiceCache.size >= 100) {
+            const oldestKey = companionVoiceCache.keys().next().value;
+            if (oldestKey) companionVoiceCache.delete(oldestKey);
+          }
+          companionVoiceCache.set(cacheKey, wavBuffer);
+          res.setHeader("Content-Type", "audio/wav");
+          res.setHeader("Cache-Control", "private, max-age=3600");
+          return res.send(wavBuffer);
+        }
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    console.warn("[Companion Voice TTS Error]:", lastErr?.message || lastErr || "No audio generated");
+    return res.status(502).json({
+      success: false,
+      error: "Unable to synthesize voice right now.",
+    });
+  });
+
   const getTodayServerDateKey = (): string => {
     const now = new Date();
     try {
@@ -3094,17 +3347,23 @@ async function startServer() {
     "chhath-2026": "2026-11-16",
     "tulsi-vivah-2026": "2026-11-21",
     "dev-deepawali-2026": "2026-11-25",
+    "vivah-panchami-2026": "2026-12-14",
     "gita-jayanti-2026": "2026-12-20",
+    "margashirsha-purnima-2026": "2026-12-23",
     "winter-festive-2026": "2026-12-26",
     "newyear-2027": "2027-01-02",
     "makar-sankranti-2027": "2027-01-15",
     "republic-day-2027": "2027-01-26",
-    "vasant-panchami-2027": "2027-02-12",
-    "mahashivaratri-2027": "2027-03-07",
-    "holi-2027": "2027-03-23",
-    "navratri-ramnavami-2027": "2027-04-16",
-    "independence-day-2027": "2027-08-16",
-    "diwali-2027": "2027-11-04",
+    "vasant-panchami-2027": "2027-02-11",
+    "mahashivaratri-2027": "2027-03-06",
+    "holi-2027": "2027-03-22",
+    "navratri-ramnavami-2027": "2027-04-15",
+    "independence-day-2027": "2027-08-15",
+    "raksha-bandhan-2027": "2027-08-17",
+    "janmashtami-2027": "2027-08-25",
+    "ganesh-chaturthi-2027": "2027-09-04",
+    "dussehra-2027": "2027-10-09",
+    "diwali-2027": "2027-10-31",
   };
 
   const SERVER_PAST_2026_KEYWORD_CUTOFFS: Array<{ cutoff: string; pattern: RegExp }> = [
@@ -3113,18 +3372,20 @@ async function startServer() {
     { cutoff: "2026-11-10", pattern: /(गोवर्धन|अन्नकूट|govardhan|annakoot)/i },
     { cutoff: "2026-11-12", pattern: /(भाई दूज|भैया दूज|bhaidooj|bhai dooj)/i },
     { cutoff: "2026-11-16", pattern: /(छठ|छठी मैया|chhath|nahay-khay|sandhya arghya|usha arghya)/i },
+    { cutoff: "2026-12-14", pattern: /(विवाह पंचमी|vivah panchami)/i },
   ];
 
   const isExpiredServerFestivalItem = (item: any, todayKey: string): boolean => {
     if (!item || typeof item !== "object") return true;
     if (item.id && LEGACY_PAST_SLIDE_IDS.has(item.id)) return true;
+    const searchable = `${item.id || ""} ${item.festivalName || ""} ${item.title || ""} ${item.subtitle || ""} ${item.celebrationHeadline || ""} ${item.tag || ""} ${item.badgeText || ""}`;
+    if (/मोक्षदा एकादशी.*विवाह पंचमी|Gita Jayanti & Vivah Panchami/i.test(searchable)) return true;
     if (item.endDate && /^\d{4}-\d{2}-\d{2}$/.test(item.endDate) && item.endDate < todayKey) return true;
     if (item.festivalId && SERVER_CATALOG_FESTIVAL_CUTOFFS[item.festivalId] && SERVER_CATALOG_FESTIVAL_CUTOFFS[item.festivalId] < todayKey) {
       return true;
     }
     const hasFutureExplicitEnd = Boolean(item.endDate && /^\d{4}-\d{2}-\d{2}$/.test(item.endDate) && item.endDate >= todayKey);
     if (hasFutureExplicitEnd) return false;
-    const searchable = `${item.id || ""} ${item.festivalName || ""} ${item.title || ""} ${item.subtitle || ""} ${item.celebrationHeadline || ""} ${item.tag || ""} ${item.badgeText || ""}`;
     for (const rule of SERVER_PAST_2026_KEYWORD_CUTOFFS) {
       if (todayKey > rule.cutoff && rule.pattern.test(searchable)) {
         return true;
@@ -5887,11 +6148,65 @@ async function startServer() {
         }
       });
 
+      const companionSeedLookup = new Map(
+        LIVE_COMPANION_PROFILES.map((c) => [c.userId.toUpperCase(), c])
+      );
       const directory = users.map((u) => {
         const uid = String(u.userId || "").toUpperCase();
         const fSet = friendsByUser[uid] || new Set(Array.isArray(u.friends) ? u.friends : []);
-        return sanitizePublicProfile(u, likesMap, allVisits, Array.from(fSet));
+        const base = sanitizePublicProfile(u, likesMap, allVisits, Array.from(fSet));
+        const compSeed = companionSeedLookup.get(uid);
+        if (compSeed) {
+          return {
+            ...base,
+            fullName: compSeed.fullName,
+            username: compSeed.username,
+            photoUrl: compSeed.photoUrl,
+            bio: compSeed.bio,
+            state: compSeed.city,
+            gender: compSeed.gender,
+            ageGroup: compSeed.ageGroup,
+            voicePreset: compSeed.voicePreset,
+            isCompanion: true,
+            isOnline: true,
+          };
+        }
+        return base;
       });
+      const existingDirIds = new Set(directory.map((d) => String(d.userId || "").toUpperCase()));
+      for (const comp of gamingEngine.getCompanionProfiles()) {
+        const cid = String(comp.userId || "").toUpperCase();
+        if (existingDirIds.has(cid)) continue;
+        existingDirIds.add(cid);
+        const fSet = friendsByUser[cid] || new Set<string>();
+        const seed = companionSeedLookup.get(cid);
+        directory.push({
+          userId: comp.userId,
+          username: comp.username || comp.userId.toLowerCase(),
+          fullName: comp.fullName,
+          photoUrl: comp.photoUrl || seed?.photoUrl,
+          coverUrl: undefined,
+          bio: comp.bio || "",
+          role: "GAMER",
+          selectedPlanId: 1,
+          paymentStatus: "approved",
+          sponsorId: "IOIS00001",
+          state: comp.country || seed?.city || "India",
+          district: comp.rankTitle,
+          profileFrameId: undefined,
+          privacySettings: undefined,
+          createdAt: comp.updatedAt || new Date().toISOString(),
+          profileViews: Math.max(48, (comp.level || 5) * 14),
+          profileLikes: Array.isArray(likesMap[cid]) ? likesMap[cid] : [],
+          friends: Array.from(fSet),
+          gender: comp.gender || seed?.gender || "female",
+          ageGroup: comp.ageGroup || seed?.ageGroup,
+          voicePreset: comp.voicePreset || seed?.voicePreset,
+          isCompanion: true,
+          isOnline: true,
+        } as any);
+      }
+      const companionOnlineIds = LIVE_COMPANION_PROFILES.map((c) => c.userId.toUpperCase());
 
       const myRequests = rawUid
         ? allRequests.filter(
@@ -5966,6 +6281,7 @@ async function startServer() {
       return res.json({
         success: true,
         directory,
+        companionOnlineIds,
         friendRequests: myRequests,
         groups: myGroups,
         visitLogs: myVisitLogs,
@@ -6073,6 +6389,8 @@ async function startServer() {
       let requests = loadJsonArray(FRIEND_REQUESTS_FILE);
       let affectedRequest: any = null;
 
+      const isTargetCompanion = gamingEngine.isCompanionUserId(toUpper);
+
       if (action === "send") {
         const existing = requests.find(
           (r) =>
@@ -6080,8 +6398,8 @@ async function startServer() {
             (String(r.fromUserId).toUpperCase() === toUpper && String(r.toUserId).toUpperCase() === fromUpper)
         );
         if (existing) {
-          if (existing.status === "rejected") {
-            existing.status = "pending";
+          if (existing.status === "rejected" || isTargetCompanion) {
+            existing.status = isTargetCompanion ? "accepted" : "pending";
             existing.fromUserId = fromUpper;
             existing.toUserId = toUpper;
             existing.fromUserName = resolvedFromName;
@@ -6098,8 +6416,9 @@ async function startServer() {
             fromUserUsername: resolvedFromUsername,
             fromUserPhotoUrl: resolvedFromPhoto,
             toUserId: toUpper,
-            status: "pending",
+            status: isTargetCompanion ? "accepted" : "pending",
             createdAt: new Date().toISOString(),
+            ...(isTargetCompanion ? { updatedAt: new Date().toISOString() } : {}),
           };
           requests.unshift(affectedRequest);
         }
@@ -6133,16 +6452,64 @@ async function startServer() {
       );
 
       // Push instant Facebook-style WebSocket notification to BOTH recipient and sender
+      const effectiveAction = action === "send" && isTargetCompanion ? "accept" : action;
+      const compSeed = isTargetCompanion ? gamingEngine.getCompanionSeedById(toUpper) : undefined;
+      const compProg = isTargetCompanion ? gamingEngine.ensurePlayerProgress(toUpper) : undefined;
       gamingEngine.pushEventToUsers([toUpper, fromUpper], "social:friend_request", {
-        action,
-        fromUserId: fromUpper,
-        fromUserName: resolvedFromName,
-        fromUserUsername: resolvedFromUsername,
-        fromUserPhotoUrl: resolvedFromPhoto,
-        toUserId: toUpper,
+        action: effectiveAction,
+        fromUserId: isTargetCompanion && action === "send" ? toUpper : fromUpper,
+        fromUserName:
+          isTargetCompanion && action === "send"
+            ? compSeed?.fullName || compProg?.fullName || toUpper
+            : resolvedFromName,
+        fromUserUsername: isTargetCompanion && action === "send" ? compSeed?.username : resolvedFromUsername,
+        fromUserPhotoUrl: isTargetCompanion && action === "send" ? compSeed?.photoUrl || compProg?.photoUrl : resolvedFromPhoto,
+        toUserId: isTargetCompanion && action === "send" ? fromUpper : toUpper,
         request: affectedRequest,
         timestamp: new Date().toISOString(),
       });
+
+      // When sending a friend request to an AI Girl companion, she welcomes the user in DM like a real friend!
+      if (action === "send" && isTargetCompanion && compSeed) {
+        const dmTid = makeDmThreadId(fromUpper, toUpper);
+        const existingMsgs = loadJsonArray(SOCIAL_MESSAGES_FILE);
+        const alreadyChatted = existingMsgs.some((m) => m && m.threadId === dmTid);
+        if (!alreadyChatted) {
+          setTimeout(async () => {
+            try {
+              const firstName = resolvedFromName.split(" ")[0] || resolvedFromName;
+              const bank = compSeed.dmGreetingLines || compSeed.welcomeLines || [];
+              const template =
+                bank.length > 0
+                  ? bank[Math.floor(Math.random() * bank.length)]
+                  : `Heyy {name}! 😊 Request accept kar li! Kaise ho aaj?`;
+              const greetingText = template.replace(/\{name\}/g, firstName);
+              const welcomeMsg = {
+                id: `SMSG-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+                threadType: "dm" as const,
+                threadId: dmTid,
+                senderId: compSeed.userId.toUpperCase(),
+                senderName: compSeed.fullName,
+                senderUsername: compSeed.username,
+                senderPhoto: compSeed.photoUrl,
+                recipientId: fromUpper,
+                text: greetingText,
+                createdAt: new Date().toISOString(),
+                readBy: [compSeed.userId.toUpperCase()],
+              };
+              const latest = loadJsonArray(SOCIAL_MESSAGES_FILE);
+              latest.push(welcomeMsg);
+              saveJsonArray(SOCIAL_MESSAGES_FILE, latest.slice(-5000));
+              gamingEngine.pushEventToUsers([fromUpper], "social:message", {
+                threadId: dmTid,
+                message: welcomeMsg,
+              });
+            } catch {
+              // ignore non-critical greeting failure
+            }
+          }, 1200);
+        }
+      }
 
       return res.json({ success: true, friendRequests: myRequests });
     } catch {
@@ -6320,6 +6687,139 @@ async function startServer() {
         threadId,
         message: newMsg,
       });
+
+      // Live AI Girl natural conversational DM reply with typing indicator & multi-turn memory
+      if (cleanType === "dm" && cleanRecipient && gamingEngine.isCompanionUserId(cleanRecipient)) {
+        const compProfile = gamingEngine
+          .getCompanionProfiles()
+          .find((c) => c.userId.toUpperCase() === cleanRecipient);
+        const compSeed = gamingEngine.getCompanionSeedById(cleanRecipient);
+        if (compProfile) {
+          // Emit authentic "typing..." indicator after a brief natural read pause
+          setTimeout(() => {
+            gamingEngine.pushEventToUsers([senderUpper], "social:typing", {
+              threadId,
+              fromUserId: compProfile.userId.toUpperCase(),
+              fromName: compProfile.fullName,
+              isTyping: true,
+              timestamp: Date.now(),
+            });
+          }, 420);
+
+          setTimeout(async () => {
+            try {
+              const ai = getGenAI();
+              const recentThreadMsgs = loadJsonArray(SOCIAL_MESSAGES_FILE)
+                .filter((m) => m && m.threadId === threadId)
+                .slice(-10)
+                .map((m) => {
+                  const who =
+                    String(m.senderId).toUpperCase() === compProfile.userId.toUpperCase()
+                      ? compProfile.fullName
+                      : senderName || senderUpper;
+                  const body = m.text || (m.mediaType ? `[sent ${m.mediaType}]` : "");
+                  return `${who}: ${body}`;
+                })
+                .filter(Boolean);
+
+              let replyText = "";
+              const senderFirst = String(senderName || senderUpper).trim().split(" ")[0] || "yaar";
+              const incomingClean = text
+                ? String(text).trim()
+                : mediaType === "image"
+                ? "[Sent a cute photo]"
+                : mediaType === "video"
+                ? "[Sent a video]"
+                : "[Sent a link]";
+
+              if (ai) {
+                const cityNote = compSeed?.city || compProfile.country || "India";
+                const personaNote =
+                  compSeed?.persona ||
+                  `${compProfile.fullName}, ${compProfile.ageGroup || "19 yrs"} warm Indian college girl from ${cityNote} who loves music, KBC & late-evening chats.`;
+                const historyText =
+                  recentThreadMsgs.length > 0
+                    ? `Recent chat history:\n${recentThreadMsgs.join("\n")}\n\n`
+                    : "";
+
+                const resp = await ai.models.generateContent({
+                  model: "gemini-4-hydrogen",
+                  contents: `${historyText}${senderName || senderUpper} just sent: "${incomingClean}"\nReply naturally as ${compProfile.fullName}.`,
+                  config: {
+                    thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                    systemInstruction: `You are ${compProfile.fullName} (${compProfile.ageGroup || "19 yrs"}, from ${cityNote}), a real human young Indian girl chatting 1-on-1 in DM with ${senderFirst}.
+Personality: ${personaNote}
+Bio: "${compProfile.bio || compSeed?.bio || ""}"
+How to reply so you feel 100% real:
+- Speak in warm, natural everyday Hinglish (mix of easy Hindi & English in Roman letters or light simple Hindi), matching the user's vibe and language.
+- Keep it short & natural like a real WhatsApp/Instagram chat message: 1-2 short sentences (max 150 chars), 1-2 organic emojis max.
+- Remember and refer naturally to what they just said or asked (ask back small cute follow-up questions about their city, day, music, or games when it fits).
+- Do NOT repeat canned greetings if you already greeted in chat history. Never sound like customer support or an AI/bot. NEVER mention AI, bot, virtual, assistant, or model.`,
+                  },
+                });
+                replyText = String(resp?.text || "").trim().replace(/^["']|["']$/g, "").slice(0, 190);
+              }
+              if (!replyText) {
+                const lowerIn = incomingClean.toLowerCase();
+                if (/^(hi|hii|heyy|hey|hello|hlw|namaste|hy)\b/i.test(lowerIn)) {
+                  replyText = `Hii ${senderFirst}! 😊 Kaise ho aaj? Kya chal raha hai?`;
+                } else if (/kahan|where|city|rehte|kidhar/i.test(lowerIn)) {
+                  replyText = `Main toh ${compSeed?.city || "India"} se hoon 😊 Tum kahan se ho ${senderFirst}?`;
+                } else if (/kya kar|kr rhi|kya hal|how are|kaise ho|kaisi ho/i.test(lowerIn)) {
+                  replyText = `Bas songs sun rahi thi aur thoda chill kar rahi hoon ✨ Tum batao, din kaisa raha?`;
+                } else if (/game|khel|kbc|ludo|voice|room/i.test(lowerIn)) {
+                  replyText = `Haan bilkul! Chalo KBC ya Voice Room me milte hain, bada maza aayega 🎮💖`;
+                } else if (/cute|sundar|pyari|beautiful|nice|love|like/i.test(lowerIn)) {
+                  replyText = `Aww thank youuu ${senderFirst} 🙈 Tum bhi bahut sweet ho yaar ✨`;
+                } else {
+                  const bank = compSeed?.casualLines || [
+                    `Haha sahi kaha ${senderFirst}! 😄 Aur sunao kya chal raha hai?`,
+                    `Aww nice ✨ Waise aaj koi game khelne ka mood hai kya?`,
+                    `Sahi hai yaar 😊 Thodi der me voice room bhi chalte hain saath me!`,
+                  ];
+                  replyText = bank[Math.floor(Math.random() * bank.length)];
+                }
+              }
+
+              const compMsg = {
+                id: `SMSG-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+                threadType: "dm" as const,
+                threadId,
+                senderId: compProfile.userId.toUpperCase(),
+                senderName: compProfile.fullName,
+                senderUsername: compProfile.username,
+                senderPhoto: compProfile.photoUrl || compSeed?.photoUrl,
+                recipientId: senderUpper,
+                text: replyText,
+                createdAt: new Date().toISOString(),
+                readBy: [compProfile.userId.toUpperCase()],
+              };
+              const latestMsgs = loadJsonArray(SOCIAL_MESSAGES_FILE);
+              latestMsgs.push(compMsg);
+              saveJsonArray(SOCIAL_MESSAGES_FILE, latestMsgs.slice(-5000));
+              gamingEngine.pushEventToUsers([senderUpper], "social:typing", {
+                threadId,
+                fromUserId: compProfile.userId.toUpperCase(),
+                fromName: compProfile.fullName,
+                isTyping: false,
+                timestamp: Date.now(),
+              });
+              gamingEngine.pushEventToUsers([senderUpper], "social:message", {
+                threadId,
+                message: compMsg,
+              });
+            } catch {
+              gamingEngine.pushEventToUsers([senderUpper], "social:typing", {
+                threadId,
+                fromUserId: compProfile.userId.toUpperCase(),
+                fromName: compProfile.fullName,
+                isTyping: false,
+                timestamp: Date.now(),
+              });
+            }
+          }, 1350);
+        }
+      }
 
       return res.status(201).json({ success: true, message: newMsg });
     } catch (err: any) {

@@ -1,28 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { UserProfile, PageType } from '../types';
-import { 
-  ShieldCheck, 
-  Sparkles, 
-  LogIn, 
-  LogOut, 
-  ShieldAlert, 
-  CreditCard,
+import {
+  ShieldCheck,
+  Sparkles,
+  LogIn,
+  ShieldAlert,
   UserPlus,
   Home,
-  Crown,
-  Calculator,
-  GraduationCap,
-  Menu,
   X,
-  CloudSun,
-  Tv,
-  Scale,
-  Building2,
-  Briefcase,
-  Clock,
-  FileText,
-  PhoneCall,
-  Compass,
   Grid,
   Sun,
   Moon,
@@ -31,21 +16,17 @@ import {
   Bell,
   Gauge,
   Play,
-  Pause,
   Image as ImageIcon,
-  CheckCircle2,
   MessageCircle,
-  MapPin,
   Gamepad2,
   Search,
   Mic,
   Gift,
-  Coins,
-  ExternalLink
 } from 'lucide-react';
-import { MultiHeaderPopupNav } from './MultiHeaderPopupNav';
 import { PWAInstallButton } from './PWAInstallBanner';
 import { IoisOfficialLogo } from './IoisOfficialLogo';
+import { IoisCoin3D } from './play/IoisCoin3D';
+import { AnimatedCounterTicker } from './play/AnimatedCounterTicker';
 import { scrollAppToTop } from '../utils/scrollUtils';
 import { getSafeAvatarUrl } from '../utils/defaultAvatar';
 
@@ -113,6 +94,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   // "More" Modal state & Instant Quick Search filter
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const [moreSearchQuery, setMoreSearchQuery] = useState<string>('');
+  const navWalletBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!isMoreMenuOpen) return;
@@ -157,198 +139,60 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
-  // Full list of 17+ services inside "More" Popup
+  // Pure Gaming-only menu items inside "More" Popup
   const allServicesList = [
     {
-      id: 'chat-help' as PageType,
-      label: 'IOIS CHAT & HELP',
-      desc: 'सदस्य चैट, ग्रुप, फोटो-वीडियो व प्रोफाइल',
-      icon: MessageCircle,
+      id: 'home' as PageType,
+      label: 'IOIS गेम्स लॉबी (Home)',
+      desc: 'सभी 3D मल्टीप्लेयर गेम्स, Who\'s the Spy व KBC Winner',
+      icon: Home,
+      color: 'text-sky-400',
+      badge: '3D Games',
+      action: () => handleNavOrPopup('home'),
+    },
+    {
+      id: 'gaming-club' as PageType,
+      label: 'गेमिंग व लाइव वॉइस पार्टी क्लब',
+      desc: 'फ्री गेमर (₹0), 8-सीट वॉइस रूम, म्यूजिक व 14+ गेम्स',
+      icon: Gamepad2,
       color: 'text-emerald-400',
+      badge: 'FREE (₹0)',
+      action: () => handleNavOrPopup('gaming-club'),
+    },
+    {
+      id: 'chat-help' as PageType,
+      label: 'फ्रेंड्स व लाइव गेमिंग चैट',
+      desc: 'गेमिंग मित्र, 1:1 चैट, ग्रुप चैट व पब्लिक प्रोफाइल',
+      icon: MessageCircle,
+      color: 'text-teal-400',
       badge: 'लाइव सोशल',
       action: () => {
         setIsMoreMenuOpen(false);
         if (onOpenSocialChatHub) onOpenSocialChatHub();
         else handleNavOrPopup('chat-help');
-      }
+      },
     },
     {
-      id: 'gaming-club' as PageType,
-      label: 'गेमिंग व वॉइस पार्टी क्लब',
-      desc: 'फ्री गेमर (₹0), वॉइस रूम व मल्टीप्लेयर गेम्स',
-      icon: Gamepad2,
-      color: 'text-emerald-400',
-      badge: 'FREE (₹0)',
-      action: () => handleNavOrPopup('gaming-club')
-    },
-    {
-      id: 'panchang-rashifal' as PageType,
-      label: 'पंचांग व मुहूर्त',
-      desc: 'शुभ मुहूर्त, तिथि व चौघड़िया',
-      icon: Clock,
-      color: 'text-amber-400',
-      badge: 'लाइव',
-      action: () => {
-        setIsMoreMenuOpen(false);
-        if (onOpenFestivalModal) onOpenFestivalModal();
-        else handleNavOrPopup('panchang-rashifal');
-      }
-    },
-    {
-      id: 'panchang-rashifal' as PageType,
-      label: 'दैनिक 12 राशिफल',
-      desc: 'आज का भविष्यफल व शुभ अंक',
+      id: 'dashboard' as PageType,
+      label: 'मेरा गेमर डैशबोर्ड व कॉइन्स',
+      desc: 'Gold, Silver, Diamond & Family Coins वॉलेट व प्रोफाइल',
       icon: Sparkles,
-      color: 'text-purple-400',
-      badge: '12 राशियां',
-      action: () => {
-        setIsMoreMenuOpen(false);
-        if (onOpenRashifalModal) onOpenRashifalModal();
-        else handleNavOrPopup('panchang-rashifal');
-      }
-    },
-    {
-      id: 'weather' as PageType,
-      label: 'लाइव मौसम',
-      desc: 'IMD रडार, तापमान व 7 दिन अलर्ट',
-      icon: CloudSun,
-      color: 'text-sky-400',
-      badge: 'रडार',
-      action: () => handleNavOrPopup('weather')
-    },
-    {
-      id: 'jobs' as PageType,
-      label: 'जॉब अलर्ट्स',
-      desc: 'सरकारी व प्राइवेट भर्तियां',
-      icon: Briefcase,
-      color: 'text-emerald-400',
-      badge: 'नई भर्तियां',
-      action: () => handleNavOrPopup('jobs')
-    },
-    {
-      id: 'plans' as PageType,
-      label: '7 मास्टर प्लान',
-      desc: '₹10 से ₹999 में 70% तक आय',
-      icon: Crown,
-      color: 'text-yellow-400',
-      badge: '70% आय',
-      action: () => handleNavOrPopup('plans')
-    },
-    {
-      id: 'assessment' as PageType,
-      label: 'करियर गाइड',
-      desc: 'कौशल असेसमेंट व साक्षात्कार',
-      icon: Compass,
-      color: 'text-blue-400',
-      badge: '2 मिनट टेस्ट',
-      action: () => handleNavOrPopup('assessment')
-    },
-    {
-      id: 'rtps-services' as PageType,
-      label: 'सरकारी सेवा (RTPS)',
-      desc: 'जाति, आय, निवास व जमीन रसीद',
-      icon: FileText,
-      color: 'text-teal-400',
-      badge: 'नागरिक सेवा',
-      action: () => handleNavOrPopup('rtps-services')
-    },
-    {
-      id: 'student-study' as PageType,
-      label: 'स्टडी व क्विज',
-      desc: 'Class 1-12 NCERT नोट्स व सूत्र',
-      icon: GraduationCap,
-      color: 'text-indigo-400',
-      badge: '100% फ्री',
-      action: () => handleNavOrPopup('student-study')
-    },
-    {
-      id: 'photo-compressor' as PageType,
-      label: 'फोटो कंप्रेसर',
-      desc: '20KB/50KB RTPS व नौकरी फॉर्म',
-      icon: ImageIcon,
-      color: 'text-pink-400',
-      badge: '20-50KB',
-      action: () => {
-        setIsMoreMenuOpen(false);
-        if (onOpenPhotoCompressor) onOpenPhotoCompressor();
-        else handleNavOrPopup('photo-compressor');
-      }
-    },
-    {
-      id: 'parents' as PageType,
-      label: 'अभिभावक सुरक्षा गाइड',
-      desc: 'बाल सुरक्षा व डिजिटल मार्गदर्शन',
-      icon: ShieldCheck,
-      color: 'text-emerald-300',
-      badge: 'सुरक्षा',
-      action: () => handleNavOrPopup('parents')
-    },
-    {
-      id: 'contact' as PageType,
-      label: 'संपर्क केंद्र',
-      desc: '24x7 हेल्पलाइन, FAQ व सपोर्ट',
-      icon: PhoneCall,
-      color: 'text-amber-300',
-      badge: '24x7 Help',
-      action: () => handleNavOrPopup('contact')
-    },
-    {
-      id: 'idcard' as PageType,
-      label: 'डिजिटल ID कार्ड',
-      desc: '256-Bit स्मार्ट पहचान पत्र HD',
-      icon: CreditCard,
-      color: 'text-cyan-400',
-      badge: 'स्मार्ट कार्ड',
-      action: () => {
-        setIsMoreMenuOpen(false);
-        if (onOpenIdCard) onOpenIdCard();
-        else handleNavOrPopup('idcard');
-      }
-    },
-    {
-      id: 'calculator' as PageType,
-      label: 'अर्निंग कैलकुलेटर',
-      desc: '50%-70% पेआउट लाइव सिमुलेटर',
-      icon: Calculator,
-      color: 'text-purple-400',
-      badge: 'सिमुलेटर',
-      action: () => handleNavOrPopup('calculator')
-    },
-    {
-      id: 'news' as PageType,
-      label: 'लाइव न्यूज़ व ई-अखबार',
-      desc: '24x7 टीवी चैनल व राष्ट्रीय समाचार',
-      icon: Tv,
-      color: 'text-rose-400',
-      badge: '24x7 Stream',
-      action: () => handleNavOrPopup('news')
-    },
-    {
-      id: 'mandi-market' as PageType,
-      label: 'कृषि मंडी व गोल्ड रेट',
-      desc: 'फसल भाव व 24K सोना-चांदी',
-      icon: Scale,
       color: 'text-amber-400',
-      badge: 'मंडी भाव',
-      action: () => handleNavOrPopup('mandi-market')
+      badge: 'Wallet',
+      action: () => {
+        setIsMoreMenuOpen(false);
+        if (onOpenDashboard) onOpenDashboard();
+        else handleNavOrPopup('dashboard');
+      },
     },
     {
-      id: 'govt-schemes' as PageType,
-      label: 'सरकारी योजना डायरेक्टरी',
-      desc: 'आयुष्मान, PM किसान व कल्याण योजनाएं',
-      icon: Building2,
-      color: 'text-blue-400',
-      badge: 'योजनाएं',
-      action: () => handleNavOrPopup('govt-schemes')
-    },
-    {
-      id: 'maps-explorer' as PageType,
-      label: 'केंद्र व मैप लोकेटर',
-      desc: 'Google Maps पर शहर व IOIS केंद्र खोजें',
-      icon: MapPin,
+      id: 'admin' as PageType,
+      label: 'एडमिन कॉइन्स व वेरिफिकेशन पैनल',
+      desc: 'पेमेंट स्क्रीनशॉट वेरिफिकेशन व Coins ट्रांसफर कंट्रोल',
+      icon: ShieldAlert,
       color: 'text-rose-400',
-      badge: 'Google Maps',
-      action: () => handleNavOrPopup('maps-explorer')
+      badge: 'Admin',
+      action: () => handleNavOrPopup('admin'),
     },
   ];
 
@@ -397,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                   <span className="text-emerald-300 shrink-0">
-                    🌐 असली IOIS इनकम प्लान्स के लिए विज़िट करें: IOISPLATFORM.github.io
+                    🪙 IOIS Coins Market: Gold, Silver, Diamond &amp; Family Coins सीधे प्रोफाइल वॉलेट में
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                 </div>
@@ -414,7 +258,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                   <span className="text-emerald-300 shrink-0">
-                    🌐 असली IOIS इनकम प्लान्स के लिए विज़िट करें: IOISPLATFORM.github.io
+                    🪙 IOIS Coins Market: Gold, Silver, Diamond &amp; Family Coins सीधे प्रोफाइल वॉलेट में
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                 </div>
@@ -458,11 +302,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }}
                 title="IOIS GAMING INDIA मुख्य होम पेज"
               >
-                <IoisOfficialLogo size={36} variant="badge" className="shrink-0" />
+                <IoisOfficialLogo size={42} variant="full" className="shrink-0" />
 
-                <div className="flex flex-col justify-center min-w-0 flex-1 overflow-hidden">
-                  <div className="flex items-center gap-1.5 flex-nowrap min-w-0">
-                    <h1 className="text-xs sm:text-base md:text-lg font-black tracking-tight leading-none truncate">
+                <div className="flex flex-col justify-center min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <h1 className="text-xs sm:text-base md:text-lg font-black tracking-tight leading-tight break-words">
                       <span className="text-sky-400">IOIS</span>{' '}
                       <span className="text-amber-400">GAMING</span>{' '}
                       <span style={{ color: 'var(--text-primary, #ffffff)' }}>INDIA</span>
@@ -472,7 +316,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span>LIVE CLUB</span>
                     </span>
                   </div>
-                  <p className="text-[7.5px] sm:text-[9px] uppercase tracking-wider font-extrabold leading-none mt-0.5 truncate text-sky-300 block">
+                  <p className="text-[8px] sm:text-[9.5px] uppercase tracking-wider font-extrabold leading-snug mt-0.5 text-sky-300 break-words">
                     <span>LIVE VOICE ROOMS • MULTIPLAYER GAMES • REWARDS</span>
                   </p>
                 </div>
@@ -483,13 +327,35 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {/* Own Coins Counter (Strictly visible only for signed-in user) */}
                 {currentUser && onOpenWeeklyRewards && (
                   <button
+                    ref={navWalletBtnRef}
                     type="button"
                     onClick={onOpenWeeklyRewards}
-                    className="h-7 sm:h-8.5 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 text-[10px] sm:text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 relative"
-                    title={hasUnclaimedWeekly ? 'आपके Coins व Weekly Rewards Claim' : 'आपके प्रोफाइल Coins'}
+                    className="h-7 sm:h-9 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 text-[10px] sm:text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 relative tabular-nums"
+                    title={`Gold: ${currentUser.gamerStats?.coins ?? 0} · Silver: ${
+                      currentUser.gamerStats?.silverCoins ?? 0
+                    } · Diamond: ${currentUser.gamerStats?.diamondCoins ?? 0} — Coins & Weekly Rewards`}
                   >
-                    <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span className="font-mono font-black text-white">{currentUser.gamerStats?.coins ?? 0}</span>
+                    <IoisCoin3D variant="gold" size={16} />
+                    <AnimatedCounterTicker
+                      value={currentUser.gamerStats?.coins ?? 0}
+                      coinTier="gold"
+                      burstAnchorRef={navWalletBtnRef}
+                      className="font-mono font-black text-white"
+                    />
+                    <span className="hidden md:inline-flex items-center gap-1 pl-1.5 border-l border-amber-400/35 text-[10px] font-black text-slate-200">
+                      <IoisCoin3D variant="silver" size={14} />
+                      <AnimatedCounterTicker
+                        value={currentUser.gamerStats?.silverCoins ?? 0}
+                        coinTier="silver"
+                        burstAnchorRef={navWalletBtnRef}
+                      />
+                      <IoisCoin3D variant="diamond" size={14} />
+                      <AnimatedCounterTicker
+                        value={currentUser.gamerStats?.diamondCoins ?? 0}
+                        coinTier="diamond"
+                        burstAnchorRef={navWalletBtnRef}
+                      />
+                    </span>
                     {hasUnclaimedWeekly && (
                       <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
                     )}
@@ -504,7 +370,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     else if (onOpenGamingClub) onOpenGamingClub();
                     else handleNavOrPopup('gaming-club');
                   }}
-                  className="relative h-7 sm:h-8.5 px-2.5 sm:px-3 rounded-lg sm:rounded-xl border border-violet-300/65 text-white text-[10px] sm:text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer shadow-[0_0_16px_rgba(139,92,246,0.55)] active:scale-95 overflow-hidden group"
+                  className="relative h-7 sm:h-9 px-2.5 sm:px-3 rounded-lg sm:rounded-xl border border-violet-300/65 text-white text-[10px] sm:text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer shadow-[0_0_16px_rgba(139,92,246,0.55)] active:scale-95 overflow-hidden group"
                   style={{
                     background:
                       'radial-gradient(circle at 20% 20%, rgba(236,72,153,0.75) 0%, transparent 45%), radial-gradient(circle at 85% 30%, rgba(56,189,248,0.7) 0%, transparent 45%), linear-gradient(135deg, #312e81 0%, #6d28d9 52%, #0f172a 100%)',
@@ -521,7 +387,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     type="button"
                     onClick={onOpenWeeklyRewards}
-                    className="hidden sm:flex h-7 sm:h-8.5 px-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 border border-amber-200/70 text-white text-[10px] font-black items-center gap-1 shrink-0 cursor-pointer shadow active:scale-95 relative"
+                    className="hidden sm:flex h-7 sm:h-9 px-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 border border-amber-200/70 text-white text-[10px] font-black items-center gap-1 shrink-0 cursor-pointer shadow active:scale-95 relative"
                     title="Weekly Rewards (15–40 Coins + Mystery Gift)"
                   >
                     <Gift className="w-3.5 h-3.5 shrink-0" />
@@ -530,24 +396,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                 )}
 
-                {/* Official Full IOIS Platform Redirect Link */}
-                <a
-                  href="https://ioisplatform.github.io"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hidden md:flex h-8.5 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-300 text-[10px] font-black items-center gap-1 shrink-0 transition"
-                  title="असली IOIS इनकम व प्लान्स ज्वाइन करने के लिए IOISPLATFORM.github.io पर जाएं"
-                >
-                  <span>IOISPLATFORM.github.io</span>
-                  <ExternalLink className="w-3 h-3 shrink-0" />
-                </a>
                 {onToggleMode && (
                   <button
                     type="button"
                     onClick={onToggleMode}
                     aria-label={currentMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
                     aria-pressed={currentMode === 'light'}
-                    className="relative h-7 w-7 sm:h-8.5 sm:w-8.5 rounded-lg sm:rounded-xl bg-amber-50/90 dark:bg-slate-900 border border-amber-300/80 dark:border-slate-700/80 hover:border-amber-400 text-slate-800 dark:text-slate-200 transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer flex items-center justify-center shrink-0 active:scale-90 overflow-hidden"
+                    className="relative h-7 w-7 sm:h-9 sm:w-9 rounded-lg sm:rounded-xl bg-amber-50/90 dark:bg-slate-900 border border-amber-300/80 dark:border-slate-700/80 hover:border-amber-400 text-slate-800 dark:text-slate-200 transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer flex items-center justify-center shrink-0 active:scale-90 overflow-hidden"
                     title={currentMode === 'dark' ? "लाइट मोड" : "डार्क मोड"}
                   >
                     <span className="relative w-3.5 h-3.5 sm:w-4 sm:h-4 flex items-center justify-center">
@@ -573,7 +428,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     type="button"
                     onClick={onOpenThemeModal}
-                    className="btn-3d-palette h-7 w-7 sm:h-8.5 sm:w-8.5 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-90"
+                    className="btn-3d-palette h-7 w-7 sm:h-9 sm:w-9 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-90"
                     title="थीम रंग बदलें"
                   >
                     <Palette className="w-3.5 h-3.5 text-black" />
@@ -584,28 +439,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     type="button"
                     onClick={onOpenBackgroundStudio}
-                    className="h-7 w-7 sm:h-8.5 sm:w-8.5 rounded-lg sm:rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-90"
+                    className="h-7 w-7 sm:h-9 sm:w-9 rounded-lg sm:rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-90"
                     title="हर स्क्रीन के लिए नेचुरल / लाइव / कस्टम बैकग्राउंड बदलें"
                   >
                     <ImageIcon className="w-3.5 h-3.5" />
                   </button>
                 )}
 
-                {/* IOIS Help Chat Button */}
-                <button
-                  type="button"
-                  onClick={onOpenChat}
-                  className="btn-3d-rainbow h-7 w-7 sm:h-8.5 sm:w-8.5 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-90 text-black font-black"
-                  title="IOIS हेल्प चैट खोलें"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-black animate-pulse" />
-                </button>
-
                 {onOpenNotifications && (
                   <button
                     type="button"
                     onClick={onOpenNotifications}
-                    className="h-7 w-7 sm:h-8.5 sm:w-8.5 rounded-lg sm:rounded-xl bg-slate-900 border border-slate-700/80 text-amber-400 flex items-center justify-center shrink-0 cursor-pointer active:scale-90 relative"
+                    className="h-7 w-7 sm:h-9 sm:w-9 rounded-lg sm:rounded-xl bg-slate-900 border border-slate-700/80 text-amber-400 flex items-center justify-center shrink-0 cursor-pointer active:scale-90 relative"
                     title="सूचनाएं"
                   >
                     <Bell className="w-3.5 h-3.5" />
@@ -630,11 +475,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 id="header-btn-admin"
                 type="button"
                 onClick={onOpenAdminLogin || (() => onNavigate('admin'))}
-                className="col-span-2 sm:col-span-1 min-w-0 overflow-hidden btn-3d-ruby h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-white whitespace-nowrap"
+                className="col-span-2 sm:col-span-1 min-w-0 btn-3d-ruby min-h-[34px] sm:h-9 px-1.5 sm:px-2.5 py-1 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-white leading-tight text-center"
                 title="एडमिन कंट्रोल पैनल"
               >
                 <ShieldAlert className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white shrink-0" />
-                <span className="truncate">Admin</span>
+                <span>Admin</span>
               </button>
 
               {/* BUTTON 2: LOGIN (सदस्य लॉगिन / डैशबोर्ड) */}
@@ -643,7 +488,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   id="header-btn-dashboard"
                   type="button"
                   onClick={onOpenDashboard || (() => onNavigate('dashboard'))}
-                  className="col-span-2 sm:col-span-1 min-w-0 overflow-hidden btn-3d-gold h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs flex items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer shadow-md active:scale-95 text-slate-950 whitespace-nowrap"
+                  className="col-span-2 sm:col-span-1 min-w-0 btn-3d-gold min-h-[34px] sm:h-9 px-1.5 sm:px-2.5 py-1 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs flex items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer shadow-md active:scale-95 text-slate-950 leading-tight text-center"
                   title="मेरा डैशबोर्ड खोलें"
                 >
                   <div className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full overflow-hidden border border-slate-950 shrink-0">
@@ -653,35 +498,35 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <span className="truncate">डैशबोर्ड</span>
+                  <span>डैशबोर्ड</span>
                 </button>
               ) : (
                 <button
                   id="header-btn-login"
                   type="button"
                   onClick={onOpenLogin}
-                  className="col-span-2 sm:col-span-1 min-w-0 overflow-hidden btn-3d-silver h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-slate-950 whitespace-nowrap"
+                  className="col-span-2 sm:col-span-1 min-w-0 btn-3d-silver min-h-[34px] sm:h-9 px-1.5 sm:px-2.5 py-1 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-slate-950 leading-tight text-center"
                   title="सदस्य लॉगिन करें"
                 >
                   <LogIn className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-950 shrink-0" />
-                  <span className="truncate">Login</span>
+                  <span>Login</span>
                 </button>
               )}
 
-              {/* BUTTON 3: JOIN NOW (GUEST ONLY) OR SPONSOR ADD MEMBER (LOGGED IN) */}
+              {/* BUTTON 3: FREE GAMING JOIN OR FRIENDS CHAT */}
               {currentUser ? (
                 <button
-                  id="header-btn-sponsor-add"
+                  id="header-btn-social-chat"
                   type="button"
                   onClick={() => {
-                    if (onOpenSponsorAddMember) onOpenSponsorAddMember(1);
-                    else if (onOpenSocialChatHub) onOpenSocialChatHub();
+                    if (onOpenSocialChatHub) onOpenSocialChatHub();
+                    else handleNavOrPopup('chat-help');
                   }}
-                  className="col-span-2 sm:col-span-1 min-w-0 overflow-hidden btn-3d-rainbow-special h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer text-black whitespace-nowrap"
-                  title="अपने स्पॉन्सर ID से नया सदस्य जोड़ें"
+                  className="col-span-2 sm:col-span-1 min-w-0 btn-3d-rainbow-special min-h-[34px] sm:h-9 px-1.5 sm:px-2.5 py-1 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer text-black leading-tight text-center"
+                  title="फ्रेंड्स व लाइव गेमिंग चैट खोलें"
                 >
-                  <UserPlus className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-black shrink-0" />
-                  <span className="truncate">सदस्य जोड़ें</span>
+                  <MessageCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-black shrink-0" />
+                  <span>Friends Chat</span>
                 </button>
               ) : (
                 <button
@@ -689,13 +534,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   onClick={() => {
                     if (onOpenRegister) onOpenRegister();
-                    else onNavigate('register');
+                    else if (onOpenGamingClub) onOpenGamingClub();
                   }}
-                  className="col-span-2 sm:col-span-1 min-w-0 overflow-hidden btn-3d-rainbow-special h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer text-black whitespace-nowrap"
-                  title="नया सदस्य रजिस्ट्रेशन करें (Join Now)"
+                  className="col-span-2 sm:col-span-1 min-w-0 btn-3d-rainbow-special min-h-[34px] sm:h-9 px-1.5 sm:px-2.5 py-1 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer text-black leading-tight text-center"
+                  title="फ्री गेमिंग खाता बनाएं (₹0 Free)"
                 >
                   <UserPlus className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-black shrink-0" />
-                  <span className="truncate">Join Now</span>
+                  <span>Join ₹0 Free</span>
                 </button>
               )}
 
@@ -707,26 +552,26 @@ export const Navbar: React.FC<NavbarProps> = ({
                   if (onOpenGamingClub) onOpenGamingClub();
                   else handleNavOrPopup('gaming-club');
                 }}
-                className="col-span-3 sm:col-span-1 min-w-0 overflow-hidden h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-white whitespace-nowrap border border-violet-300/60"
+                className="col-span-3 sm:col-span-1 min-w-0 min-h-[34px] sm:h-9 px-2 sm:px-2.5 py-1 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-white border border-violet-300/60 leading-tight text-center"
                 style={{
                   background: 'linear-gradient(135deg, #4f46e5 0%, #9333ea 55%, #ec4899 100%)',
                 }}
                 title="IOIS GAMING INDIA — Live Games & Voice Room (₹0 Free)"
               >
-                <Gamepad2 className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                <span className="truncate">IOIS Gaming</span>
+                <IoisOfficialLogo size={20} variant="badge" className="shrink-0" />
+                <span>IOIS Gaming</span>
               </button>
 
-              {/* BUTTON 5: MORE BUTTON (और देखें / सभी 17+ सेवाएं व पॉपअप) */}
+              {/* BUTTON 5: GAMING MENU BUTTON */}
               <button
                 id="header-btn-more"
                 type="button"
                 onClick={() => setIsMoreMenuOpen(true)}
-                className="col-span-3 sm:col-span-1 min-w-0 overflow-hidden btn-3d-dark h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-amber-300 border-amber-500/60 whitespace-nowrap"
-                title="सभी 17+ सेवाएं व पॉपअप खोलें"
+                className="col-span-3 sm:col-span-1 min-w-0 btn-3d-dark min-h-[34px] sm:h-9 px-2 sm:px-2.5 py-1 rounded-lg sm:rounded-xl font-black text-[10px] sm:text-xs transition cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 text-amber-300 border-amber-500/60 leading-tight text-center"
+                title="IOIS गेम्स व रूम मेनू खोलें"
               >
                 <Grid className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="truncate">More...</span>
+                <span>Menu</span>
               </button>
 
             </div>
@@ -764,10 +609,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
                 <div>
                   <h3 className="text-xs sm:text-sm font-black" style={{ color: 'var(--text-primary, #ffffff)' }}>
-                    IOIS 17+ डिजिटल सेवाएं व पॉपअप डायरेक्टरी
+                    IOIS GAMING INDIA — क्विक मेनू
                   </h3>
                   <p className="text-[10px]" style={{ color: 'var(--text-secondary, #94a3b8)' }}>
-                    किसी भी सेवा पर क्लिक करें, उसका लाइव पॉपअप तुरंत खुल जाएगा
+                    केवल गेम्स, वॉइस रूम, कॉइन्स व प्लेयर विकल्प
                   </p>
                 </div>
               </div>
@@ -885,49 +730,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                     type="button"
                     onClick={() => {
                       setIsMoreMenuOpen(false);
-                      onOpenChat();
+                      handleNavOrPopup('gaming-club');
                     }}
-                    className="btn-3d-rainbow px-3 py-1.5 rounded-xl text-xs font-black text-black cursor-pointer shadow-sm active:scale-95 flex items-center gap-1"
+                    className="btn-3d-emerald px-3 py-1.5 rounded-xl text-xs font-black text-white cursor-pointer shadow-sm active:scale-95 flex items-center gap-1"
                   >
-                    <Sparkles className="w-3 h-3 text-black" />
-                    <span>IOIS AI चैट</span>
+                    <Gamepad2 className="w-3.5 h-3.5" />
+                    <span>Gaming Arena</span>
                   </button>
                 </div>
               </div>
 
-              {/* 3 Categorized Headers (वैदिक, शिक्षा, नागरिक) */}
-              <div className="pt-1">
-                <MultiHeaderPopupNav
-                  variant="menu"
-                  onOpenPopupPage={(page) => {
-                    setIsMoreMenuOpen(false);
-                    if (onOpenPopupPage) onOpenPopupPage(page);
-                    else onNavigate(page);
-                  }}
-                  onOpenFestivalModal={() => {
-                    setIsMoreMenuOpen(false);
-                    if (onOpenFestivalModal) onOpenFestivalModal();
-                    else handleNavOrPopup('panchang-rashifal');
-                  }}
-                  onOpenRashifalModal={() => {
-                    setIsMoreMenuOpen(false);
-                    if (onOpenRashifalModal) onOpenRashifalModal();
-                    else handleNavOrPopup('panchang-rashifal');
-                  }}
-                  onOpenPhotoCompressor={() => {
-                    setIsMoreMenuOpen(false);
-                    if (onOpenPhotoCompressor) onOpenPhotoCompressor();
-                    else handleNavOrPopup('photo-compressor');
-                  }}
-                />
-              </div>
-
-              {/* Grid of All Services: Clean 2 cols on mobile, 3 on tablet, 4 on desktop */}
-              {/* Spacing between buttons is generous (gap-2.5 sm:gap-3) to avoid miss-clicks */}
+              {/* Gaming Modules Grid */}
               <div className="pt-2 border-t border-slate-800">
                 <div className="text-[10px] sm:text-[11px] uppercase font-black text-amber-400 mb-2 flex items-center justify-between">
-                  <span>सभी 17+ IOIS सेवाएं (1-Click Popup Result):</span>
-                  <span className="text-slate-400 font-normal">पॉपअप विंडो में खुलेंगी</span>
+                  <span>IOIS Gaming सिस्टम (1-Click):</span>
+                  <span className="text-slate-400 font-normal">100% Gaming Only</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
@@ -960,19 +777,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-start justify-between gap-1.5">
                             <span
-                              className="text-xs sm:text-sm font-black truncate"
+                              className="text-xs sm:text-sm font-black leading-snug break-words"
                               style={{ color: 'var(--text-primary, #ffffff)' }}
                             >
                               {srv.label}
                             </span>
-                            <span className="text-[8.5px] px-1.5 py-0.2 rounded-full bg-slate-900 text-amber-300 border border-slate-700 font-bold shrink-0">
+                            <span className="text-[8.5px] px-1.5 py-0.5 rounded-full bg-slate-900 text-amber-300 border border-slate-700 font-bold shrink-0">
                               {srv.badge}
                             </span>
                           </div>
                           <p
-                            className="text-[10px] truncate mt-0.5"
+                            className="text-[10.5px] leading-snug break-words mt-0.5"
                             style={{ color: 'var(--text-secondary, #94a3b8)' }}
                           >
                             {srv.desc}

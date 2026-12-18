@@ -613,8 +613,8 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <Gamepad2 className="w-5 h-5 text-emerald-400 shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-black truncate">Free Gamer Pass (₹0 · 100% Free)</div>
-              <div className="text-[11px] text-emerald-300/90 truncate">मल्टीप्लेयर गेम्स, वॉइस रूम, पार्टी क्लब व तुरंत ID</div>
+              <div className="text-xs sm:text-sm font-black leading-snug break-words">Free Gamer Pass (₹0 · 100% Free)</div>
+              <div className="text-[11px] text-emerald-300/90 leading-snug break-words">मल्टीप्लेयर गेम्स, वॉइस रूम, पार्टी क्लब व तुरंत ID</div>
             </div>
           </div>
           <span className="font-mono font-black text-emerald-300 text-sm shrink-0">₹0</span>
@@ -636,8 +636,8 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-black truncate">Paid Master Plans (50–70% Payout)</div>
-              <div className="text-[11px] text-amber-300/90 truncate">NCERT स्टडी किट, रेफरल कमाई व ऑल-इन-वन सेवाएं</div>
+              <div className="text-xs sm:text-sm font-black leading-snug break-words">Paid Master Plans (50–70% Payout)</div>
+              <div className="text-[11px] text-amber-300/90 leading-snug break-words">NCERT स्टडी किट, रेफरल कमाई व ऑल-इन-वन सेवाएं</div>
             </div>
           </div>
           <span className="font-mono font-black text-amber-300 text-sm shrink-0">₹10+</span>
@@ -668,7 +668,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
             }`}>
               {currentStep > 1 ? '✓' : '1'}
             </span>
-            <span className="truncate">1. व्यक्तिगत विवरण</span>
+            <span className="leading-tight break-words text-left">1. व्यक्तिगत विवरण</span>
           </button>
 
           {/* Step 2 Tab */}
@@ -686,7 +686,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
                 : 'bg-slate-950/60 text-slate-400 hover:text-white'
             }`}
           >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black ${
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
               currentStep === 2
                 ? 'bg-slate-950 text-amber-300'
                 : currentStep > 2
@@ -695,7 +695,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
             }`}>
               {currentStep > 2 ? '✓' : '2'}
             </span>
-            <span className="truncate">{isFreeGamerMode ? '2. पासवर्ड व फ्री एक्टिवेशन' : '2. प्लान व पासवर्ड'}</span>
+            <span className="leading-tight break-words text-left">{isFreeGamerMode ? '2. पासवर्ड व फ्री एक्टिवेशन' : '2. प्लान व पासवर्ड'}</span>
           </button>
 
           {/* Step 3 Tab (Hidden for Free Gamer Mode) */}
@@ -712,14 +712,14 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({
                   : 'bg-slate-950/60 text-slate-400 hover:text-white'
               }`}
             >
-              <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black ${
+              <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
                 currentStep === 3
                   ? 'bg-slate-950 text-amber-300'
                   : 'bg-slate-800 text-slate-400'
               }`}>
                 3
               </span>
-              <span className="truncate">3. पेमेंट व एक्टिवेशन</span>
+              <span className="leading-tight break-words text-left">3. पेमेंट व एक्टिवेशन</span>
             </button>
           )}
         </div>

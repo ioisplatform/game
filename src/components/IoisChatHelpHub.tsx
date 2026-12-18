@@ -39,12 +39,15 @@ import {
   Sparkles,
   ExternalLink,
   Trash2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   getOnlineUserIds,
   sendRealtimeTyping,
   RealtimeTypingPayload,
 } from '../services/realtimeSocialService';
+import { playCompanionVoice, stopCompanionVoice } from '../utils/gameVoiceGuide';
 
 interface IoisChatHelpHubProps {
   currentUser: UserProfile | null;
@@ -67,6 +70,8 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<HubSubTab>(initialSubTab || 'chats');
   const [onlineIds, setOnlineIds] = useState<string[]>(() => getOnlineUserIds());
+  const [companionOnlineIds, setCompanionOnlineIds] = useState<string[]>([]);
+  const [autoVoiceDm, setAutoVoiceDm] = useState<boolean>(true);
   const [typingByThread, setTypingByThread] = useState<Record<string, { userId: string; name: string; expiresAt: number }>>({});
   const [directory, setDirectory] = useState<UserProfile[]>([]);
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
@@ -100,12 +105,27 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingStopTimerRef = useRef<number | null>(null);
+  const lastSpokenMsgIdRef = useRef<string>('');
   const myId = currentUser?.userId?.trim().toUpperCase() || '';
+
+  const isPeerOnline = (u?: UserProfile | null) => {
+    if (!u?.userId) return false;
+    const uid = u.userId.toUpperCase();
+    return (
+      onlineIds.includes(uid) ||
+      companionOnlineIds.includes(uid) ||
+      Boolean((u as any).isOnline) ||
+      Boolean((u as any).isCompanion)
+    );
+  };
 
   const loadBootstrap = async () => {
     if (!myId) return;
     const data = await fetchSocialBootstrapAsync(myId);
     setDirectory(data.directory || []);
+    if (Array.isArray(data.companionOnlineIds)) {
+      setCompanionOnlineIds(data.companionOnlineIds.map((id) => id.toUpperCase()));
+    }
     setFriendRequests(data.friendRequests || []);
     setGroups(data.groups || []);
     setUnreadSummaries(data.unreadSummaries || []);
@@ -227,10 +247,33 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
       if (hasUnreadForMe) {
         void markSocialThreadReadAsync(activeThreadId, myId);
       }
+      const latest = msgs[msgs.length - 1];
+      if (
+        autoVoiceDm &&
+        latest &&
+        latest.id !== lastSpokenMsgIdRef.current &&
+        String(latest.senderId || '').toUpperCase() !== myId &&
+        latest.text
+      ) {
+        const senderUpper = String(latest.senderId || '').toUpperCase();
+        const peerMeta = directory.find((u) => u.userId?.toUpperCase() === senderUpper) as any;
+        const isCompSender = companionOnlineIds.includes(senderUpper) || Boolean(peerMeta?.isCompanion);
+        if (isCompSender) {
+          lastSpokenMsgIdRef.current = latest.id;
+          void playCompanionVoice(latest.text, {
+            voicePreset: peerMeta?.voicePreset || 'Zephyr',
+            speakerName: peerMeta?.fullName || latest.senderName,
+            ageGroup: peerMeta?.ageGroup || '19 yrs',
+          });
+        }
+      }
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);
     });
-    return () => unsub();
-  }, [activeThreadId, myId]);
+    return () => {
+      unsub();
+      stopCompanionVoice();
+    };
+  }, [activeThreadId, myId, autoVoiceDm, companionOnlineIds, directory]);
 
   if (!currentUser) {
     return (
@@ -614,7 +657,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                               className="w-full h-full object-cover rounded-full"
                             />
                           </div>
-                          {onlineIds.includes(u.userId.toUpperCase()) && (
+                          {isPeerOnline(u) && (
                             <span
                               title="अभी लाइव ऑनलाइन"
                               className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-slate-900 shadow"
@@ -961,7 +1004,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                             className="w-full h-full object-cover rounded-full"
                           />
                         </div>
-                        {onlineIds.includes(activePeerUser.userId.toUpperCase()) && (
+                        {isPeerOnline(activePeerUser) && (
                           <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-slate-900" />
                         )}
                       </div>
@@ -970,7 +1013,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                           <p className="text-xs sm:text-sm font-black text-white truncate">
                             {activePeerUser.fullName}
                           </p>
-                          {onlineIds.includes(activePeerUser.userId.toUpperCase()) && (
+                          {isPeerOnline(activePeerUser) && (
                             <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 shrink-0">
                               Live Online
                             </span>
@@ -978,8 +1021,8 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                         </div>
                         <p className="text-[10px] text-cyan-300 truncate">
                           {typingByThread[activeThreadId]
-                            ? `✍️ ${typingByThread[activeThreadId].name} टाइप कर रहे हैं...`
-                            : `${activePeerUser.username ? `@${activePeerUser.username} • ` : ''}${activePeerUser.userId}`}
+                            ? `✍️ ${typingByThread[activeThreadId].name} टाइप कर रही हैं...`
+                            : `${activePeerUser.username ? `@${activePeerUser.username} • ` : ''}${activePeerUser.state || activePeerUser.userId}`}
                         </p>
                       </div>
                     </>
@@ -997,15 +1040,35 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                   )}
                 </div>
 
-                {activeThreadType === 'dm' && activePeerUser && onOpenPublicProfile && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenPublicProfile(activePeerUser)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-cyan-200 flex items-center gap-1 shrink-0 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">प्रोफाइल देखें</span>
-                  </button>
+                {activeThreadType === 'dm' && activePeerUser && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (autoVoiceDm) stopCompanionVoice();
+                        setAutoVoiceDm((v) => !v);
+                      }}
+                      title={autoVoiceDm ? 'Auto Voice चालू है (बंद करें)' : 'Auto Voice बंद है (चालू करें)'}
+                      className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                        autoVoiceDm
+                          ? 'bg-pink-500/20 border-pink-400/50 text-pink-200'
+                          : 'bg-slate-800 border-slate-600 text-slate-300'
+                      }`}
+                    >
+                      {autoVoiceDm ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                      <span className="hidden sm:inline">{autoVoiceDm ? 'Voice ON' : 'Muted'}</span>
+                    </button>
+                    {onOpenPublicProfile && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenPublicProfile(activePeerUser)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-cyan-200 flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">प्रोफाइल देखें</span>
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {activeThreadType === 'group' && activeGroup && (
@@ -1104,7 +1167,27 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                             </a>
                           )}
                           {m.text && <p className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</p>}
-                          <p className="text-[9px] opacity-80 flex items-center justify-end gap-1">
+                          <div className="text-[9px] opacity-80 flex items-center justify-end gap-1.5">
+                            {!isMine && m.text && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const peerMeta = directory.find(
+                                    (u) => u.userId?.toUpperCase() === m.senderId?.toUpperCase()
+                                  ) as any;
+                                  void playCompanionVoice(m.text, {
+                                    voicePreset: peerMeta?.voicePreset || 'Zephyr',
+                                    speakerName: peerMeta?.fullName || m.senderName,
+                                    ageGroup: peerMeta?.ageGroup || '19 yrs',
+                                  });
+                                }}
+                                title="आवाज़ सुनें"
+                                className="inline-flex items-center gap-0.5 text-pink-300 hover:text-pink-200 cursor-pointer mr-auto"
+                              >
+                                <Volume2 className="w-3 h-3" />
+                                <span>सुनें</span>
+                              </button>
+                            )}
                             <span>
                               {new Date(m.createdAt).toLocaleTimeString('hi-IN', {
                                 hour: '2-digit',
@@ -1122,7 +1205,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                                 </span>
                               )
                             )}
-                          </p>
+                          </div>
                         </div>
                       </div>
                     );
@@ -1130,7 +1213,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                 )}
                 {activeThreadId && typingByThread[activeThreadId] && (
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 px-2 py-1 animate-pulse">
-                    <span>✍️ {typingByThread[activeThreadId].name} टाइप कर रहे हैं...</span>
+                    <span>✍️ {typingByThread[activeThreadId].name} टाइप कर रही हैं...</span>
                   </div>
                 )}
                 <div ref={messagesEndRef} />

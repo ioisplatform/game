@@ -14,7 +14,13 @@ import {
   fetchTicketsFromServer,
   updateUserProfile,
   checkUsernameAvailableAsync,
+  getAuthHeaders,
 } from '../services/userService';
+import { GamerShowcaseProfile } from './GamerShowcaseProfile';
+import { GamerEditProfileModal, EditProfileSubView } from './play/GamerEditProfileModal';
+import { IoisCoin3D } from './play/IoisCoin3D';
+import { AnimatedCounterTicker } from './play/AnimatedCounterTicker';
+import { GamerProgressClient, MomentPostItem, RelationshipTag } from '../types/playHub';
 import { SmartFileUpload } from './SmartFileUpload';
 import { ProfileEditSection } from './ProfileEditSection';
 import { StudentReferralHub } from './StudentReferralHub';
@@ -87,9 +93,10 @@ type FeaturePopupKey =
   | 'posters'
   | 'marketing'
   | 'profile'
+  | 'profile_showcase'
   | 'support';
 
-type DashboardTabKey = 'overview' | 'successful_referrals';
+type DashboardTabKey = 'overview' | 'profile_card' | 'successful_referrals';
 
 interface UserDashboardProps {
   user: UserProfile;
@@ -111,15 +118,15 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   onOpenGamingClub,
   initialDashboardTab,
 }) => {
-  const [activeDashboardTab, setActiveDashboardTab] = useState<DashboardTabKey>(() =>
-    initialDashboardTab === 'successful_referrals' ? 'successful_referrals' : 'overview'
-  );
+  const [activeDashboardTab, setActiveDashboardTab] = useState<DashboardTabKey>('overview');
 
   const [activeFeaturePopup, setActiveFeaturePopup] = useState<FeaturePopupKey | null>(() => {
     if (
-      initialDashboardTab &&
-      initialDashboardTab !== 'referral' &&
-      initialDashboardTab !== 'successful_referrals'
+      initialDashboardTab === 'iois_chat' ||
+      initialDashboardTab === 'chat' ||
+      initialDashboardTab === 'profile' ||
+      initialDashboardTab === 'profile_showcase' ||
+      initialDashboardTab === 'support'
     ) {
       return initialDashboardTab;
     }
@@ -127,10 +134,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   });
 
   useEffect(() => {
-    if (initialDashboardTab === 'successful_referrals') {
-      setActiveDashboardTab('successful_referrals');
-      setActiveFeaturePopup(null);
-    } else if (initialDashboardTab && initialDashboardTab !== 'referral') {
+    if (
+      initialDashboardTab === 'iois_chat' ||
+      initialDashboardTab === 'chat' ||
+      initialDashboardTab === 'profile' ||
+      initialDashboardTab === 'profile_showcase' ||
+      initialDashboardTab === 'support'
+    ) {
       setActiveFeaturePopup(initialDashboardTab);
     }
   }, [initialDashboardTab]);
@@ -140,6 +150,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [socialUnreadCache, setSocialUnreadCache] = useState(() => getSocialUnreadCache(user.userId));
   const [profileViewsLive, setProfileViewsLive] = useState<number>(user.profileViews || 0);
   const [profileLikesCount, setProfileLikesCount] = useState<number>(user.profileLikes?.length || 0);
+  const [liveGamerProgress, setLiveGamerProgress] = useState<Partial<GamerProgressClient> | null>(null);
+  const [liveMoments, setLiveMoments] = useState<MomentPostItem[]>([]);
+  const [gamerEditState, setGamerEditState] = useState<{
+    isOpen: boolean;
+    subView: EditProfileSubView;
+  }>({ isOpen: false, subView: 'menu' });
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [copiedShortLink, setCopiedShortLink] = useState<boolean>(false);
@@ -236,11 +252,25 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     const refreshSocial = async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       try {
-        const boot = await fetchSocialBootstrapAsync(user.userId);
+        const [boot, gBoot, mRes] = await Promise.all([
+          fetchSocialBootstrapAsync(user.userId),
+          fetch(`/api/gaming/bootstrap?userId=${encodeURIComponent(user.userId)}`, {
+            headers: { ...getAuthHeaders(false) },
+            credentials: 'include',
+          }).then((r) => r.json()).catch(() => null),
+          fetch(`/api/gaming/moments?userId=${encodeURIComponent(user.userId)}`)
+            .then((r) => r.json()).catch(() => null),
+        ]);
         const me = boot.directory.find((u) => u.userId?.toUpperCase() === user.userId?.toUpperCase());
         if (me) {
           setProfileViewsLive(me.profileViews || 0);
           setProfileLikesCount(me.profileLikes?.length || 0);
+        }
+        if (gBoot?.success && gBoot.playerStats) {
+          setLiveGamerProgress(gBoot.playerStats);
+        }
+        if (mRes?.success && Array.isArray(mRes.moments)) {
+          setLiveMoments(mRes.moments);
         }
         updateUnread();
       } catch {}
@@ -260,6 +290,20 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const showTempNotice = (type: 'success' | 'error', text: string) => {
     setDashboardNotice({ type, text });
     setTimeout(() => setDashboardNotice(null), 4000);
+  };
+
+  const handleSetDashRelationship = async (targetUid: string, tag: RelationshipTag | null) => {
+    const res = await fetch('/api/gaming/relationship', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+      credentials: 'include',
+      body: JSON.stringify({ userId: user.userId, targetUserId: targetUid, tag }),
+    });
+    const data = await res.json();
+    if (data?.success && data.progress) {
+      setLiveGamerProgress(data.progress);
+      showTempNotice('success', tag ? `💞 "${tag}" BFF बॉन्ड सेट हो गया!` : 'BFF बॉन्ड हटाया गया।');
+    }
   };
 
   const handleSelectFrame = (frameId: string) => {
@@ -535,6 +579,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       title: '✏️ प्रोफाइल, पासवर्ड व प्राइवेसी एडिट (Edit Profile)',
       subtitle: 'व्यक्तिगत विवरण, पेआउट UPI, पासवर्ड व प्राइवेसी सेटिंग्स अपडेट करें',
     },
+    profile_showcase: {
+      title: '👑 मेरा प्रोफाइल शोकेस (Profile Showcase Card)',
+      subtitle: 'Blessing स्कोर, बैज कलेक्शन, Moments और लाइव चैट/गिफ्ट कार्ड देखें',
+    },
     support: {
       title: '🎫 सहायता केंद्र व सपोर्ट टिकट (Support & Tickets)',
       subtitle: 'नई समस्या दर्ज करें या पुराने टिकट पर एडमिन का उत्तर देखें',
@@ -596,6 +644,42 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         return <PromotionalPosterStudio user={user} />;
       case 'marketing':
         return <MarketingToolsSection user={user} />;
+      case 'profile_showcase':
+        return (
+          <div className="max-w-lg mx-auto">
+            <GamerShowcaseProfile
+              user={user}
+              gamerStats={liveGamerProgress || gamerStats}
+              moments={liveMoments}
+              profileViews={profileViewsLive}
+              profileLikes={profileLikesCount}
+              availablePeers={allUsersState}
+              isPeerOnline={true}
+              isOwnProfile={true}
+              onBack={() => setActiveFeaturePopup(null)}
+              onOpenPhotoLightbox={() => setIsPhotoLightboxOpen(true)}
+              onChangePhoto={() => {
+                setActiveFeaturePopup(null);
+                setIsPhotoModalOpen(true);
+              }}
+              onOpenFrameStudio={() => {
+                setActiveFeaturePopup(null);
+                setIsFrameModalOpen(true);
+              }}
+              onEditProfile={() => setGamerEditState({ isOpen: true, subView: 'menu' })}
+              onOpenProfileStyle={() => setGamerEditState({ isOpen: true, subView: 'profile_style' })}
+              onOpenQrCard={() => setGamerEditState({ isOpen: true, subView: 'qr_card' })}
+              onSetRelationship={handleSetDashRelationship}
+              onSendGift={() => {
+                setActiveFeaturePopup(null);
+                onOpenGamingClub?.();
+              }}
+              onOpenChat={() => setActiveFeaturePopup('iois_chat')}
+              onMomentsChange={(next) => setLiveMoments(next)}
+              onOpenGamingClub={onOpenGamingClub}
+            />
+          </div>
+        );
       case 'profile':
         return (
           <div className="space-y-4">
@@ -772,17 +856,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
   return (
     <section id="user-dashboard-section" className="scroll-mt-24 space-y-5 animate-fadeIn">
-      {/* Admin Celebration & Photo Popup on Dashboard (only shows when configured for dashboard or real-time festival) */}
-      <AdminHomePhotoPopup
-        currentUser={user}
-        location="dashboard"
-        onNavigate={(page) => {
-          if (page === 'idcard') setActiveFeaturePopup('idcard');
-          else if (page === 'plans' || page === 'register') setActiveFeaturePopup('referral');
-        }}
-        onOpenSponsorAddMember={onOpenSponsorAddMember}
-        onOpenIdCard={() => setActiveFeaturePopup('idcard')}
-      />
 
       {/* Inline Status Notice */}
       {dashboardNotice && (
@@ -1020,16 +1093,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               )}
             </button>
 
-            {onOpenPublicProfile && (
-              <button
-                type="button"
-                onClick={() => onOpenPublicProfile(user)}
-                className="btn-3d-platinum px-3.5 py-2.5 rounded-xl font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-lg active:scale-95 text-indigo-950"
-              >
-                <Eye className="w-4 h-4 text-indigo-950" />
-                <span>पब्लिक प्रोफाइल</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setActiveDashboardTab('profile_card')}
+              className="btn-3d-platinum px-3.5 py-2.5 rounded-xl font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-lg active:scale-95 text-indigo-950"
+            >
+              <Eye className="w-4 h-4 text-indigo-950" />
+              <span>मेरा प्रोफाइल कार्ड</span>
+            </button>
 
             <button
               type="button"
@@ -1095,12 +1166,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       </div>
 
       {/* ========================================================================= */}
-      {/* DASHBOARD VIEW TABS: OVERVIEW vs DEDICATED SUCCESSFUL REFERRALS TAB      */}
+      {/* DASHBOARD VIEW TABS: OVERVIEW vs PROFILE SHOWCASE                         */}
       {/* ========================================================================= */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-900/90 border border-slate-800 p-2 rounded-2xl">
         <div
           role="tablist"
-          aria-label="User dashboard sections"
+          aria-label="Gamer dashboard sections"
           className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
         >
           <button
@@ -1116,41 +1187,58 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             }`}
           >
             <LayoutGrid className="w-4 h-4 shrink-0" />
-            <span>डैशबोर्ड ओवरव्यू</span>
+            <span>गेमर डैशबोर्ड ओवरव्यू</span>
           </button>
 
           <button
             type="button"
             role="tab"
-            id="dashboard-tab-successful-referrals"
-            aria-selected={activeDashboardTab === 'successful_referrals'}
-            onClick={() => setActiveDashboardTab('successful_referrals')}
+            id="dashboard-tab-profile-card"
+            aria-selected={activeDashboardTab === 'profile_card'}
+            onClick={() => setActiveDashboardTab('profile_card')}
             className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition ${
-              activeDashboardTab === 'successful_referrals'
+              activeDashboardTab === 'profile_card'
                 ? 'bg-amber-400 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <Award className="w-4 h-4 shrink-0" />
-            <span>सफल रेफरल (Successful Referrals)</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-black ${
-                activeDashboardTab === 'successful_referrals'
-                  ? 'bg-slate-950 text-amber-300'
-                  : 'bg-emerald-500/20 text-emerald-300'
-              }`}
-            >
-              {stats.approvedCount}
-            </span>
+            <User className="w-4 h-4 shrink-0" />
+            <span>प्रोफाइल शोकेस (My Profile)</span>
           </button>
         </div>
 
         <span className="text-[11px] text-slate-400 px-2 hidden lg:inline font-mono tabular-nums">
-          सत्यापित: {stats.approvedCount} • कुल टीम: {stats.totalDownlinesCount}
+          Lv.{gamerStats.level} • {gamerStats.xp} XP •{' '}
+          <AnimatedCounterTicker value={gamerStats.coins || 0} showDeltaPopup={false} /> Gold Coins
         </span>
       </div>
 
-      {activeDashboardTab === 'successful_referrals' ? (
+      {activeDashboardTab === 'profile_card' ? (
+        <div role="tabpanel" aria-labelledby="dashboard-tab-profile-card" className="max-w-lg mx-auto">
+          <GamerShowcaseProfile
+            user={user}
+            gamerStats={liveGamerProgress || gamerStats}
+            moments={liveMoments}
+            profileViews={profileViewsLive}
+            profileLikes={profileLikesCount}
+            availablePeers={allUsersState}
+            isPeerOnline={true}
+            isOwnProfile={true}
+            onBack={() => setActiveDashboardTab('overview')}
+            onOpenPhotoLightbox={() => setIsPhotoLightboxOpen(true)}
+            onChangePhoto={() => setIsPhotoModalOpen(true)}
+            onOpenFrameStudio={() => setIsFrameModalOpen(true)}
+            onEditProfile={() => setGamerEditState({ isOpen: true, subView: 'menu' })}
+            onOpenProfileStyle={() => setGamerEditState({ isOpen: true, subView: 'profile_style' })}
+            onOpenQrCard={() => setGamerEditState({ isOpen: true, subView: 'qr_card' })}
+            onSetRelationship={handleSetDashRelationship}
+            onSendGift={() => onOpenGamingClub?.()}
+            onOpenChat={() => setActiveFeaturePopup('iois_chat')}
+            onMomentsChange={(next) => setLiveMoments(next)}
+            onOpenGamingClub={onOpenGamingClub}
+          />
+        </div>
+      ) : activeDashboardTab === 'successful_referrals' ? (
         <div role="tabpanel" aria-labelledby="dashboard-tab-successful-referrals">
           <SuccessfulReferralsTab
             user={user}
@@ -1164,41 +1252,37 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       ) : (
         <div role="tabpanel" aria-labelledby="dashboard-tab-overview" className="space-y-6">
       {/* ========================================================================= */}
-      {/* 2. CLEAN 4 KPI SUMMARY CARDS                                              */}
+      {/* 2. CLEAN GAMING KPI SUMMARY CARDS                                         */}
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rounded-2xl bg-gradient-to-br from-amber-500/15 via-slate-900 to-slate-950 border border-amber-500/40 p-4 shadow-lg flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">1. सक्रिय प्लान</span>
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">1. गेमर रैंक व स्तर</span>
             <Crown className="w-4 h-4 text-amber-400" />
           </div>
           <div className="mt-2">
-            <h4 className="text-base font-black text-white truncate">{selectedPlan.name}</h4>
+            <h4 className="text-base font-black text-white truncate">IOIS Gamer Account</h4>
             <div className="text-xl font-black text-amber-300 font-mono tabular-nums">
-              {selectedPlan.id === 0 ? '₹0 (FREE)' : `₹${selectedPlan.price}`}
+              Lv.{gamerStats.level} · {gamerStats.xp} XP
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-amber-500/20 flex items-center justify-between text-[11px]">
-            <span className="text-slate-300">{selectedPlan.id === 0 ? 'गेमर स्तर:' : 'इंसेंटिव:'}</span>
-            <span className="font-black text-emerald-400 font-mono tabular-nums">
-              {selectedPlan.id === 0
-                ? `Lv.${gamerStats.level} · ${gamerStats.rankTitle}`
-                : `${selectedPlan.percentage}% (₹${selectedPlan.instantPayout})`}
-            </span>
+            <span className="text-slate-300">रैंक:</span>
+            <span className="font-black text-emerald-400 font-mono tabular-nums">{gamerStats.rankTitle}</span>
           </div>
         </div>
 
         <div className="rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-900 to-slate-950 border border-emerald-500/40 p-4 shadow-lg flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">2. सत्यापन स्थिति</span>
+            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">2. अकाउंट स्थिति</span>
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="mt-2">
             <h4 className="text-base font-black text-white">
-              {user.paymentStatus === 'approved' ? 'सत्यापित सदस्य' : user.paymentStatus === 'pending' ? 'समीक्षाधीन' : 'अमान्य पेमेंट'}
+              {user.paymentStatus === 'approved' ? 'सत्यापित गेमर' : user.paymentStatus === 'pending' ? 'समीक्षाधीन' : 'अमान्य प्रूफ'}
             </h4>
             <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
-              {user.paymentStatus === 'approved' ? 'ID कार्ड व पेआउट सक्रिय है' : user.paymentStatus === 'pending' ? 'एडमिन टीम UTR जांच रही है' : 'कृपया सही UTR पुनः भेजें'}
+              {user.paymentStatus === 'approved' ? 'वॉइस रूम, गेम्स व Coins सक्रिय हैं' : 'एडमिन टीम आपकी एंट्री जांच रही है'}
             </p>
           </div>
           <div className="mt-2 pt-2 border-t border-emerald-500/20 flex items-center justify-between text-[11px]">
@@ -1209,132 +1293,136 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
         <div className="rounded-2xl bg-gradient-to-br from-sky-500/15 via-slate-900 to-slate-950 border border-sky-500/40 p-4 shadow-lg flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-sky-400">3. वॉलेट व कमाई</span>
+            <span className="text-[11px] font-black uppercase tracking-wider text-sky-400">3. IOIS Coins वॉलेट</span>
             <Wallet className="w-4 h-4 text-sky-400" />
           </div>
-          <div className="mt-2">
-            <span className="text-[11px] text-slate-300">उपलब्ध बैलेंस:</span>
-            <div className="text-xl font-black text-sky-300 font-mono">₹{availableBalance}</div>
+          <div className="mt-2 space-y-1">
+            <div className="text-lg font-black text-amber-300 font-mono tabular-nums flex items-center gap-1.5">
+              <IoisCoin3D variant="gold" size={20} />
+              <AnimatedCounterTicker
+                value={gamerStats.coins || 0}
+                coinTier="gold"
+                deltaClassName="text-amber-300"
+              />
+              <span className="text-sm">Gold Coins</span>
+            </div>
+            <div className="text-[11px] text-slate-300 font-mono tabular-nums flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1">
+                <IoisCoin3D variant="silver" size={14} />
+                <AnimatedCounterTicker
+                  value={gamerStats.silverCoins || 0}
+                  coinTier="silver"
+                  deltaClassName="text-slate-200"
+                />
+                <span>Silver</span>
+              </span>
+              <span className="text-slate-500">•</span>
+              <span className="inline-flex items-center gap-1 text-cyan-300">
+                <IoisCoin3D variant="diamond" size={14} />
+                <AnimatedCounterTicker
+                  value={gamerStats.diamondCoins || 0}
+                  coinTier="diamond"
+                  deltaClassName="text-cyan-300"
+                />
+                <span>Diamond</span>
+              </span>
+            </div>
           </div>
           <div className="mt-2 pt-2 border-t border-sky-500/20 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">कुल कमाई: ₹{stats.totalEarningsApproved}</span>
-            <button
-              type="button"
-              onClick={() => setActiveFeaturePopup('referral')}
-              className="text-amber-400 font-black hover:underline cursor-pointer"
-            >
-              पैसे निकालें →
-            </button>
+            <span className="text-slate-400 inline-flex items-center gap-1 tabular-nums">
+              <IoisCoin3D variant="family" size={14} />
+              <span>Family:</span>
+              <AnimatedCounterTicker
+                value={gamerStats.familyCoins || 0}
+                coinTier="family"
+                deltaClassName="text-emerald-300"
+              />
+            </span>
+            {onOpenGamingClub && (
+              <button
+                type="button"
+                onClick={onOpenGamingClub}
+                className="text-amber-400 font-black hover:underline cursor-pointer"
+              >
+                Coins Market →
+              </button>
+            )}
           </div>
         </div>
 
         <div className="rounded-2xl bg-gradient-to-br from-purple-500/15 via-slate-900 to-slate-950 border border-purple-500/40 p-4 shadow-lg flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-purple-400">4. टीम व स्पॉन्सर कोड</span>
-            <Share2 className="w-4 h-4 text-purple-400" />
+            <span className="text-[11px] font-black uppercase tracking-wider text-purple-400">4. गेमर ID व हैंडल</span>
+            <Gamepad2 className="w-4 h-4 text-purple-400" />
           </div>
           <div className="mt-2">
             <div className="text-base font-black text-amber-300 font-mono tracking-wider truncate">{user.userId}</div>
-            <p className="text-[11px] text-slate-300">
-              डायरेक्ट: <strong className="text-white">{stats.directCount}</strong> • कुल टीम: <strong className="text-white">{stats.totalDownlinesCount}</strong>
+            <p className="text-[11px] text-slate-300 truncate">
+              @{user.username || user.userId.toLowerCase()} • {profileViewsLive} विज़िट
             </p>
           </div>
           <div className="mt-2 pt-2 border-t border-purple-500/20 flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
-              onClick={handleCopyLink}
+              onClick={handleCopyCode}
               className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10.5px] flex items-center gap-1 cursor-pointer"
             >
-              {copiedLink ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-              <span>{copiedLink ? 'कॉपी हुआ' : 'लिंक कॉपी'}</span>
+              {copiedCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              <span>{copiedCode ? 'कॉपी हुआ' : 'ID कॉपी'}</span>
             </button>
             <button
               type="button"
-              onClick={() => setActiveFeaturePopup('referral_tree')}
-              className="px-2.5 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/50 text-purple-200 font-black text-[10.5px] flex items-center gap-1 cursor-pointer transition"
-              title="इंटरैक्टिव विजुअल रेफरल ट्री खोलें"
+              onClick={() => setActiveFeaturePopup('iois_chat')}
+              className="px-2.5 py-1 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/50 text-cyan-200 font-black text-[10.5px] flex items-center gap-1 cursor-pointer transition"
             >
-              <Network className="w-3 h-3" />
-              <span>ट्री देखें</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleShareWhatsApp}
-              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10.5px] cursor-pointer"
-            >
-              WhatsApp
-            </button>
-            <button
-              type="button"
-              onClick={handleShareTelegram}
-              className="p-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 cursor-pointer"
-              title="Telegram पर शेयर करें"
-            >
-              <Send className="w-3 h-3" />
+              <MessageCircle className="w-3 h-3" />
+              <span>Friends Chat</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. CLEAN POPUP BUTTON GRID (EVERY OPTION OPENS ITS DEDICATED POPUP)       */}
+      {/* 3. CLEAN GAMING ACTION GRID                                               */}
       {/* ========================================================================= */}
       <div className="glass-card-gold p-4 sm:p-6 rounded-3xl border border-amber-500/35 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div>
             <h3 className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>डैशबोर्ड के सभी विकल्प (1-क्लिक पॉप-अप मेनू)</span>
+              <span>गेमिंग डैशबोर्ड विकल्प (1-क्लिक पॉप-अप मेनू)</span>
             </h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              जिस विकल्प पर क्लिक करेंगे, उसका समर्पित साफ-सुथरा पॉप-अप तुरंत खुल जाएगा — कोई स्क्रीन क्लटर नहीं।
+              गेम्स, वॉइस रूम, फ्रेंड्स चैट, 3D फ्रेम्स और एडमिन सहायता तुरंत खोलें।
             </p>
           </div>
           <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start sm:self-auto">
-            Clean Popup Mode
+            Gaming Mode
           </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {/* 1. Earnings, Team & Withdrawal Popup */}
-          <button
-            type="button"
-            onClick={() => setActiveFeaturePopup('referral')}
-            className="group p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-950 hover:from-amber-500/30 border-2 border-amber-500/45 hover:border-amber-400 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
-          >
-            <div className="flex items-center justify-between">
-              <span className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shadow">
-                <TrendingUp className="w-4 h-4" />
-              </span>
-              <ArrowUpRight className="w-4 h-4 text-amber-400 opacity-70 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-black text-white">कमाई, टीम व विथड्रॉल</div>
-              <div className="text-[10.5px] text-amber-300/90 mt-0.5">QR, डाउनलाइन व पैसे निकालें</div>
-            </div>
-          </button>
+          {onOpenGamingClub && (
+            <button
+              type="button"
+              onClick={onOpenGamingClub}
+              className="group p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/25 via-slate-900 to-cyan-950/60 hover:from-emerald-500/35 border-2 border-emerald-400/50 hover:border-emerald-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="w-9 h-9 rounded-xl bg-emerald-400 text-slate-950 flex items-center justify-center shadow">
+                  <Gamepad2 className="w-4 h-4" />
+                </span>
+                <span className="text-[10px] font-black text-cyan-300 font-mono tabular-nums">
+                  Lv.{gamerStats.level} · {gamerStats.xp} XP
+                </span>
+              </div>
+              <div>
+                <div className="text-xs sm:text-sm font-black text-white">Gaming व Voice Party Club</div>
+                <div className="text-[10.5px] text-emerald-200/90 mt-0.5">मल्टीप्लेयर गेम्स, वॉइस रूम व Coins Market</div>
+              </div>
+            </button>
+          )}
 
-          {/* 1B. Interactive Visual Referral Tree Popup */}
-          <button
-            type="button"
-            onClick={() => setActiveFeaturePopup('referral_tree')}
-            className="group p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-slate-900 to-slate-950 hover:from-emerald-500/30 border-2 border-emerald-500/45 hover:border-emerald-400 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
-          >
-            <div className="flex items-center justify-between">
-              <span className="w-9 h-9 rounded-xl bg-emerald-400 text-slate-950 flex items-center justify-center shadow">
-                <Network className="w-4 h-4" />
-              </span>
-              <span className="text-[10px] font-black text-emerald-300 font-mono tabular-nums">
-                {stats.totalDownlinesCount} टीम
-              </span>
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-black text-white">रेफरल ट्री (Referral Tree)</div>
-              <div className="text-[10.5px] text-emerald-300/90 mt-0.5">टीम ग्राफ व सदस्य स्टेटस देखें</div>
-            </div>
-          </button>
-
-          {/* 2. IOIS CHAT & HELP Popup */}
           <button
             type="button"
             onClick={() => setActiveFeaturePopup('iois_chat')}
@@ -1351,30 +1439,30 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </span>
             </div>
             <div>
-              <div className="text-xs sm:text-sm font-black text-white">IOIS CHAT & HELP</div>
+              <div className="text-xs sm:text-sm font-black text-white">फ्रेंड्स व लाइव चैट</div>
               <div className="text-[10.5px] text-cyan-300/90 mt-0.5">चैट, ग्रुप, फोटो व फ्रेंड्स</div>
             </div>
           </button>
 
-          {/* 3. Digital ID Card Popup */}
           <button
             type="button"
-            onClick={() => setActiveFeaturePopup('idcard')}
-            className="group p-3.5 rounded-2xl bg-gradient-to-br from-indigo-500/20 via-slate-900 to-slate-950 hover:from-indigo-500/30 border-2 border-indigo-400/45 hover:border-indigo-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
+            onClick={() => setActiveFeaturePopup('profile_showcase')}
+            className="group p-3.5 rounded-2xl bg-gradient-to-br from-blue-500/25 via-slate-900 to-indigo-950/60 hover:from-blue-500/35 border-2 border-blue-400/50 hover:border-blue-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between">
-              <span className="w-9 h-9 rounded-xl bg-indigo-400 text-slate-950 flex items-center justify-center shadow">
-                <CreditCard className="w-4 h-4" />
+              <span className="w-9 h-9 rounded-xl bg-blue-400 text-slate-950 flex items-center justify-center shadow">
+                <Eye className="w-4 h-4" />
               </span>
-              <ArrowUpRight className="w-4 h-4 text-indigo-300 opacity-70 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
+              <span className="text-[10px] font-black text-blue-200 bg-blue-500/20 px-2 py-0.5 rounded-full">
+                {profileViewsLive} विज़िट
+              </span>
             </div>
             <div>
-              <div className="text-xs sm:text-sm font-black text-white">डिजिटल ID कार्ड</div>
-              <div className="text-[10.5px] text-indigo-200/90 mt-0.5">आगे-पीछे देखें व HD सेव करें</div>
+              <div className="text-xs sm:text-sm font-black text-white">मेरा प्रोफाइल शोकेस</div>
+              <div className="text-[10.5px] text-blue-200/90 mt-0.5">Blessing, बैज व Moments कार्ड</div>
             </div>
           </button>
 
-          {/* 4. 3D Profile Frames Popup */}
           <button
             type="button"
             onClick={() => setIsFrameModalOpen(true)}
@@ -1394,7 +1482,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
           </button>
 
-          {/* 5. Full Photo View & Photo Updater Popup */}
           <button
             type="button"
             onClick={() => setIsPhotoLightboxOpen(true)}
@@ -1412,7 +1499,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
           </button>
 
-          {/* 6. Edit Profile & Privacy Popup */}
           <button
             type="button"
             onClick={() => setActiveFeaturePopup('profile')}
@@ -1426,31 +1512,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
             <div>
               <div className="text-xs sm:text-sm font-black text-white">प्रोफाइल व प्राइवेसी एडिट</div>
-              <div className="text-[10.5px] text-slate-300 mt-0.5">नाम, UPI, UTR व पासवर्ड बदलें</div>
+              <div className="text-[10.5px] text-slate-300 mt-0.5">नाम, अवतार व पासवर्ड बदलें</div>
             </div>
           </button>
 
-          {/* 7. Sponsor Add Member Popup */}
-          {onOpenSponsorAddMember && (
-            <button
-              type="button"
-              onClick={() => onOpenSponsorAddMember()}
-              className="group p-3.5 rounded-2xl bg-gradient-to-br from-yellow-500/20 via-slate-900 to-orange-950/40 hover:from-yellow-500/30 border-2 border-yellow-400/50 hover:border-yellow-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
-            >
-              <div className="flex items-center justify-between">
-                <span className="w-9 h-9 rounded-xl bg-yellow-400 text-slate-950 flex items-center justify-center shadow">
-                  <UserPlus className="w-4 h-4" />
-                </span>
-                <ArrowUpRight className="w-4 h-4 text-yellow-300 opacity-70 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
-              </div>
-              <div>
-                <div className="text-xs sm:text-sm font-black text-white">+ नया सदस्य जोड़ें</div>
-                <div className="text-[10.5px] text-yellow-200/90 mt-0.5">अपने स्पॉन्सर से जॉइन कराएं</div>
-              </div>
-            </button>
-          )}
-
-          {/* 8. Admin Private Chat Popup */}
           <button
             type="button"
             onClick={() => {
@@ -1472,47 +1537,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
             <div>
               <div className="text-xs sm:text-sm font-black text-white">एडमिन प्राइवेट चैट</div>
-              <div className="text-[10.5px] text-sky-200/90 mt-0.5">सीधी 1-on-1 एडमिन सहायता</div>
+              <div className="text-[10.5px] text-sky-200/90 mt-0.5">Coins व सहायता के लिए सीधी चैट</div>
             </div>
           </button>
 
-          {/* 9. Poster Studio Popup */}
-          <button
-            type="button"
-            onClick={() => setActiveFeaturePopup('posters')}
-            className="group p-3.5 rounded-2xl bg-gradient-to-br from-purple-500/20 via-slate-900 to-slate-950 hover:from-purple-500/30 border-2 border-purple-400/45 hover:border-purple-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
-          >
-            <div className="flex items-center justify-between">
-              <span className="w-9 h-9 rounded-xl bg-purple-400 text-slate-950 flex items-center justify-center shadow">
-                <ImageIcon className="w-4 h-4" />
-              </span>
-              <ArrowUpRight className="w-4 h-4 text-purple-300 opacity-70 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-black text-white">पोस्टर स्टूडियो</div>
-              <div className="text-[10.5px] text-purple-200/90 mt-0.5">आपके नाम-फोटो के HD पोस्टर</div>
-            </div>
-          </button>
-
-          {/* 10. Marketing Kit Popup */}
-          <button
-            type="button"
-            onClick={() => setActiveFeaturePopup('marketing')}
-            className="group p-3.5 rounded-2xl bg-gradient-to-br from-teal-500/20 via-slate-900 to-slate-950 hover:from-teal-500/30 border-2 border-teal-400/45 hover:border-teal-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
-          >
-            <div className="flex items-center justify-between">
-              <span className="w-9 h-9 rounded-xl bg-teal-400 text-slate-950 flex items-center justify-center shadow">
-                <Rocket className="w-4 h-4" />
-              </span>
-              <ArrowUpRight className="w-4 h-4 text-teal-300 opacity-70 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-black text-white">मार्केटिंग किट व QR</div>
-              <div className="text-[10.5px] text-teal-200/90 mt-0.5">रेडीमेड प्रचार टेम्पलेट्स</div>
-            </div>
-          </button>
-
-          {/* 11. Support Tickets Popup */}
           <button
             type="button"
             onClick={() => setActiveFeaturePopup('support')}
@@ -1529,69 +1557,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               <div className="text-[10.5px] text-rose-200/90 mt-0.5">शिकायत दर्ज व जवाब देखें</div>
             </div>
           </button>
-
-          {/* 12. Public Profile Popup */}
-          {onOpenPublicProfile && (
-            <button
-              type="button"
-              onClick={() => onOpenPublicProfile(user)}
-              className="group p-3.5 rounded-2xl bg-gradient-to-br from-blue-500/20 via-slate-900 to-slate-950 hover:from-blue-500/30 border-2 border-blue-400/45 hover:border-blue-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
-            >
-              <div className="flex items-center justify-between">
-                <span className="w-9 h-9 rounded-xl bg-blue-400 text-slate-950 flex items-center justify-center shadow">
-                  <Eye className="w-4 h-4" />
-                </span>
-                <span className="text-[10px] font-black text-blue-200 bg-blue-500/20 px-2 py-0.5 rounded-full">
-                  {profileViewsLive} विज़िट
-                </span>
-              </div>
-              <div>
-                <div className="text-xs sm:text-sm font-black text-white">पब्लिक प्रोफाइल प्रीव्यू</div>
-                <div className="text-[10.5px] text-blue-200/90 mt-0.5">विज़िटर्स व लाइक्स देखें</div>
-              </div>
-            </button>
-          )}
-
-          {/* 13. Dedicated Successful Referrals Tab Quick Link */}
-          <button
-            type="button"
-            onClick={() => setActiveDashboardTab('successful_referrals')}
-            className="group p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-slate-900 to-teal-950/50 hover:from-emerald-500/30 border-2 border-emerald-400/45 hover:border-emerald-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
-          >
-            <div className="flex items-center justify-between">
-              <span className="w-9 h-9 rounded-xl bg-emerald-400 text-slate-950 flex items-center justify-center shadow">
-                <Award className="w-4 h-4" />
-              </span>
-              <span className="text-[10px] font-black text-emerald-300 font-mono tabular-nums">
-                {stats.approvedCount} सफल
-              </span>
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-black text-white">सफल रेफरल सूची</div>
-              <div className="text-[10.5px] text-emerald-200/90 mt-0.5">तारीख व प्लान लेवल सहित पूरा रिकॉर्ड</div>
-            </div>
-          </button>
-          {/* 14. Multiplayer Gaming, Voice Room & Party Club */}
-          {onOpenGamingClub && (
-            <button
-              type="button"
-              onClick={onOpenGamingClub}
-              className="group p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/25 via-slate-900 to-cyan-950/60 hover:from-emerald-500/35 border-2 border-emerald-400/50 hover:border-emerald-300 text-left transition cursor-pointer shadow-lg flex flex-col justify-between gap-2"
-            >
-              <div className="flex items-center justify-between">
-                <span className="w-9 h-9 rounded-xl bg-emerald-400 text-slate-950 flex items-center justify-center shadow">
-                  <Gamepad2 className="w-4 h-4" />
-                </span>
-                <span className="text-[10px] font-black text-cyan-300 font-mono tabular-nums">
-                  Lv.{gamerStats.level} · {gamerStats.xp} XP
-                </span>
-              </div>
-              <div>
-                <div className="text-xs sm:text-sm font-black text-white">Gaming व Voice Party Club</div>
-                <div className="text-[10.5px] text-emerald-200/90 mt-0.5">मल्टीप्लेयर गेम्स, वॉइस रूम व लीडरबोर्ड</div>
-              </div>
-            </button>
-          )}
         </div>
       </div>
         </div>
@@ -2119,6 +2084,18 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           if (threadId) setSocialTargetThreadId(threadId);
           if (senderId) setSocialTargetUserId(senderId);
           setActiveFeaturePopup('iois_chat');
+        }}
+      />
+      <GamerEditProfileModal
+        isOpen={gamerEditState.isOpen}
+        onClose={() => setGamerEditState((prev) => ({ ...prev, isOpen: false }))}
+        currentUser={user}
+        playerStats={liveGamerProgress}
+        initialSubView={gamerEditState.subView}
+        onUpdated={(updatedUser, updatedProgress) => {
+          onUserUpdated(updatedUser);
+          if (updatedProgress) setLiveGamerProgress(updatedProgress);
+          showTempNotice('success', '✅ प्रोफाइल विवरण सफलतापूर्वक अपडेट हो गया!');
         }}
       />
     </section>

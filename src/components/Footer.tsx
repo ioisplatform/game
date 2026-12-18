@@ -117,42 +117,42 @@ export const Footer: React.FC<FooterProps> = ({
                 <button
                   type="button"
                   onClick={onOpenDashboard}
-                  className="btn-3d-rainbow-special px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95"
+                  className="btn-3d-rainbow-special px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95 text-center"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 text-black shrink-0" />
-                  <span className="text-black font-black truncate">मेरा डैशबोर्ड</span>
+                  <span className="text-black font-black leading-snug break-words">मेरा डैशबोर्ड</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenSponsorAddMember?.(1)}
-                  className="btn-3d-gold px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95"
+                  className="btn-3d-gold px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95 text-center"
                 >
                   <UserPlus className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-                  <span className="text-slate-950 font-black truncate">सदस्य जोड़ें</span>
+                  <span className="text-slate-950 font-black leading-snug break-words">सदस्य जोड़ें</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenChatHelp ? onOpenChatHelp() : onNavigate?.('chat-help')}
-                  className="btn-3d-rainbow px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95"
+                  className="btn-3d-rainbow px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95 text-center"
                 >
                   <MessageCircle className="w-3.5 h-3.5 text-black shrink-0" />
-                  <span className="text-black font-black truncate">IOIS CHAT & HELP</span>
+                  <span className="text-black font-black leading-snug break-words">IOIS CHAT &amp; HELP</span>
                 </button>
                 <button
                   type="button"
                   onClick={onOpenIdCard}
-                  className="btn-3d-silver px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95"
+                  className="btn-3d-silver px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95 text-center"
                 >
                   <CreditCard className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-                  <span className="text-slate-950 font-black truncate">डिजिटल ID कार्ड</span>
+                  <span className="text-slate-950 font-black leading-snug break-words">डिजिटल ID कार्ड</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate?.('plans')}
-                  className="col-span-2 sm:col-span-1 btn-3d-dark px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95 border-amber-500/50"
+                  className="col-span-2 sm:col-span-1 btn-3d-dark px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition hover:scale-[1.02] active:scale-95 border-amber-500/50 text-center"
                 >
                   <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="text-amber-300 font-black truncate">7 मास्टर प्लान्स</span>
+                  <span className="text-amber-300 font-black leading-snug break-words">7 मास्टर प्लान्स</span>
                 </button>
               </div>
             </div>

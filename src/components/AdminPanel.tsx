@@ -45,6 +45,9 @@ const PrivateChatMessenger = lazyWithRetry(() =>
 const GoogleWorkspaceHub = lazyWithRetry(() =>
   import('./GoogleWorkspaceHub').then((m) => ({ default: m.GoogleWorkspaceHub }))
 );
+const AdminCoinsControlCenter = lazyWithRetry(() =>
+  import('./AdminCoinsControlCenter').then((m) => ({ default: m.AdminCoinsControlCenter }))
+);
 import { 
   ShieldAlert, 
   CheckCircle2, 
@@ -157,7 +160,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
   const [pinError, setPinError] = useState<string>('');
   const [isAdminLoggingIn, setIsAdminLoggingIn] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<'approvals' | 'all_users' | 'genealogy' | 'audit_logs' | 'private_chat' | 'tickets' | 'ai_bot' | 'interviews' | 'sliders' | 'social_monitor' | 'workspace_hub'>('approvals');
+  const [activeTab, setActiveTab] = useState<'approvals' | 'all_users' | 'genealogy' | 'audit_logs' | 'private_chat' | 'tickets' | 'ai_bot' | 'interviews' | 'sliders' | 'social_monitor' | 'workspace_hub' | 'coins_control'>('coins_control');
   const [usersList, setUsersList] = useState<UserProfile[]>(() => getAllUsers());
   const [archivedUsers, setArchivedUsers] = useState<UserProfile[]>([]);
   const [ticketsList, setTicketsList] = useState<HelpTicket[]>(() => getHelpTickets());
@@ -1399,8 +1402,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
         </div>
       </div>
 
-      {/* Admin Stats & Tab Bar (10 Management Tabs) - Compact Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-5 gap-1.5 sm:gap-2">
+      {/* Admin Stats & Tab Bar (Gaming, Coins & User Verification Tabs) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 sm:gap-2">
+        <button
+          onClick={() => setActiveTab('coins_control')}
+          className={`p-2 sm:p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+            activeTab === 'coins_control'
+              ? 'bg-amber-500/30 border-amber-400 text-white shadow-md ring-1 ring-amber-400'
+              : 'glass-card border-amber-500/35 text-slate-200 hover:border-amber-400'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[9.5px] font-bold text-amber-300">Coins &amp; UPI Verify</span>
+            <CreditCard className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          </div>
+          <div className="text-[11px] font-black text-white mt-0.5">Buy/Sell &amp; Transfer</div>
+        </button>
+
         <button
           onClick={() => {
             setActiveTab('approvals');
@@ -1413,7 +1431,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
               ? 'bg-amber-500/25 border-amber-400 text-white shadow-lg ring-1 ring-amber-400/50'
               : 'glass-card border-slate-800 text-slate-300 hover:border-slate-700'
           }`}
-          title="लंबित अप्रूवल सदस्यों की फ़िल्टर सूची पॉप-अप विंडो में खोलें (Click to open filtered pop-up window)"
+          title="लंबित अप्रूवल सदस्यों की फ़िल्टर सूची पॉप-अप विंडो में खोलें"
         >
           <div className="flex items-center justify-between">
             <span className="text-[9.5px] font-bold text-amber-300 flex items-center gap-1">
@@ -1442,11 +1460,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
               ? 'bg-sky-500/25 border-sky-400 text-white shadow-lg ring-1 ring-sky-400/50'
               : 'glass-card border-slate-800 text-slate-300 hover:border-slate-700'
           }`}
-          title="सभी सदस्यों की संपूर्ण सूची पॉप-अप विंडो में खोलें (Click to open full database pop-up window)"
+          title="सभी गेमर्स की संपूर्ण सूची पॉप-अप विंडो में खोलें"
         >
           <div className="flex items-center justify-between">
             <span className="text-[9.5px] font-bold text-sky-300 flex items-center gap-1">
-              <span>कुल सदस्य</span>
+              <span>कुल गेमर्स</span>
             </span>
             <Users className="w-3.5 h-3.5 text-sky-400 shrink-0" />
           </div>
@@ -1485,51 +1503,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
         </button>
 
         <button
-          onClick={() => setActiveTab('sliders')}
-          className={`p-2 sm:p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
-            activeTab === 'sliders'
-              ? 'bg-amber-500/25 border-amber-400 text-amber-300 shadow-md ring-1 ring-amber-400'
-              : 'glass-card border-slate-800 text-slate-300 hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[9.5px] font-bold text-amber-300">7 फोटो होम पॉपअप</span>
-            <Sliders className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          </div>
-          <div className="text-[11px] font-black text-white mt-0.5">पॉपअप व स्लाइडर</div>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('genealogy')}
-          className={`p-2 sm:p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
-            activeTab === 'genealogy'
-              ? 'bg-amber-500/25 border-amber-400 text-amber-300 shadow-md ring-1 ring-amber-400'
-              : 'glass-card border-slate-800 text-slate-300 hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[9.5px] font-bold text-amber-300">डाउनलाइन ट्री</span>
-            <Network className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          </div>
-          <div className="text-[11px] font-black text-white mt-0.5">टीम संरचना</div>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('audit_logs')}
-          className={`p-2 sm:p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
-            activeTab === 'audit_logs'
-              ? 'bg-purple-500/25 border-purple-400 text-purple-300 shadow-md ring-1 ring-purple-400'
-              : 'glass-card border-slate-800 text-slate-300 hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[9.5px] font-bold text-purple-300">एडिट हिस्ट्री</span>
-            <History className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-          </div>
-          <div className="text-[11px] font-black text-white mt-0.5">ऑडिट लॉग्स</div>
-        </button>
-
-        <button
           onClick={() => setActiveTab('tickets')}
           className={`p-2 sm:p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
             activeTab === 'tickets'
@@ -1542,36 +1515,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
             <HelpCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           </div>
           <div className="text-sm sm:text-base font-black text-emerald-400 mt-0.5">{openTicketCount} टिकट्स</div>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('ai_bot')}
-          className={`p-2 sm:p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
-            activeTab === 'ai_bot'
-              ? 'bg-amber-500/20 border-amber-400 text-white shadow-md'
-              : 'glass-card border-slate-800 text-slate-300 hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[9.5px] font-bold text-amber-300">AI बॉट ज्ञान</span>
-            <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          </div>
-          <div className="text-[11px] font-black text-white mt-0.5">नॉलेज बेस</div>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('interviews')}
-          className={`p-2 sm:p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
-            activeTab === 'interviews'
-              ? 'bg-emerald-500/20 border-emerald-400 text-white shadow-md'
-              : 'glass-card border-slate-800 text-slate-300 hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[9.5px] font-bold text-emerald-300">इंटरव्यू टेस्ट्स</span>
-            <GraduationCap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          </div>
-          <div className="text-[11px] font-black text-white mt-0.5">15-सवाल रिपोर्ट</div>
         </button>
 
         <button
@@ -1599,20 +1542,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
         </button>
 
         <button
-          onClick={() => setActiveTab('workspace_hub')}
+          onClick={() => setActiveTab('audit_logs')}
           className={`p-2 sm:p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
-            activeTab === 'workspace_hub'
-              ? 'bg-emerald-500/25 border-emerald-400 text-white shadow-md ring-1 ring-emerald-400'
+            activeTab === 'audit_logs'
+              ? 'bg-purple-500/25 border-purple-400 text-purple-300 shadow-md ring-1 ring-purple-400'
               : 'glass-card border-slate-800 text-slate-300 hover:border-slate-700'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[9.5px] font-bold text-emerald-300">Google Workspace</span>
-            <Layers className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="text-[9.5px] font-bold text-purple-300">एडिट हिस्ट्री</span>
+            <History className="w-3.5 h-3.5 text-purple-400 shrink-0" />
           </div>
-          <div className="text-[11px] font-black text-white mt-0.5">Gmail + 12 ऐप्स हब</div>
+          <div className="text-[11px] font-black text-white mt-0.5">ऑडिट लॉग्स</div>
         </button>
       </div>
+
+      {activeTab === 'coins_control' && (
+        <React.Suspense
+          fallback={
+            <div className="p-8 text-center text-xs text-amber-300 font-bold">
+              IOIS Coins Control Center लोड हो रहा है...
+            </div>
+          }
+        >
+          <AdminCoinsControlCenter
+            onDataMutated={() => {
+              void reloadData(false);
+              if (onUserStatusChange) onUserStatusChange();
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {activeTab === 'workspace_hub' && (
         <React.Suspense
@@ -4645,6 +4605,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onUserStatusChange }) =>
                                   <option value="plans">7 मास्टर प्लान</option>
                                   <option value="idcard">डिजिटल ID कार्ड</option>
                                   <option value="rtps-services">RTPS नागरिक सेवा</option>
+                                  <option value="panchang-rashifal">पंचांग व राशिफल</option>
                                 </select>
                               </div>
 

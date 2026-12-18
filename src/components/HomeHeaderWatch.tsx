@@ -392,12 +392,12 @@ const WatchChronometerStage = React.memo(({ letterSNode }: { letterSNode: React.
           <span className="w-6 h-6 rounded-md bg-gradient-to-br from-amber-300/20 via-amber-500/15 to-slate-900 border border-amber-400/40 flex items-center justify-center text-xs sm:text-sm shrink-0 shadow-inner">
             {greetingIcon}
           </span>
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[10.5px] sm:text-xs font-black tracking-wide bg-gradient-to-r from-amber-100 via-amber-300 to-yellow-200 bg-clip-text text-transparent truncate">
+          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 min-w-0">
+            <span className="text-[10.5px] sm:text-xs font-black tracking-wide bg-gradient-to-r from-amber-100 via-amber-300 to-yellow-200 bg-clip-text text-transparent leading-snug break-words">
               {greeting}
             </span>
             <span aria-hidden="true" className="text-amber-500/50 text-[10px] hidden xs:inline">·</span>
-            <span className="text-[10px] sm:text-[11px] font-semibold text-slate-300 truncate hidden xs:inline">
+            <span className="text-[10px] sm:text-[11px] font-semibold text-slate-300 hidden xs:inline leading-snug">
               IOIS INDIA लाइव क्रोनोमीटर
             </span>
           </div>
@@ -1036,11 +1036,11 @@ export const HomeHeaderWatch: React.FC<HomeHeaderWatchProps> = ({
                     <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                   </span>
                   {hoveredJewel ? (
-                    <span className="text-[10.5px] sm:text-xs font-bold text-amber-300 truncate">
+                    <span className="text-[10.5px] sm:text-xs font-bold text-amber-300 leading-snug break-words">
                       {hoveredJewel.label} · <span className="text-slate-200 font-medium">{hoveredJewel.desc}</span>
                     </span>
                   ) : (
-                    <span className="text-[10.5px] sm:text-xs font-black tracking-wide bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-100 bg-clip-text text-transparent truncate">
+                    <span className="text-[10.5px] sm:text-xs font-black tracking-wide bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-100 bg-clip-text text-transparent leading-snug break-words">
                       “S” कमांड ज्वेल बटन (क्लिक कर सीधे सेवा / पॉप-अप खोलें)
                     </span>
                   )}
@@ -1079,7 +1079,7 @@ export const HomeHeaderWatch: React.FC<HomeHeaderWatchProps> = ({
                       >
                         {btn.icon}
                       </span>
-                      <span className="text-[10.5px] sm:text-[11px] font-bold text-slate-100 group-hover:text-amber-200 truncate">
+                      <span className="text-[10.5px] sm:text-[11px] font-bold text-slate-100 group-hover:text-amber-200 leading-snug break-words">
                         {btn.label}
                       </span>
                     </button>

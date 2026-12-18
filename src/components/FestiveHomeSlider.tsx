@@ -387,7 +387,7 @@ export const FestiveHomeSlider: React.FC<FestiveHomeSliderProps> = ({
                 <span className="block text-[10px] font-black uppercase tracking-wider opacity-85">
                   IOIS INDIA आधिकारिक बधाई एवं स्वागत बैनर
                 </span>
-                <h4 className="text-xs sm:text-base font-black truncate">
+                <h4 className="text-xs sm:text-base font-black leading-snug break-words">
                   {previewSlide.title}
                 </h4>
               </div>

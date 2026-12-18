@@ -171,6 +171,144 @@ const POPULAR_FAQS = [
   }
 ];
 
+function stripLeadingEmoji(label: string): string {
+  return label
+    .replace(/^[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u200D]+\s*/gu, '')
+    .trim();
+}
+
+const ChatActionSymbol: React.FC<{ action: ChatAction }> = ({ action }) => {
+  const target = String(action.target || '').toLowerCase();
+  const label = (action.label || '').toLowerCase();
+
+  let kind:
+    | 'helpline'
+    | 'book'
+    | 'diamond'
+    | 'idcard'
+    | 'coin'
+    | 'govt'
+    | 'chakra'
+    | 'weather'
+    | 'target'
+    | 'shield'
+    | 'chat'
+    | 'compass' = 'compass';
+
+  if (action.type === 'whatsapp' || target.includes('t.me') || label.includes('helpline') || label.includes('व्हाट्सएप')) {
+    kind = 'helpline';
+  } else if (target === 'plans' || (action.type === 'select_plan' && (action.planId || 0) > 1)) {
+    kind = 'diamond';
+  } else if (action.type === 'select_plan' || target === 'student-study' || target.includes('balvikas')) {
+    kind = 'book';
+  } else if (target === 'idcard') {
+    kind = 'idcard';
+  } else if (target === 'calculator') {
+    kind = 'coin';
+  } else if (target === 'rtps-services' || target === 'govt-schemes') {
+    kind = 'govt';
+  } else if (target === 'panchang-rashifal') {
+    kind = 'chakra';
+  } else if (target === 'weather') {
+    kind = 'weather';
+  } else if (target === 'assessment') {
+    kind = 'target';
+  } else if (action.type === 'open_login' || target === 'register' || target === 'dashboard') {
+    kind = 'shield';
+  } else if (target === 'chat-help') {
+    kind = 'chat';
+  }
+
+  return (
+    <span className="w-[22px] h-[22px] rounded-lg shrink-0 inline-flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-amber-950/90 border border-amber-400/55 shadow-[inset_0_1px_1px_rgba(255,255,255,0.22),0_2px_6px_rgba(0,0,0,0.45)] group-hover:border-slate-900/60 transition">
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none">
+        {kind === 'helpline' && (
+          <>
+            <path d="M4.5 13V11.5C4.5 7.36 7.86 4 12 4C16.14 4 19.5 7.36 19.5 11.5V13" stroke="#fbbf24" strokeWidth="2.1" strokeLinecap="round" />
+            <rect x="3.2" y="12" width="3.8" height="6" rx="1.6" fill="#38bdf8" stroke="#fef08a" strokeWidth="1.2" />
+            <rect x="17" y="12" width="3.8" height="6" rx="1.6" fill="#38bdf8" stroke="#fef08a" strokeWidth="1.2" />
+            <path d="M17 18C17 19.6 15.2 20.5 13 20.5H11.5" stroke="#fbbf24" strokeWidth="1.8" strokeLinecap="round" />
+          </>
+        )}
+        {kind === 'book' && (
+          <>
+            <path d="M3.5 6.5C3.5 5.4 4.4 4.5 5.5 4.5H11.5V19.5H5.5C4.4 19.5 3.5 18.6 3.5 17.5V6.5Z" fill="#fde047" fillOpacity="0.22" stroke="#fbbf24" strokeWidth="1.8" strokeLinejoin="round" />
+            <path d="M20.5 6.5C20.5 5.4 19.6 4.5 18.5 4.5H12.5V19.5H18.5C19.6 19.5 20.5 18.6 20.5 17.5V6.5Z" fill="#38bdf8" fillOpacity="0.22" stroke="#38bdf8" strokeWidth="1.8" strokeLinejoin="round" />
+            <path d="M6.5 9H9.5M6.5 12H9.5M14.5 9H17.5" stroke="#fef08a" strokeWidth="1.6" strokeLinecap="round" />
+          </>
+        )}
+        {kind === 'diamond' && (
+          <>
+            <polygon points="7,4.5 17,4.5 21,9.5 12,20 3,9.5" fill="#38bdf8" fillOpacity="0.25" stroke="#fbbf24" strokeWidth="1.9" strokeLinejoin="round" />
+            <path d="M3 9.5H21M7 4.5L9.5 9.5L12 20L14.5 9.5L17 4.5" stroke="#fef08a" strokeWidth="1.3" strokeLinejoin="round" />
+          </>
+        )}
+        {kind === 'idcard' && (
+          <>
+            <rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="#fbbf24" fillOpacity="0.18" stroke="#fbbf24" strokeWidth="1.8" />
+            <circle cx="8.5" cy="11" r="2" fill="#38bdf8" />
+            <path d="M5.8 15.5C6.4 14.1 7.4 13.5 8.5 13.5C9.6 13.5 10.6 14.1 11.2 15.5" stroke="#fef08a" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M13.5 10H18M13.5 13.5H17" stroke="#fef08a" strokeWidth="1.7" strokeLinecap="round" />
+          </>
+        )}
+        {kind === 'coin' && (
+          <>
+            <circle cx="12" cy="12" r="8.5" fill="#f59e0b" fillOpacity="0.25" stroke="#fbbf24" strokeWidth="1.9" />
+            <circle cx="12" cy="12" r="5.5" stroke="#fef08a" strokeOpacity="0.7" strokeWidth="1" strokeDasharray="2 1.5" />
+            <path d="M10 8.5H14.5M10 11.2H14M10.5 11.2C12.8 11.2 13.8 12.2 13.8 13.5L10.5 16H14.2" stroke="#fef08a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        )}
+        {kind === 'govt' && (
+          <>
+            <path d="M12 3.5L4 8H20L12 3.5Z" fill="#fbbf24" fillOpacity="0.3" stroke="#fbbf24" strokeWidth="1.7" strokeLinejoin="round" />
+            <path d="M6.5 10.5V17M10 10.5V17M14 10.5V17M17.5 10.5V17" stroke="#fef08a" strokeWidth="1.7" strokeLinecap="round" />
+            <path d="M4 19.5H20" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" />
+          </>
+        )}
+        {kind === 'chakra' && (
+          <>
+            <circle cx="12" cy="12" r="4.2" fill="#fbbf24" stroke="#fef08a" strokeWidth="1.2" />
+            <path d="M12 2.5V5.2M12 18.8V21.5M2.5 12H5.2M18.8 12H21.5M5.3 5.3L7.2 7.2M16.8 16.8L18.7 18.7M18.7 5.3L16.8 7.2M7.2 16.8L5.3 18.7" stroke="#fbbf24" strokeWidth="1.8" strokeLinecap="round" />
+          </>
+        )}
+        {kind === 'weather' && (
+          <>
+            <circle cx="9.5" cy="8.5" r="3.2" fill="#fbbf24" />
+            <path d="M8.5 18.5H17C18.9 18.5 20.5 17 20.5 15.1C20.5 13.3 19.1 11.9 17.3 11.8C16.7 9.6 14.7 8 12.3 8C9.6 8 7.5 10.1 7.5 12.7C5.8 12.9 4.5 14.3 4.5 16C4.5 17.4 6.2 18.5 8.5 18.5Z" fill="#38bdf8" fillOpacity="0.35" stroke="#7dd3fc" strokeWidth="1.6" strokeLinejoin="round" />
+          </>
+        )}
+        {kind === 'target' && (
+          <>
+            <circle cx="12" cy="12" r="8.2" stroke="#fbbf24" strokeWidth="1.8" />
+            <circle cx="12" cy="12" r="4.6" stroke="#38bdf8" strokeWidth="1.6" />
+            <circle cx="12" cy="12" r="1.8" fill="#fef08a" />
+          </>
+        )}
+        {kind === 'shield' && (
+          <>
+            <path d="M12 3.2L19 6.2V11.5C19 16.2 16 19.6 12 21C8 19.6 5 16.2 5 11.5V6.2L12 3.2Z" fill="#fbbf24" fillOpacity="0.22" stroke="#fbbf24" strokeWidth="1.8" strokeLinejoin="round" />
+            <path d="M9.2 12.2L11.2 14.2L15.2 10.2" stroke="#34d399" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        )}
+        {kind === 'chat' && (
+          <>
+            <path d="M4.5 6.5C4.5 5.4 5.4 4.5 6.5 4.5H17.5C18.6 4.5 19.5 5.4 19.5 6.5V14.5C19.5 15.6 18.6 16.5 17.5 16.5H9.5L5 20V6.5Z" fill="#38bdf8" fillOpacity="0.25" stroke="#fbbf24" strokeWidth="1.8" strokeLinejoin="round" />
+            <circle cx="9.2" cy="10.5" r="1.1" fill="#fef08a" />
+            <circle cx="12" cy="10.5" r="1.1" fill="#fef08a" />
+            <circle cx="14.8" cy="10.5" r="1.1" fill="#fef08a" />
+          </>
+        )}
+        {kind === 'compass' && (
+          <>
+            <circle cx="12" cy="12" r="8.5" stroke="#fbbf24" strokeWidth="1.8" />
+            <polygon points="15.5,8.5 13.2,13.2 8.5,15.5 10.8,10.8" fill="#38bdf8" stroke="#fef08a" strokeWidth="1.2" strokeLinejoin="round" />
+          </>
+        )}
+      </svg>
+    </span>
+  );
+};
+
 export const AIChatBot: React.FC<AIChatBotProps> = ({ 
   isOpen, 
   onClose, 
@@ -1081,10 +1219,13 @@ export const AIChatBot: React.FC<AIChatBotProps> = ({
                               <button
                                 key={act.id}
                                 onClick={() => handleExecuteAction(act)}
-                                className="text-[11px] font-bold bg-gradient-to-r from-amber-500/20 via-amber-400/15 to-amber-500/20 hover:from-amber-400 hover:to-amber-500 text-amber-300 hover:text-slate-950 border border-amber-400/40 hover:border-amber-400 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 shadow-sm cursor-pointer group"
+                                className="text-[11px] font-bold bg-gradient-to-r from-amber-500/20 via-amber-400/15 to-amber-500/20 hover:from-amber-400 hover:to-amber-500 text-amber-300 hover:text-slate-950 border border-amber-400/40 hover:border-amber-400 px-2.5 py-1.5 rounded-xl transition flex items-center gap-1.5 shadow-sm cursor-pointer group"
                               >
-                                <span>{act.label}</span>
-                                <ArrowRight className="w-3 h-3 text-amber-400 group-hover:text-slate-950 group-hover:translate-x-0.5 transition" />
+                                <span className="inline-flex items-center gap-2 text-left leading-tight">
+                                  <ChatActionSymbol action={act} />
+                                  <span>{stripLeadingEmoji(act.label) || act.label}</span>
+                                </span>
+                                <ArrowRight className="w-3 h-3 text-amber-400 group-hover:text-slate-950 group-hover:translate-x-0.5 transition shrink-0" />
                               </button>
                             ))}
                           </div>

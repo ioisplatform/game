@@ -5,6 +5,9 @@ import { UserProfile } from '../../types';
 import { getAuthHeaders } from '../../services/userService';
 import { soundFx } from '../../utils/soundFx';
 import { ConfettiBurst } from './ConfettiBurst';
+import { IoisCoin3D } from './IoisCoin3D';
+import { AnimatedCounterTicker } from './AnimatedCounterTicker';
+import { triggerRewardCelebration } from '../../utils/celebrationBus';
 
 interface WeeklyRewardsModalProps {
   isOpen: boolean;
@@ -73,17 +76,6 @@ function normalizeStatusFromApi(data: any, fallbackStatus?: WeeklyRewardsStatus 
   };
 }
 
-const CoinVector: React.FC<{ active?: boolean }> = ({ active = false }) => (
-  <svg viewBox="0 0 48 48" className="w-9 h-9 sm:w-10 sm:h-10 drop-shadow-sm" fill="none">
-    <circle cx="24" cy="24" r="20" fill={active ? '#fde047' : '#facc15'} stroke="#eab308" strokeWidth="2.5" />
-    <circle cx="24" cy="24" r="15" fill="#fef08a" stroke="#f59e0b" strokeWidth="1.5" />
-    <path
-      d="M24 12 L27.5 20.5 L36 24 L27.5 27.5 L24 36 L20.5 27.5 L12 24 L20.5 20.5 Z"
-      fill="#ffffff"
-      opacity="0.95"
-    />
-  </svg>
-);
 
 const MysteryGiftVector: React.FC = () => (
   <svg viewBox="0 0 64 56" className="w-12 h-11 sm:w-14 sm:h-12 drop-shadow-md" fill="none">
@@ -248,10 +240,21 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
       setJustClaimed(true);
       setClaimBanner(
         data?.isMystery
-          ? `Mystery Gift अनलॉक! +${rewardCoins} Coins क्रेडिट हुए!`
-          : `Day ${claimedDay} Claimed! +${rewardCoins} Coins जुड़ गए!`
+          ? `Mystery Gift अनलॉक! +${rewardCoins} IOIS Coins क्रेडिट हुए!`
+          : `Day ${claimedDay} Claimed! +${rewardCoins} IOIS Coins जुड़ गए!`
       );
       soundFx.win();
+      const prevXp = Number(currentUser.gamerStats?.xp ?? 0);
+      const xpGain = Math.max(0, totalXp - prevXp);
+      triggerRewardCelebration({
+        goldDelta: rewardCoins,
+        xpDelta: xpGain,
+        sourceLabel: data?.isMystery
+          ? `Day ${claimedDay} Mystery Reward Claimed!`
+          : `Weekly Day ${claimedDay} Reward Claimed!`,
+        variant: data?.isMystery ? 'jackpot' : 'coin',
+        playSound: false,
+      });
 
       onClaimed?.({
         coins: totalCoins,
@@ -425,13 +428,13 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
                     <span>Day {tier.day}</span>
                     {isCompleted && <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />}
                   </div>
-                  <CoinVector active={isActive} />
+                  <IoisCoin3D variant={tier.day >= 5 ? 'gold' : 'silver'} size={38} />
                   <span
                     className={`text-xs font-black ${
                       isActive ? 'text-white' : isCompleted ? 'text-emerald-700' : 'text-orange-500'
                     }`}
                   >
-                    {tier.label}
+                    {tier.label} IOIS
                   </span>
                 </div>
               );
@@ -441,8 +444,15 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
           {currentUser && (
             <div className="mt-3 px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-between text-[11px] font-bold text-slate-700">
               <span>आपका प्रोफाइल बैलेंस:</span>
-              <span className="font-mono font-black text-orange-600">
-                🪙 {status?.coins ?? currentUser.gamerStats?.coins ?? 0} Coins
+              <span className="font-mono font-black text-orange-600 inline-flex items-center gap-1.5">
+                <IoisCoin3D variant="gold" size={16} />
+                <span>
+                  <AnimatedCounterTicker
+                    value={status?.coins ?? currentUser.gamerStats?.coins ?? 0}
+                    suffix=" IOIS Coins"
+                    deltaClassName="text-orange-600"
+                  />
+                </span>
               </span>
             </div>
           )}

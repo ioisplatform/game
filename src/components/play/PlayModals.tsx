@@ -4,43 +4,90 @@ import {
   Camera,
   CheckCircle2,
   ChevronRight,
-  Coins,
+  Clock,
   Crown,
   Edit3,
   Gift,
   Heart,
+  HelpCircle,
   MessageCircle,
   Plus,
+  QrCode,
   Sparkles,
+  Target,
   Trophy,
   X,
   Zap,
 } from 'lucide-react';
 import {
   AvatarPreset,
+  DailyMissionMilestone,
   DailyTaskItem,
   GamerProgressClient,
   LeaderboardEntryClient,
+  MissionActionType,
   MomentPostItem,
   PartyGiftMeta,
+  RelationshipRecord,
+  RelationshipTag,
 } from '../../types/playHub';
+import { formatResetCountdown } from './DailyMissionsBanner';
 import { AvatarCharacter, DEFAULT_AVATAR } from './PlayArtworks';
 import { ConfettiBurst } from './ConfettiBurst';
 import { soundFx } from '../../utils/soundFx';
 import { getAuthHeaders } from '../../services/userService';
+import {
+  EventCenterSection,
+  GoldRechargeSection,
+  RankingRulesView,
+} from './EventCenterAndRules';
+import { IoisCoin3D } from './IoisCoin3D';
 
 import { UserProfile, FriendRequest } from '../../types';
 import { fetchSocialBootstrapAsync, handleFriendActionAsync } from '../../services/socialChatService';
 import { isUserOnlineRealtime } from '../../services/realtimeSocialService';
+import {
+  FAMILY_MISSIONS_CATALOG,
+  GROWTH_MISSIONS_CATALOG,
+} from '../../data/ioisEcosystemCatalog';
+import {
+  claimActivenessChestApi,
+  claimFamilyMissionApi,
+  claimGrowthMissionApi,
+  FamilyMissionStatus,
+  GrowthMissionStatus,
+} from '../../services/ecosystemClient';
+
+const RELATIONSHIP_TAGS: Array<{ tag: RelationshipTag; icon: string; badgeClass: string }> = [
+  { tag: 'Bestie', icon: '👯‍♀️', badgeClass: 'from-pink-500 to-rose-500 text-white' },
+  { tag: 'Crush', icon: '💘', badgeClass: 'from-fuchsia-500 to-pink-600 text-white' },
+  { tag: 'Partner', icon: '💞', badgeClass: 'from-rose-500 to-amber-500 text-white' },
+  { tag: 'Royal Duo', icon: '👑', badgeClass: 'from-amber-400 to-orange-500 text-slate-950' },
+  { tag: 'Squad Mate', icon: '🎮', badgeClass: 'from-sky-500 to-indigo-600 text-white' },
+  { tag: 'Sibling', icon: '🫶', badgeClass: 'from-emerald-500 to-teal-600 text-white' },
+];
+
+export type PlayModalKind =
+  | 'ranking'
+  | 'fun_card'
+  | 'tasks'
+  | 'events'
+  | 'partner_gifts'
+  | 'profile'
+  | 'shop'
+  | null;
 
 interface PlayModalsProps {
-  activeModal: 'ranking' | 'fun_card' | 'tasks' | 'partner_gifts' | 'profile' | null;
+  activeModal: PlayModalKind;
   onClose: () => void;
+  onSwitchModal?: (modal: PlayModalKind) => void;
   currentUser?: UserProfile | null;
   playerStats: GamerProgressClient | null;
   selectedProfile: LeaderboardEntryClient | null;
   leaderboard: LeaderboardEntryClient[];
   tasks: DailyTaskItem[];
+  milestones?: DailyMissionMilestone[];
+  missionResetAt?: string;
   giftsCatalog: Record<string, PartyGiftMeta>;
   canDailyCheckIn: boolean;
   canDailySpin?: boolean;
@@ -51,19 +98,31 @@ interface PlayModalsProps {
     leveledUp?: boolean;
   } | null>;
   onClaimTask: (taskId: string) => void;
+  onClaimMilestone?: (milestoneId: string) => Promise<void>;
+  onClaimAllMissions?: () => Promise<void>;
+  onMissionQuickAction?: (actionType: MissionActionType) => void;
   onSaveAvatar: (preset: AvatarPreset, bio: string, partnerName: string) => Promise<void>;
   onSendGiftToUser: (targetUserId: string, giftId: string) => void;
+  onBuyShopItem?: (packId: string) => Promise<void>;
+  onSetRelationship?: (targetUserId: string, tag: RelationshipTag | null) => Promise<void>;
   onStartChatWithUser?: (userId: string) => void;
   onOpenPublicProfile?: (userId: string) => void;
+  onProgressSynced?: (nextProgress: GamerProgressClient, notice?: string) => void;
+  onOpenEditProfile?: (subView?: 'menu' | 'qr_card' | 'lucky_id' | 'profile_style') => void;
+  onOpenWeeklyRewards?: () => void;
+  growthMissions?: GrowthMissionStatus[];
+  familyMissions?: FamilyMissionStatus[];
+  onOpenFullShop?: () => void;
+  onOpenFamilyHub?: () => void;
 }
 
 const SPIN_SEGMENTS = [
-  { label: '+20 🪙', color: '#f59e0b' },
-  { label: '+35 🪙', color: '#10b981' },
+  { label: '+20 IOIS', color: '#f59e0b' },
+  { label: '+35 IOIS', color: '#10b981' },
   { label: '+50 XP', color: '#38bdf8' },
-  { label: '+60 🪙', color: '#ec4899' },
-  { label: '+25 🪙', color: '#6366f1' },
-  { label: '+85 🪙', color: '#f97316' },
+  { label: '+60 IOIS', color: '#ec4899' },
+  { label: '+25 IOIS', color: '#6366f1' },
+  { label: '+85 IOIS', color: '#f97316' },
   { label: '+40/+40', color: '#8b5cf6' },
   { label: '120 👑', color: '#eab308' },
 ];
@@ -71,22 +130,47 @@ const SPIN_SEGMENTS = [
 export const PlayModals: React.FC<PlayModalsProps> = ({
   activeModal,
   onClose,
+  onSwitchModal,
   currentUser,
   playerStats,
   selectedProfile,
   leaderboard,
   tasks,
+  milestones = [],
+  missionResetAt,
   giftsCatalog,
   canDailyCheckIn,
   canDailySpin = false,
   onDailyCheckIn,
   onDailySpin,
   onClaimTask,
+  onClaimMilestone,
+  onClaimAllMissions,
+  onMissionQuickAction,
   onSaveAvatar,
   onSendGiftToUser,
+  onBuyShopItem,
+  onSetRelationship,
   onStartChatWithUser,
   onOpenPublicProfile,
+  onProgressSynced,
+  onOpenEditProfile,
+  onOpenWeeklyRewards,
+  growthMissions,
+  familyMissions,
+  onOpenFullShop,
+  onOpenFamilyHub,
 }) => {
+  const [shopBusyId, setShopBusyId] = useState<string | null>(null);
+  const [shopSectionTab, setShopSectionTab] = useState<'gold_recharge' | 'token_swap'>('gold_recharge');
+  const [missionSubTab, setMissionSubTab] = useState<'daily' | 'growth' | 'family'>('daily');
+  const [ecoMissionBusyId, setEcoMissionBusyId] = useState<string | null>(null);
+  const [rankingCat, setRankingCat] = useState<'popularity' | 'vip' | 'couple' | 'voice' | 'kbc'>('popularity');
+  const [categoryRankings, setCategoryRankings] = useState<LeaderboardEntryClient[]>(leaderboard);
+  const [showRankingRules, setShowRankingRules] = useState(false);
+  const [relBusyTag, setRelBusyTag] = useState<string | null>(null);
+  const [giftHistoryTab, setGiftHistoryTab] = useState<'received' | 'sent' | 'bonds'>('received');
+  const [giftTargetId, setGiftTargetId] = useState<string>('');
   const [editingAvatar, setEditingAvatar] = useState(false);
   const [draftPreset, setDraftPreset] = useState<AvatarPreset>(
     playerStats?.avatarPreset || DEFAULT_AVATAR
@@ -103,6 +187,39 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
   const [momentCaption, setMomentCaption] = useState('');
   const [momentImgUrl, setMomentImgUrl] = useState('');
   const [momentBusy, setMomentBusy] = useState(false);
+  const [missionClockMs, setMissionClockMs] = useState(() => Date.now());
+  const [busyMilestoneId, setBusyMilestoneId] = useState<string | null>(null);
+  const [busyClaimAll, setBusyClaimAll] = useState(false);
+
+  useEffect(() => {
+    if (activeModal !== 'tasks') return;
+    setMissionClockMs(Date.now());
+    const t = window.setInterval(() => setMissionClockMs(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [activeModal]);
+
+  useEffect(() => {
+    setCategoryRankings(leaderboard);
+  }, [leaderboard]);
+
+  useEffect(() => {
+    if (activeModal !== 'ranking') {
+      setShowRankingRules(false);
+      return;
+    }
+    let active = true;
+    fetch(`/api/gaming/rankings?category=${encodeURIComponent(rankingCat)}&limit=35`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (active && d?.success && Array.isArray(d.rankings)) {
+          setCategoryRankings(d.rankings);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeModal, rankingCat]);
 
   useEffect(() => {
     if (!activeModal) return;
@@ -215,11 +332,16 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
         rankTitle: playerStats?.rankTitle || 'Rookie Gamer',
         xp: playerStats?.xp ?? 0,
         coins: playerStats?.coins ?? 0,
+        tokens: playerStats?.tokens ?? 0,
+        charms: playerStats?.charms ?? 0,
         wins: playerStats?.wins || 0,
         avatarPreset: playerStats?.avatarPreset || DEFAULT_AVATAR,
         bio: playerStats?.bio || 'Playing live on IOIS GAMING INDIA!',
         partnerName: playerStats?.partnerName,
         partnerDays: playerStats?.partnerDays || 1,
+        gender: playerStats?.gender,
+        ageGroup: playerStats?.ageGroup,
+        isCompanion: false,
       }
     : selectedProfile;
 
@@ -246,247 +368,830 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
             <h3 className="text-sm sm:text-base font-black text-white play-keep-white truncate">
-              {activeModal === 'ranking' && 'IOIS GAMING INDIA — Top Champions'}
+              {activeModal === 'ranking' &&
+                (showRankingRules ? 'Ranking Rules' : 'IOIS GAMING INDIA — Top Champions')}
               {activeModal === 'fun_card' && 'IOIS Fun Cards & Growth Badges'}
-              {activeModal === 'tasks' && 'Daily Missions & Coin Rewards'}
-              {activeModal === 'partner_gifts' && 'Partner Showcase & Gift Vault'}
+              {activeModal === 'tasks' && 'Daily Missions & IOIS Coin Rewards'}
+              {activeModal === 'events' && 'Event Center'}
+              {activeModal === 'partner_gifts' && 'Charms, Gift History & Bonds'}
+              {activeModal === 'shop' && 'IOIS Coins Shop & Club Store'}
               {activeModal === 'profile' && `${shownProfile.fullName} — Gamer Card`}
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-3d-ruby w-8 h-8 rounded-xl flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4 text-white" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {activeModal === 'ranking' && !showRankingRules && (
+              <button
+                type="button"
+                onClick={() => setShowRankingRules(true)}
+                className="px-2.5 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-black flex items-center gap-1 cursor-pointer"
+                title="Ranking Rules"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>Rules</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-3d-ruby w-8 h-8 rounded-xl flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4 text-white" />
+            </button>
+          </div>
         </div>
 
         <div className="p-4 sm:p-5 space-y-4">
-          {/* 1. RANKING MODAL */}
+          {/* 1. RANKING MODAL (MULTI-CATEGORY + RULES) */}
           {activeModal === 'ranking' && (
-            <div className="space-y-2.5">
-              {leaderboard.map((entry) => (
-                <div
-                  key={entry.userId}
-                  className={`flex items-center justify-between gap-3 p-3 rounded-2xl border ${
-                    entry.rank <= 3
-                      ? 'bg-gradient-to-r from-amber-950/60 to-slate-900 border-amber-400/50'
-                      : 'bg-slate-900/80 border-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
-                        entry.rank === 1
-                          ? 'bg-amber-400 text-slate-950'
-                          : entry.rank === 2
-                          ? 'bg-slate-200 text-slate-950'
-                          : entry.rank === 3
-                          ? 'bg-orange-400 text-slate-950'
-                          : 'bg-slate-800 text-slate-300'
-                      }`}
-                    >
-                      #{entry.rank}
-                    </div>
-                    <AvatarCharacter
-                      preset={entry.avatarPreset}
-                      photoUrl={entry.photoUrl}
-                      name={entry.fullName}
-                      size={40}
-                    />
-                    <div className="min-w-0">
-                      <div className="font-black text-sm text-white truncate">{entry.fullName}</div>
-                      <div className="text-[11px] text-amber-300 font-bold truncate">
-                        Lv.{entry.level} · {entry.rankTitle}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0 tabular-nums">
-                    <div className="text-xs font-black text-emerald-300">{entry.xp} XP</div>
-                    <div className="text-[11px] text-amber-300 font-bold">
-                      {entry.wins} Wins
-                      {entry.userId === playerStats?.userId ? ` · 🪙 ${playerStats?.coins ?? 0}` : ''}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* 2. DAILY TASKS, 7-DAY STREAK & LUCKY SPIN MODAL */}
-          {activeModal === 'tasks' && (
-            <div className="space-y-3.5">
-              <ConfettiBurst active={showConfetti} />
-
-              {/* Daily Check-In + 7-Day Streak Bar */}
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-black text-white play-keep-white">
-                      🔥 {playerStats?.streakDays || 1} Day Streak Check-In Bonus
-                    </div>
-                    <div className="text-xs text-emerald-100 play-keep-white">
-                      रोज़ लॉगिन पर +45 XP और स्ट्रीक बोनस Coins पाएं
-                    </div>
-                  </div>
-                  {canDailyCheckIn ? (
+            showRankingRules ? (
+              <RankingRulesView onBack={() => setShowRankingRules(false)} />
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'popularity', label: '🔥 Popularity' },
+                      { id: 'vip', label: '👑 VIP' },
+                      { id: 'couple', label: '💞 Couple / BFF' },
+                      { id: 'voice', label: '🎙️ Voice Room' },
+                      { id: 'kbc', label: '🏆 KBC Winners' },
+                    ] as const
+                  ).map((cat) => (
                     <button
+                      key={cat.id}
                       type="button"
                       onClick={() => {
-                        soundFx.coin();
-                        triggerCelebration();
-                        onDailyCheckIn();
+                        soundFx.click();
+                        setRankingCat(cat.id);
                       }}
-                      className="px-3.5 py-2 rounded-xl font-black text-xs whitespace-nowrap shrink-0 cursor-pointer btn-3d-gold text-slate-950"
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black cursor-pointer transition ${
+                        rankingCat === cat.id
+                          ? 'bg-amber-400 text-slate-950 shadow'
+                          : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
+                      }`}
                     >
-                      Check-In Now
+                      {cat.label}
                     </button>
-                  ) : (
-                    <span className="px-3 py-1.5 rounded-xl bg-white/15 text-emerald-100 font-black text-[11px] whitespace-nowrap shrink-0">
-                      आज का बोनस क्रेडिट ✓
-                    </span>
+                  ))}
+                </div>
+
+                <div className="space-y-2.5">
+                  {categoryRankings.map((entry) => (
+                    <div
+                      key={entry.userId}
+                      className={`flex items-center justify-between gap-3 p-3 rounded-2xl border ${
+                        entry.rank <= 3
+                          ? 'bg-gradient-to-r from-amber-950/60 to-slate-900 border-amber-400/50'
+                          : 'bg-slate-900/80 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
+                            entry.rank === 1
+                              ? 'bg-amber-400 text-slate-950'
+                              : entry.rank === 2
+                              ? 'bg-slate-200 text-slate-950'
+                              : entry.rank === 3
+                              ? 'bg-orange-400 text-slate-950'
+                              : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          #{entry.rank}
+                        </div>
+                        <AvatarCharacter
+                          preset={entry.avatarPreset}
+                          photoUrl={entry.photoUrl}
+                          name={entry.fullName}
+                          size={40}
+                        />
+                        <div className="min-w-0">
+                          <div className="font-black text-sm text-white leading-snug break-words">{entry.fullName}</div>
+                          <div className="text-[11px] text-amber-300 font-bold leading-snug break-words">
+                            Lv.{entry.level} · {entry.rankTitle}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <div className="text-xs font-black text-pink-300">
+                          {rankingCat === 'popularity'
+                            ? `✨ ${entry.charms ?? 0} Charms`
+                            : rankingCat === 'kbc'
+                            ? `🏆 ${entry.wins} Wins`
+                            : `${entry.xp} XP`}
+                        </div>
+                        <div className="text-[11px] text-emerald-300 font-bold">
+                          Lv.{entry.level} · {entry.wins} Wins
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
+          )}
+
+          {/* 1.5 EVENT CENTER MODAL */}
+          {activeModal === 'events' && (
+            <EventCenterSection
+              playerStats={playerStats}
+              onClaimed={(nextProg, msg) => {
+                triggerCelebration();
+                onProgressSynced?.(nextProg, msg);
+              }}
+              onOpenShop={() => onSwitchModal?.('shop')}
+              onOpenWeeklyRewards={onOpenWeeklyRewards}
+            />
+          )}
+
+          {/* 2. DAILY MISSIONS, BONUS CHESTS, 7-DAY STREAK & LUCKY SPIN MODAL */}
+          {activeModal === 'tasks' && (() => {
+            const totalMissions = tasks.length || 6;
+            const completedMissions = tasks.filter((t) => t.completed).length;
+            const missionPct = totalMissions > 0 ? Math.min(100, Math.round((completedMissions / totalMissions) * 100)) : 0;
+            const claimableTaskCoins = tasks
+              .filter((t) => t.completed && !t.claimed)
+              .reduce((sum, t) => sum + t.rewardCoins, 0);
+            const claimableChestCoins = milestones
+              .filter((m) => m.unlocked && !m.claimed)
+              .reduce((sum, m) => sum + m.bonusCoins, 0);
+            const totalClaimableCoins = claimableTaskCoins + claimableChestCoins;
+            const totalClaimableXp =
+              tasks.filter((t) => t.completed && !t.claimed).reduce((sum, t) => sum + t.rewardXp, 0) +
+              milestones.filter((m) => m.unlocked && !m.claimed).reduce((sum, m) => sum + m.bonusXp, 0);
+
+            const quickJumpLabel = (actionType?: MissionActionType) => {
+              switch (actionType) {
+                case 'checkin':
+                  return 'Check-In';
+                case 'games':
+                case 'win':
+                  return 'Play Now';
+                case 'voice':
+                  return 'Voice Seat';
+                case 'gift':
+                  return 'Send Gift';
+                case 'chat':
+                  return 'Room Chat';
+                default:
+                  return 'Go';
+              }
+            };
+
+            const activenessScore = Math.min(
+              100,
+              Math.max(playerStats?.dailyActiveness ?? 0, completedMissions * 20)
+            );
+            const claimedActiveness = new Set(playerStats?.claimedActivenessChests || []);
+            const growthClaimedSet = new Set(playerStats?.growthClaimedIds || []);
+            const familyClaimedSet = new Set(playerStats?.familyMissionsClaimedIds || []);
+
+            const resolvedGrowthList =
+              growthMissions && growthMissions.length > 0
+                ? growthMissions
+                : GROWTH_MISSIONS_CATALOG.map((gm) => {
+                    const stats = playerStats;
+                    const curr =
+                      gm.requirementType === 'gamesPlayed'
+                        ? stats?.gamesPlayed || 0
+                        : gm.requirementType === 'wins'
+                        ? stats?.wins || 0
+                        : gm.requirementType === 'voiceMinutes'
+                        ? stats?.voiceMinutes || 0
+                        : gm.requirementType === 'bondsCount'
+                        ? Object.keys(stats?.relationships || {}).length
+                        : gm.requirementType === 'giftsSentCount'
+                        ? stats?.giftsSent?.length || 0
+                        : gm.requirementType === 'charms'
+                        ? stats?.charms || 0
+                        : gm.requirementType === 'momentsCount'
+                        ? stats?.moments?.length || 0
+                        : gm.requirementType === 'level'
+                        ? stats?.level || 1
+                        : gm.requirementType === 'familyJoined'
+                        ? stats?.familyId
+                          ? 1
+                          : 0
+                        : stats?.coins || 0;
+                    return {
+                      ...gm,
+                      currentValue: curr,
+                      completed: curr >= gm.targetValue,
+                      claimed: growthClaimedSet.has(gm.id),
+                    };
+                  });
+
+            const resolvedFamilyList =
+              familyMissions && familyMissions.length > 0
+                ? familyMissions
+                : FAMILY_MISSIONS_CATALOG.map((fm) => {
+                    const curr =
+                      fm.id === 'fam_task_checkin'
+                        ? playerStats?.familyId
+                          ? 1
+                          : 0
+                        : fm.id === 'fam_task_gifts'
+                        ? playerStats?.giftsSent?.length || 0
+                        : fm.id === 'fam_task_games'
+                        ? playerStats?.gamesPlayed || 0
+                        : Math.min(5, (playerStats?.voiceMinutes || 0) + 1);
+                    return {
+                      ...fm,
+                      currentValue: curr,
+                      completed: Boolean(playerStats?.familyId) && curr >= fm.targetValue,
+                      claimed: familyClaimedSet.has(fm.id),
+                    };
+                  });
+
+            return (
+              <div className="space-y-4">
+                <ConfettiBurst active={showConfetti} />
+
+                {/* 3-Tab Switcher: Daily | Growth | Family */}
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+                  {[
+                    { id: 'daily', label: 'Daily Missions' },
+                    { id: 'growth', label: 'Growth' },
+                    { id: 'family', label: 'Family' },
+                  ].map((tabItem) => (
+                    <button
+                      key={tabItem.id}
+                      type="button"
+                      onClick={() => setMissionSubTab(tabItem.id as 'daily' | 'growth' | 'family')}
+                      className={`min-h-[38px] rounded-xl text-xs font-black transition cursor-pointer ${
+                        missionSubTab === tabItem.id
+                          ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {tabItem.label}
+                    </button>
+                  ))}
+                </div>
+
+                {missionSubTab === 'growth' && (
+                  <div className="space-y-2.5">
+                    <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-900 to-purple-900 border border-indigo-400/30 flex items-center justify-between">
+                      <div>
+                        <div className="text-sm font-black text-white">IOIS Growth Milestones</div>
+                        <div className="text-xs text-indigo-200">लाइफ़टाइम उपलब्धियाँ पूरी करें और बड़ा बोनस पाएं</div>
+                      </div>
+                      <span className="text-xs font-black px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 tabular-nums">
+                        {resolvedGrowthList.filter((g) => g.claimed).length}/{resolvedGrowthList.length} Done
+                      </span>
+                    </div>
+                    {resolvedGrowthList.map((gm) => {
+                      const pct = Math.min(100, Math.round((gm.currentValue / gm.targetValue) * 100));
+                      return (
+                        <div
+                          key={gm.id}
+                          className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            <span className="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-xl shrink-0">
+                              {gm.icon}
+                            </span>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-sm font-black text-white leading-snug break-words">{gm.title}</span>
+                                <span className="text-xs font-bold text-cyan-300 tabular-nums shrink-0">
+                                  {Math.min(gm.currentValue, gm.targetValue)}/{gm.targetValue}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-300">{gm.description}</p>
+                              <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                                <div className="h-full bg-emerald-400" style={{ width: `${pct}%` }} />
+                              </div>
+                              <div className="text-[11px] font-bold text-amber-300 tabular-nums">
+                                +{gm.rewardCoins} IOIS Coins · +{gm.rewardXp} XP
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!gm.completed || gm.claimed || ecoMissionBusyId === gm.id}
+                            onClick={async () => {
+                              if (!playerStats?.userId) return;
+                              setEcoMissionBusyId(gm.id);
+                              try {
+                                const res = await claimGrowthMissionApi(playerStats.userId, gm.id);
+                                if (res.success && res.progress) {
+                                  soundFx.win();
+                                  triggerCelebration();
+                                  onProgressSynced?.(
+                                    res.progress,
+                                    `🌟 ${gm.title}: +${res.rewardCoins || gm.rewardCoins} IOIS Coins!`
+                                  );
+                                }
+                              } finally {
+                                setEcoMissionBusyId(null);
+                              }
+                            }}
+                            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-black shrink-0 ${
+                              gm.claimed
+                                ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/40'
+                                : gm.completed
+                                ? 'btn-3d-gold text-slate-950 cursor-pointer'
+                                : 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                            }`}
+                          >
+                            {gm.claimed ? 'Claimed ✓' : gm.completed ? 'Claim' : 'In Progress'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {missionSubTab === 'family' && (
+                  <div className="space-y-3">
+                    <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-900/70 to-orange-950 border border-amber-400/35 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-black text-white">🏰 Family Club Missions</div>
+                        <div className="text-xs text-amber-200">
+                          {playerStats?.familyId
+                            ? 'रोज़ाना फैमिली टास्क से Family Coins और Fund कमाएं'
+                            : 'पहले किसी IOIS Family से जुड़ें या अपनी Family बनाएं!'}
+                        </div>
+                      </div>
+                      {onOpenFamilyHub && (
+                        <button
+                          type="button"
+                          onClick={onOpenFamilyHub}
+                          className="min-h-[36px] px-3.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
+                        >
+                          Open Family Hub
+                        </button>
+                      )}
+                    </div>
+
+                    {resolvedFamilyList.map((fm) => (
+                      <div
+                        key={fm.id}
+                        className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                          <span className="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-xl shrink-0">
+                            {fm.icon}
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-sm font-black text-white leading-snug break-words">{fm.title}</span>
+                              <span className="text-xs font-bold text-amber-300 tabular-nums shrink-0">
+                                {Math.min(fm.currentValue, fm.targetValue)}/{fm.targetValue}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-300">{fm.description}</p>
+                            <div className="text-[11px] font-bold text-cyan-300 tabular-nums">
+                              +{fm.rewardFamilyCoins} Family Coins · +{fm.rewardActiveness} Activeness · +{fm.rewardFund} Fund
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!fm.completed || fm.claimed || ecoMissionBusyId === fm.id}
+                          onClick={async () => {
+                            if (!playerStats?.userId) return;
+                            setEcoMissionBusyId(fm.id);
+                            try {
+                              const res = await claimFamilyMissionApi(playerStats.userId, fm.id);
+                              if (res.success && res.progress) {
+                                soundFx.win();
+                                triggerCelebration();
+                                onProgressSynced?.(
+                                  res.progress,
+                                  `🏰 ${fm.title}: +${fm.rewardFamilyCoins} Family Coins!`
+                                );
+                              }
+                            } finally {
+                              setEcoMissionBusyId(null);
+                            }
+                          }}
+                          className={`min-h-[38px] px-3.5 rounded-xl text-xs font-black shrink-0 ${
+                            fm.claimed
+                              ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/40'
+                              : fm.completed
+                              ? 'btn-3d-gold text-slate-950 cursor-pointer'
+                              : 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          {fm.claimed ? 'Claimed ✓' : fm.completed ? 'Claim' : playerStats?.familyId ? 'Locked' : 'Join Fam'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {missionSubTab === 'daily' && (
+                <>
+                {/* 10 / 40 / 70 / 100 Daily Activeness Chests Bar */}
+                <div className="p-3.5 rounded-2xl bg-slate-900 border border-cyan-500/30 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-black text-cyan-300">⚡ Daily Activeness Meter</span>
+                    <span className="font-black text-white tabular-nums">{activenessScore} / 100</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400 transition-all duration-500"
+                      style={{ width: `${activenessScore}%` }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[
+                      { threshold: 10, label: 'Bronze 10', reward: 15, icon: '🥉' },
+                      { threshold: 40, label: 'Silver 40', reward: 35, icon: '🥈' },
+                      { threshold: 70, label: 'Gold 70', reward: 60, icon: '🥇' },
+                      { threshold: 100, label: 'Supreme 100', reward: 110, icon: '👑' },
+                    ].map((chest) => {
+                      const unlocked = activenessScore >= chest.threshold;
+                      const claimed = claimedActiveness.has(chest.threshold);
+                      return (
+                        <button
+                          key={chest.threshold}
+                          type="button"
+                          disabled={!unlocked || claimed || ecoMissionBusyId === `act_${chest.threshold}`}
+                          onClick={async () => {
+                            if (!playerStats?.userId) return;
+                            setEcoMissionBusyId(`act_${chest.threshold}`);
+                            try {
+                              const res = await claimActivenessChestApi(playerStats.userId, chest.threshold);
+                              if (res.success && res.progress) {
+                                soundFx.win();
+                                triggerCelebration();
+                                onProgressSynced?.(
+                                  res.progress,
+                                  `🎁 ${chest.label} Chest: +${res.rewardCoins || chest.reward} IOIS Coins!`
+                                );
+                              }
+                            } finally {
+                              setEcoMissionBusyId(null);
+                            }
+                          }}
+                          className={`p-2 rounded-xl border text-center transition tabular-nums ${
+                            claimed
+                              ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                              : unlocked
+                              ? 'bg-amber-400/20 border-amber-400 text-amber-200 cursor-pointer hover:brightness-110'
+                              : 'bg-slate-950/70 border-white/10 text-slate-400'
+                          }`}
+                        >
+                          <div className="text-lg leading-none">{chest.icon}</div>
+                          <div className="text-[10px] font-black mt-1">{chest.label}</div>
+                          <div className="text-[9.5px] font-bold">
+                            {claimed ? 'Claimed ✓' : unlocked ? `Claim +${chest.reward}` : `+${chest.reward} IOIS`}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Daily Missions Overview + Milestone Bonus Chests */}
+                <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 border border-amber-400/35 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-white play-keep-white flex items-center gap-2">
+                        <Target className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>Daily Mission Bonus Hub</span>
+                      </div>
+                      <div className="text-xs text-slate-300 font-semibold tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2">
+                        <span>{completedMissions}/{totalMissions} Missions Complete</span>
+                        <span>·</span>
+                        <span className="text-amber-300 font-bold">Earn up to +550 IOIS Coins Today</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="px-2.5 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 text-[11px] font-bold text-amber-200 flex items-center gap-1.5 tabular-nums">
+                        <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>{formatResetCountdown(missionResetAt, missionClockMs)} IST</span>
+                      </div>
+                      {totalClaimableCoins > 0 && onClaimAllMissions && (
+                        <button
+                          type="button"
+                          disabled={busyClaimAll}
+                          onClick={async () => {
+                            if (busyClaimAll) return;
+                            setBusyClaimAll(true);
+                            try {
+                              await onClaimAllMissions();
+                              triggerCelebration();
+                            } finally {
+                              setBusyClaimAll(false);
+                            }
+                          }}
+                          className="btn-3d-gold text-slate-950 px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer tabular-nums"
+                        >
+                          {busyClaimAll
+                            ? 'Claiming...'
+                            : `Claim All (+${totalClaimableCoins} IOIS · +${totalClaimableXp} XP)`}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Overall Daily Progress Fill */}
+                  <div className="space-y-1">
+                    <div className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden border border-white/10">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-400 to-emerald-400 transition-all duration-500"
+                        style={{ width: `${missionPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* 3 Bonus Coin Milestone Chests */}
+                  {milestones.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {milestones.map((m) => {
+                        const ready = m.unlocked && !m.claimed;
+                        return (
+                          <div
+                            key={m.id}
+                            className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 transition ${
+                              m.claimed
+                                ? 'bg-emerald-950/50 border-emerald-500/40'
+                                : ready
+                                ? 'bg-amber-400/15 border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.2)]'
+                                : 'bg-slate-950/60 border-white/10'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                                {m.tierLabel}
+                              </div>
+                              <div className="text-xs font-black text-white leading-snug break-words">{m.title}</div>
+                              <div className="text-[11px] font-bold text-amber-200 tabular-nums mt-0.5 flex items-center gap-1">
+                                <IoisCoin3D
+                                  variant={m.requiredCount >= 6 ? 'diamond' : m.requiredCount >= 4 ? 'gold' : 'silver'}
+                                  size={14}
+                                />
+                                <span>+{m.bonusCoins} IOIS · +{m.bonusXp} XP</span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={!ready || busyMilestoneId === m.id}
+                              onClick={async () => {
+                                if (!ready || !onClaimMilestone) return;
+                                setBusyMilestoneId(m.id);
+                                try {
+                                  await onClaimMilestone(m.id);
+                                  triggerCelebration();
+                                } finally {
+                                  setBusyMilestoneId(null);
+                                }
+                              }}
+                              className={`px-3 py-2 rounded-xl text-[11px] font-black whitespace-nowrap shrink-0 ${
+                                m.claimed
+                                  ? 'bg-emerald-900/70 text-emerald-200 border border-emerald-500/40'
+                                  : ready
+                                  ? 'btn-3d-gold text-slate-950 cursor-pointer'
+                                  : 'bg-slate-800 text-slate-400 cursor-not-allowed tabular-nums'
+                              }`}
+                            >
+                              {m.claimed
+                                ? 'Claimed ✓'
+                                : busyMilestoneId === m.id
+                                ? '...'
+                                : ready
+                                ? 'Open Chest'
+                                : `${Math.min(completedMissions, m.requiredCount)}/${m.requiredCount}`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
 
-                {/* 7-Day Streak Visual Calendar */}
-                <div className="grid grid-cols-7 gap-1.5 text-center">
-                  {[1, 2, 3, 4, 5, 6, 7].map((day) => {
-                    const streak = playerStats?.streakDays || 1;
-                    const done = day <= ((streak - 1) % 7) + 1;
+                {/* 6 Interactive Daily Missions List */}
+                <div className="space-y-2.5">
+                  {tasks.map((t) => {
+                    const targetVal = t.targetValue || 1;
+                    const currVal = t.currentValue ?? (t.completed ? targetVal : 0);
+                    const pct = Math.min(100, Math.round((currVal / targetVal) * 100));
                     return (
                       <div
-                        key={day}
-                        className={`py-1.5 rounded-xl border text-[10px] font-black transition ${
-                          done
-                            ? 'bg-amber-400 text-slate-950 border-white/70 shadow-sm'
-                            : 'bg-black/25 text-emerald-100 border-white/15'
+                        key={t.id}
+                        className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+                          t.claimed
+                            ? 'bg-slate-900/60 border-slate-800/80 opacity-85'
+                            : t.completed
+                            ? 'bg-slate-900 border-amber-400/50 shadow-[0_0_18px_rgba(251,191,36,0.12)]'
+                            : 'bg-slate-900 border-slate-800'
                         }`}
                       >
-                        <div>D{day}</div>
-                        <div className="text-[9px]">{done ? '✓' : `+${25 + day * 10}`}</div>
+                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                          <div className="w-10 h-10 rounded-2xl bg-slate-800 border border-white/10 flex items-center justify-center text-lg shrink-0">
+                            {t.icon || '🎯'}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-sm font-black text-white">{t.title}</span>
+                              <span className="text-xs font-black text-indigo-300 tabular-nums shrink-0">
+                                {t.progressLabel}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-300">{t.description}</p>
+                            <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                  t.claimed
+                                    ? 'bg-emerald-500'
+                                    : t.completed
+                                    ? 'bg-amber-400'
+                                    : 'bg-indigo-400'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <div className="text-[11px] text-amber-300 font-bold tabular-nums">
+                              Reward: +{t.rewardCoins} IOIS Coins · +{t.rewardXp} XP
+                            </div>
+                          </div>
+                        </div>
+
+                        {t.claimed ? (
+                          <span className="px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 bg-emerald-900/60 text-emerald-300 border border-emerald-500/40 text-center">
+                            Claimed ✓
+                          </span>
+                        ) : t.completed ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerCelebration();
+                              onClaimTask(t.id);
+                            }}
+                            className="btn-3d-rainbow text-black px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                          >
+                            Claim +{t.rewardCoins} IOIS
+                          </button>
+                        ) : onMissionQuickAction ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (t.actionType === 'checkin' && canDailyCheckIn) {
+                                soundFx.coin();
+                                triggerCelebration();
+                                onDailyCheckIn();
+                              } else if (t.actionType) {
+                                onMissionQuickAction(t.actionType);
+                              }
+                            }}
+                            className="px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer transition flex items-center justify-center gap-1"
+                          >
+                            <span>{quickJumpLabel(t.actionType)}</span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                          </button>
+                        ) : (
+                          <span className="px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 bg-slate-800 text-slate-400 text-center">
+                            In Progress
+                          </span>
+                        )}
                       </div>
                     );
                   })}
                 </div>
-              </div>
 
-              {/* Daily Lucky Spin Wheel */}
-              {onDailySpin && (
-                <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-950 via-purple-950 to-slate-900 border border-amber-400/40 flex flex-col sm:flex-row items-center gap-4">
-                  <div className="relative shrink-0 w-36 h-36 flex items-center justify-center">
-                    {/* Top Pointer Triangle */}
-                    <div
-                      className="absolute -top-2 left-1/2 -translate-x-1/2 z-20 w-0 h-0"
-                      style={{
-                        borderLeft: '8px solid transparent',
-                        borderRight: '8px solid transparent',
-                        borderTop: '14px solid #facc15',
-                      }}
-                    />
-                    <div
-                      className="w-34 h-34 rounded-full border-4 border-amber-300 shadow-[0_0_24px_rgba(245,158,11,0.45)] relative overflow-hidden"
-                      style={{
-                        background: `conic-gradient(${SPIN_SEGMENTS.map(
-                          (s, idx) =>
-                            `${s.color} ${(idx * 100) / SPIN_SEGMENTS.length}% ${((idx + 1) * 100) / SPIN_SEGMENTS.length}%`
-                        ).join(', ')})`,
-                        transform: `rotate(${wheelDeg}deg)`,
-                        transition: 'transform 3.1s cubic-bezier(0.12, 0.8, 0.18, 1)',
-                      }}
-                    >
-                      {SPIN_SEGMENTS.map((seg, idx) => {
-                        const deg = idx * 45 + 22.5;
-                        return (
-                          <span
-                            key={seg.label + idx}
-                            className="absolute left-1/2 top-1/2 text-[8.5px] font-black text-slate-950 origin-left whitespace-nowrap select-none"
-                            style={{
-                              transform: `rotate(${deg - 90}deg) translateX(22px)`,
-                            }}
-                          >
-                            {seg.label}
-                          </span>
-                        );
-                      })}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!canDailySpin || spinning}
-                      onClick={handleSpinClick}
-                      className={`absolute z-10 w-11 h-11 rounded-full font-black text-[10px] border-2 border-white shadow-lg flex items-center justify-center cursor-pointer transition active:scale-90 ${
-                        canDailySpin && !spinning
-                          ? 'bg-slate-950 text-amber-300 hover:bg-slate-900'
-                          : 'bg-slate-800 text-slate-400 cursor-not-allowed'
-                      }`}
-                    >
-                      {spinning ? '...' : canDailySpin ? 'SPIN' : '✓'}
-                    </button>
-                  </div>
-
-                  <div className="flex-1 text-center sm:text-left space-y-1.5 min-w-0">
-                    <div className="text-xs font-black text-amber-300 uppercase tracking-wide">
-                      🎡 Daily Free Lucky Spin (₹0)
-                    </div>
-                    <h4 className="text-sm font-black text-white play-keep-white">
-                      स्पिन करें और तुरंत 120 Jackpot Coins तक जीतें!
-                    </h4>
-                    {spinResultText && (
-                      <div className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-black">
-                        {spinResultText}
+                {/* Daily Check-In + 7-Day Streak Bar */}
+                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-black text-white play-keep-white">
+                        🔥 {playerStats?.streakDays || 1} Day Streak Check-In Bonus
                       </div>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!canDailySpin || spinning}
-                      onClick={handleSpinClick}
-                      className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer ${
-                        canDailySpin && !spinning
-                          ? 'btn-3d-rainbow text-black'
-                          : 'bg-slate-800 text-slate-400 cursor-not-allowed'
-                      }`}
-                    >
-                      {spinning ? 'घूम रहा है...' : canDailySpin ? '🎡 Spin Wheel Now' : 'आज का स्पिन हो गया ✓'}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {tasks.map((t) => (
-                <div
-                  key={t.id}
-                  className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-black text-white flex items-center gap-2">
-                      <span>{t.title}</span>
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 tabular-nums">
-                        {t.progressLabel}
+                      <div className="text-xs text-emerald-100 play-keep-white">
+                        रोज़ लॉगिन पर +45 XP और स्ट्रीक बोनस IOIS Coins पाएं
+                      </div>
+                    </div>
+                    {canDailyCheckIn ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundFx.coin();
+                          triggerCelebration();
+                          onDailyCheckIn();
+                        }}
+                        className="px-3.5 py-2 rounded-xl font-black text-xs whitespace-nowrap shrink-0 cursor-pointer btn-3d-gold text-slate-950"
+                      >
+                        Check-In Now
+                      </button>
+                    ) : (
+                      <span className="px-3 py-1.5 rounded-xl bg-white/15 text-emerald-100 font-black text-[11px] whitespace-nowrap shrink-0">
+                        आज का बोनस क्रेडिट ✓
                       </span>
+                    )}
+                  </div>
+
+                  {/* 7-Day Streak Visual Calendar */}
+                  <div className="grid grid-cols-7 gap-1.5 text-center">
+                    {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+                      const streak = playerStats?.streakDays || 1;
+                      const done = day <= ((streak - 1) % 7) + 1;
+                      return (
+                        <div
+                          key={day}
+                          className={`py-1.5 rounded-xl border text-[10px] font-black transition tabular-nums ${
+                            done
+                              ? 'bg-amber-400 text-slate-950 border-white/70 shadow-sm'
+                              : 'bg-black/25 text-emerald-100 border-white/15'
+                          }`}
+                        >
+                          <div>D{day}</div>
+                          <div className="text-[9px]">{done ? '✓' : `+${25 + day * 10}`}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Daily Lucky Spin Wheel */}
+                {onDailySpin && (
+                  <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-950 via-purple-950 to-slate-900 border border-amber-400/40 flex flex-col sm:flex-row items-center gap-4">
+                    <div className="relative shrink-0 w-36 h-36 flex items-center justify-center">
+                      {/* Top Pointer Triangle */}
+                      <div
+                        className="absolute -top-2 left-1/2 -translate-x-1/2 z-20 w-0 h-0"
+                        style={{
+                          borderLeft: '8px solid transparent',
+                          borderRight: '8px solid transparent',
+                          borderTop: '14px solid #facc15',
+                        }}
+                      />
+                      <div
+                        className="w-34 h-34 rounded-full border-4 border-amber-300 shadow-[0_0_24px_rgba(245,158,11,0.45)] relative overflow-hidden"
+                        style={{
+                          background: `conic-gradient(${SPIN_SEGMENTS.map(
+                            (s, idx) =>
+                              `${s.color} ${(idx * 100) / SPIN_SEGMENTS.length}% ${((idx + 1) * 100) / SPIN_SEGMENTS.length}%`
+                          ).join(', ')})`,
+                          transform: `rotate(${wheelDeg}deg)`,
+                          transition: 'transform 3.1s cubic-bezier(0.12, 0.8, 0.18, 1)',
+                        }}
+                      >
+                        {SPIN_SEGMENTS.map((seg, idx) => {
+                          const deg = idx * 45 + 22.5;
+                          return (
+                            <span
+                              key={seg.label + idx}
+                              className="absolute left-1/2 top-1/2 text-[8.5px] font-black text-slate-950 origin-left whitespace-nowrap select-none"
+                              style={{
+                                transform: `rotate(${deg - 90}deg) translateX(22px)`,
+                              }}
+                            >
+                              {seg.label}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canDailySpin || spinning}
+                        onClick={handleSpinClick}
+                        className={`absolute z-10 w-11 h-11 rounded-full font-black text-[10px] border-2 border-white shadow-lg flex items-center justify-center cursor-pointer transition active:scale-90 ${
+                          canDailySpin && !spinning
+                            ? 'bg-slate-950 text-amber-300 hover:bg-slate-900'
+                            : 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                        }`}
+                      >
+                        {spinning ? '...' : canDailySpin ? 'SPIN' : '✓'}
+                      </button>
                     </div>
-                    <p className="text-xs text-slate-300 mt-0.5">{t.description}</p>
-                    <div className="text-[11px] text-amber-300 font-bold mt-1">
-                      Reward: +{t.rewardCoins} Coins · +{t.rewardXp} XP
+
+                    <div className="flex-1 text-center sm:text-left space-y-1.5 min-w-0">
+                      <div className="text-xs font-black text-amber-300 uppercase tracking-wide">
+                        🎡 Daily Free Lucky Spin (₹0)
+                      </div>
+                      <h4 className="text-sm font-black text-white play-keep-white">
+                        स्पिन करें और तुरंत 120 Jackpot IOIS Coins तक जीतें!
+                      </h4>
+                      {spinResultText && (
+                        <div className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-black">
+                          {spinResultText}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!canDailySpin || spinning}
+                        onClick={handleSpinClick}
+                        className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer ${
+                          canDailySpin && !spinning
+                            ? 'btn-3d-rainbow text-black'
+                            : 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                        }`}
+                      >
+                        {spinning ? 'घूम रहा है...' : canDailySpin ? '🎡 Spin Wheel Now' : 'आज का स्पिन हो गया ✓'}
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!t.completed || t.claimed}
-                    onClick={() => onClaimTask(t.id)}
-                    className={`px-3 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 ${
-                      t.claimed
-                        ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/40'
-                        : t.completed
-                        ? 'btn-3d-rainbow text-black cursor-pointer'
-                        : 'bg-slate-800 text-slate-400 cursor-not-allowed'
-                    }`}
-                  >
-                    {t.claimed ? 'Claimed ✓' : t.completed ? 'Claim Reward' : 'In Progress'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+                )}
+                </>
+                )}
+              </div>
+            );
+          })()}
 
           {/* 3. FUN CARD MODAL */}
           {activeModal === 'fun_card' && (
@@ -517,7 +1222,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                     <div className="text-sm font-black text-amber-300 tabular-nums">{playerStats?.xp ?? 0}</div>
                   </div>
                   <div className="p-2 rounded-xl bg-black/25">
-                    <div className="text-[10px] text-white/80 play-keep-white">Coins</div>
+                    <div className="text-[10px] text-white/80 play-keep-white">IOIS Coins</div>
                     <div className="text-sm font-black text-yellow-300 tabular-nums">{playerStats?.coins ?? 0}</div>
                   </div>
                   <div className="p-2 rounded-xl bg-black/25">
@@ -542,6 +1247,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                     { id: 'fast_thinker', title: 'Speed Math Wizard', icon: '🧠' },
                     { id: 'streak_3_days', title: '3-Day Streak Fire', icon: '📅' },
                     { id: 'lucky_jackpot', title: 'Spin Jackpot Star', icon: '🎡' },
+                    { id: 'daily_mission_champ', title: 'Daily Mission Champion', icon: '🎯' },
                   ].map((b) => {
                     const unlocked = (playerStats?.badges || []).includes(b.id);
                     return (
@@ -566,17 +1272,227 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
             </div>
           )}
 
-          {/* 4. PARTNER & GIFT WALL MODAL */}
+          {/* 4. GOLD SHOP & TOKENS STORE MODAL */}
+          {activeModal === 'shop' && (
+            <div className="space-y-4">
+              {onOpenFullShop && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenFullShop();
+                  }}
+                  className="w-full min-h-[46px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-amber-500 text-white text-xs font-black flex items-center justify-between shadow-lg hover:brightness-105 cursor-pointer"
+                >
+                  <span>✨ Open Full IOIS Boutique (Frames, Rings, Mounts, Room Themes & My Bag)</span>
+                  <ChevronRight className="w-4 h-4 shrink-0" />
+                </button>
+              )}
+              {/* Store Mode Switcher */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShopSectionTab('gold_recharge')}
+                  className={`py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-center gap-1.5 ${
+                    shopSectionTab === 'gold_recharge'
+                      ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <IoisCoin3D variant="gold" size={16} />
+                  <span>IOIS Coins Shop (₹49–₹5999)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShopSectionTab('token_swap')}
+                  className={`py-2 rounded-xl text-xs font-black cursor-pointer transition ${
+                    shopSectionTab === 'token_swap'
+                      ? 'bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  🎟️ Tokens &amp; Charms Swap
+                </button>
+              </div>
+
+              {shopSectionTab === 'gold_recharge' ? (
+                <GoldRechargeSection
+                  playerStats={playerStats}
+                  onRecharged={(nextProg, msg) => {
+                    triggerCelebration();
+                    onProgressSynced?.(nextProg, msg);
+                  }}
+                />
+              ) : (
+                <>
+                  {/* Live Wallet Strip */}
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/20 to-slate-900 border border-amber-400/40">
+                      <div className="text-[11px] font-bold text-amber-200 flex items-center justify-center gap-1">
+                        <IoisCoin3D variant="gold" size={14} />
+                        <span>IOIS Coins</span>
+                      </div>
+                      <div className="text-base sm:text-lg font-black text-amber-300 tabular-nums">
+                        {playerStats?.coins ?? 0}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-slate-900 border border-cyan-400/40">
+                      <div className="text-[11px] font-bold text-cyan-200">🎟️ Tokens</div>
+                      <div className="text-base sm:text-lg font-black text-cyan-300 tabular-nums">
+                        {playerStats?.tokens ?? 0}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-gradient-to-br from-pink-500/20 to-slate-900 border border-pink-400/40">
+                      <div className="text-[11px] font-bold text-pink-200">✨ Charms</div>
+                      <div className="text-base sm:text-lg font-black text-pink-300 tabular-nums">
+                        {playerStats?.charms ?? 0}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Coin Vault Packs (Redeem using Club Tokens) */}
+                  <div className="space-y-2">
+                    <div className="text-xs font-black text-amber-300 uppercase flex items-center gap-1.5">
+                      <IoisCoin3D variant="gold" size={16} />
+                      <span>Buy IOIS Coins Packs (Tokens → IOIS Coins)</span>
+                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      id: 'coin_starter',
+                      title: 'IOIS Silver Starter Pack',
+                      reward: '+200 IOIS Coins · +15 XP',
+                      cost: '10 Tokens',
+                      gradient: 'from-slate-600/30 to-slate-900 border-slate-400/40',
+                    },
+                    {
+                      id: 'coin_pro',
+                      title: 'IOIS Gold Pro Vault',
+                      reward: '+520 IOIS Coins · +4 Charms · +30 XP',
+                      cost: '22 Tokens',
+                      gradient: 'from-amber-600/30 to-slate-900 border-amber-400/40',
+                    },
+                    {
+                      id: 'coin_royal',
+                      title: 'IOIS Diamond Jackpot',
+                      reward: '+1,200 IOIS Coins · +12 Charms · +60 XP',
+                      cost: '45 Tokens',
+                      gradient: 'from-cyan-500/30 to-slate-900 border-cyan-400/50',
+                    },
+                    {
+                      id: 'swap_tokens_to_coins',
+                      title: 'Quick Token → IOIS Swap',
+                      reward: '+180 IOIS Coins · +10 XP',
+                      cost: '10 Tokens',
+                      gradient: 'from-indigo-600/30 to-slate-900 border-indigo-400/40',
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.id}
+                      className={`p-3 rounded-2xl bg-gradient-to-br ${item.gradient} border flex items-center justify-between gap-2.5`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-white leading-snug break-words">{item.title}</div>
+                        <div className="text-[11px] font-bold text-emerald-300 leading-snug break-words">{item.reward}</div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(shopBusyId) || !onBuyShopItem}
+                        onClick={async () => {
+                          if (!onBuyShopItem) return;
+                          setShopBusyId(item.id);
+                          try {
+                            await onBuyShopItem(item.id);
+                            triggerCelebration();
+                          } finally {
+                            setShopBusyId(null);
+                          }
+                        }}
+                        className="btn-3d-gold px-3 py-1.5 rounded-xl text-[11px] font-black text-slate-950 shrink-0 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {shopBusyId === item.id ? '...' : item.cost}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Token Packs & Charms Bouquet (Buy with Coins) */}
+              <div className="space-y-2">
+                <div className="text-xs font-black text-cyan-300 uppercase">
+                  🎟️ Buy Club Tokens &amp; Charms Packs
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      id: 'token_bundle',
+                      title: 'Club Token Pass',
+                      reward: '+25 Tokens · +20 XP',
+                      cost: '90 IOIS Coins',
+                    },
+                    {
+                      id: 'token_vip',
+                      title: 'VIP Token Chest',
+                      reward: '+65 Tokens · +6 Charms · +40 XP',
+                      cost: '210 IOIS Coins',
+                    },
+                    {
+                      id: 'charm_bouquet',
+                      title: 'Royal Charms Bouquet',
+                      reward: '+25 Charms · +25 XP',
+                      cost: '60 IOIS Coins',
+                    },
+                    {
+                      id: 'starter_grant',
+                      title: 'Free Booster Drop',
+                      reward: '+15 Tokens · +50 IOIS Coins',
+                      cost: 'Free (Low Bal)',
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3 rounded-2xl bg-slate-900 border border-cyan-500/35 flex items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-white leading-snug break-words">{item.title}</div>
+                        <div className="text-[11px] font-bold text-cyan-300 leading-snug break-words">{item.reward}</div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(shopBusyId) || !onBuyShopItem}
+                        onClick={async () => {
+                          if (!onBuyShopItem) return;
+                          setShopBusyId(item.id);
+                          try {
+                            await onBuyShopItem(item.id);
+                            triggerCelebration();
+                          } finally {
+                            setShopBusyId(null);
+                          }
+                        }}
+                        className="btn-3d-emerald px-3 py-1.5 rounded-xl text-[11px] font-black text-white shrink-0 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {shopBusyId === item.id ? '...' : item.cost}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+                </>
+              )}
+            </div>
+          )}
+
           {activeModal === 'partner_gifts' && (
             <div className="space-y-4">
-              {/* Sunset Partner Showcase Banner */}
+              {/* Showcase Banner + Live Charms Counter */}
               <div className="relative overflow-hidden rounded-2xl p-4 bg-gradient-to-br from-rose-500 via-amber-500 to-purple-700 text-white shadow-lg">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <AvatarCharacter
                       preset={playerStats?.avatarPreset}
                       photoUrl={playerStats?.photoUrl}
-                      size={50}
+                      size={48}
                       preferAvatar
                     />
                     <div className="w-8 h-8 rounded-full bg-white/25 flex items-center justify-center text-lg shadow">
@@ -590,63 +1506,185 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                         accessory: 'crown',
                         bg: '#fce7f3',
                       }}
-                      size={50}
+                      size={48}
                       preferAvatar
                     />
                   </div>
-                  <div className="text-right">
-                    <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/30 text-[11px] font-black play-keep-white">
-                      <Heart className="w-3 h-3 text-rose-300 fill-rose-300" />
-                      Together {playerStats?.partnerDays || 1} Days
+                  <div className="text-right space-y-1">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/35 text-[11px] font-black play-keep-white">
+                      <Sparkles className="w-3 h-3 text-amber-300" />
+                      ✨ {playerStats?.charms ?? 0} Charms
+                      <span className="text-rose-200">· {playerStats?.giftsSent?.length || 0} Sent / {playerStats?.giftsReceived?.length || 0} Rcvd</span>
                     </div>
-                    <div className="text-xs font-bold mt-1 play-keep-white">
+                    <div className="text-xs font-bold play-keep-white">
                       {playerStats?.partnerName
                         ? `${playerStats.fullName} & ${playerStats.partnerName}`
-                        : 'Partner Slot Open (Profile से जोड़ें)'}
+                        : 'Partner / Bestie Tag किसी भी प्रोफाइल कार्ड से सेट करें!'}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Rings & Crowns Posted Collection */}
-              <div>
-                <h4 className="text-xs font-black text-amber-300 uppercase mb-2 flex items-center gap-1.5">
-                  <Crown className="w-4 h-4" /> Rings & Gifts Collection (Click to Launch Gift FX!)
-                </h4>
+              {/* Select Receiver + Send Rings & Gifts */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-black text-amber-300 uppercase flex items-center gap-1.5">
+                    <Crown className="w-4 h-4 shrink-0" /> Send Gifts &amp; Earn Charms
+                  </h4>
+                  <select
+                    value={giftTargetId || leaderboard.find((p) => p.userId !== playerStats?.userId)?.userId || ''}
+                    onChange={(e) => setGiftTargetId(e.target.value)}
+                    className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-white max-w-[200px]"
+                  >
+                    {leaderboard
+                      .filter((p) => p.userId !== playerStats?.userId)
+                      .slice(0, 12)
+                      .map((p) => (
+                        <option key={p.userId} value={p.userId}>
+                          To: {p.fullName}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                  {(Object.entries(giftsCatalog) as Array<[string, PartyGiftMeta]>).map(([gid, g]) => (
-                    <button
-                      key={gid}
-                      type="button"
-                      onClick={() => onSendGiftToUser(playerStats?.userId || 'IOIS999VK01', gid)}
-                      className="p-3 rounded-2xl bg-gradient-to-b from-indigo-900/70 to-slate-900 border border-indigo-400/40 hover:border-amber-400 transition text-center cursor-pointer active:scale-95"
-                    >
-                      <div className="text-2xl sm:text-3xl mb-1">{g.icon}</div>
-                      <div className="text-[11px] font-black text-white truncate">{g.label}</div>
-                      <div className="text-[10px] font-bold text-amber-300">🪙 {g.costCoins}</div>
-                    </button>
-                  ))}
+                  {(Object.entries(giftsCatalog) as Array<[string, PartyGiftMeta]>).map(([gid, g]) => {
+                    const resolvedTarget =
+                      giftTargetId ||
+                      leaderboard.find((p) => p.userId !== playerStats?.userId)?.userId ||
+                      playerStats?.userId ||
+                      'IOIS88AN01';
+                    const charmGain = Math.max(5, Math.round(g.costCoins * 1.5));
+                    return (
+                      <button
+                        key={gid}
+                        type="button"
+                        onClick={() => onSendGiftToUser(resolvedTarget, gid)}
+                        className="p-2.5 rounded-2xl bg-gradient-to-b from-indigo-900/70 to-slate-900 border border-indigo-400/40 hover:border-amber-400 transition text-center cursor-pointer active:scale-95"
+                      >
+                        <div className="text-2xl sm:text-3xl mb-1">{g.icon}</div>
+                        <div className="text-[11px] font-black text-white leading-snug break-words">{g.label}</div>
+                        <div className="text-[10px] font-bold text-amber-300 inline-flex items-center justify-center gap-1 tabular-nums">
+                          <IoisCoin3D variant="gold" size={12} />
+                          <span>{g.costCoins} IOIS</span>
+                        </div>
+                        <div className="text-[9px] font-bold text-pink-300">+{charmGain} Charms</div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Recent Gifts */}
-              <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
-                <div className="text-xs font-black text-slate-200">Recent Gifts Received</div>
-                {(!playerStats?.giftsReceived || playerStats.giftsReceived.length === 0) ? (
-                  <p className="text-xs text-slate-400">
-                    पार्टी रूम में दोस्तों को गिफ्ट भेजें या प्राप्त करें — सभी रिंग्स और रॉकेट यहाँ दिखेंगे!
-                  </p>
-                ) : (
-                  playerStats.giftsReceived.slice(0, 6).map((gr) => (
-                    <div key={gr.id} className="flex items-center justify-between text-xs py-1 border-b border-slate-800/70 last:border-0">
-                      <span className="font-bold text-white">
-                        {gr.giftIcon} {gr.fromName} sent {gr.giftLabel}
-                      </span>
-                      <span className="text-[10px] text-slate-400">
-                        {new Date(gr.sentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </div>
-                  ))
+              {/* Chronological Tabs: Received History / Sent History / Relationship Bonds */}
+              <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'received', label: `🎁 Received (${playerStats?.giftsReceived?.length || 0})` },
+                      { id: 'sent', label: `📤 Sent History (${playerStats?.giftsSent?.length || 0})` },
+                      {
+                        id: 'bonds',
+                        label: `💞 Bonds (${Object.keys(playerStats?.relationships || {}).length})`,
+                      },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setGiftHistoryTab(t.id)}
+                      className={`px-3 py-1 rounded-xl text-[11px] font-black cursor-pointer transition ${
+                        giftHistoryTab === t.id
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                {giftHistoryTab === 'received' && (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {(!playerStats?.giftsReceived || playerStats.giftsReceived.length === 0) ? (
+                      <p className="text-xs text-slate-400">
+                        अभी कोई गिफ्ट प्राप्त नहीं हुआ है — पार्टी रूम में दोस्तों के साथ जुड़ें!
+                      </p>
+                    ) : (
+                      playerStats.giftsReceived.slice(0, 15).map((gr) => (
+                        <div
+                          key={gr.id}
+                          className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-800/70 last:border-0"
+                        >
+                          <div className="min-w-0 font-bold text-white leading-snug break-words">
+                            {gr.giftIcon} <span className="text-amber-300">{gr.fromName}</span> sent {gr.giftLabel}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 text-[10px]">
+                            {gr.charmsDelta ? (
+                              <span className="text-pink-300 font-black">+{gr.charmsDelta} ✨</span>
+                            ) : null}
+                            <span className="text-slate-400">
+                              {new Date(gr.sentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {giftHistoryTab === 'sent' && (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {(!playerStats?.giftsSent || playerStats.giftsSent.length === 0) ? (
+                      <p className="text-xs text-slate-400">
+                        आपने अभी तक कोई गिफ्ट नहीं भेजा है — ऊपर से कोई भी गिफ्ट चुनकर भेजें!
+                      </p>
+                    ) : (
+                      playerStats.giftsSent.slice(0, 15).map((gs) => (
+                        <div
+                          key={gs.id}
+                          className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-800/70 last:border-0"
+                        >
+                          <div className="min-w-0 font-bold text-white leading-snug break-words">
+                            {gs.giftIcon} To <span className="text-cyan-300">{gs.toName}</span> · {gs.giftLabel}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 text-[10px]">
+                            <span className="text-amber-300 font-bold tabular-nums">-{gs.costCoins} IOIS</span>
+                            <span className="text-pink-300 font-black">+{gs.charmsAwarded} ✨</span>
+                            <span className="text-slate-400">
+                              {new Date(gs.sentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {giftHistoryTab === 'bonds' && (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {(Object.values(playerStats?.relationships || {}) as RelationshipRecord[]).length === 0 ? (
+                      <p className="text-xs text-slate-400">
+                        किसी खिलाड़ी के Profile Card पर जाकर Bestie, Crush, Partner या Royal Duo टैग लगाएं!
+                      </p>
+                    ) : (
+                      (Object.values(playerStats?.relationships || {}) as RelationshipRecord[]).map((bond) => (
+                        <div
+                          key={bond.targetUserId}
+                          className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-800/70 last:border-0"
+                        >
+                          <div className="font-bold text-white leading-snug break-words">
+                            {bond.targetName} <span className="text-[10px] text-slate-400">({bond.targetUserId})</span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-[10px] font-black text-rose-200">
+                              {bond.tag}
+                            </span>
+                            <span className="text-[10px] font-black text-pink-300">✨ {bond.charmScore ?? 10}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -658,14 +1696,36 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
               {/* Top Sky Gradient Avatar Banner */}
               <div className="relative rounded-2xl p-5 bg-gradient-to-b from-sky-400 to-sky-200 flex flex-col items-center">
                 {isOwnProfile && (
-                  <button
-                    type="button"
-                    onClick={() => setEditingAvatar(!editingAvatar)}
-                    className="absolute top-3 right-3 px-3 py-1 rounded-full bg-slate-950/75 text-white text-xs font-black flex items-center gap-1 cursor-pointer hover:bg-slate-950"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>{editingAvatar ? 'Cancel' : 'Edit Avatar'}</span>
-                  </button>
+                  <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                    {onOpenEditProfile && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onOpenEditProfile('qr_card')}
+                          className="w-8 h-8 rounded-full bg-slate-950/75 text-white flex items-center justify-center cursor-pointer hover:bg-slate-950"
+                          title="QR Contact Card"
+                        >
+                          <QrCode className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenEditProfile('menu')}
+                          className="px-3 py-1 rounded-full bg-slate-950/75 text-white text-xs font-black flex items-center gap-1 cursor-pointer hover:bg-slate-950"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Full Edit</span>
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEditingAvatar(!editingAvatar)}
+                      className="px-3 py-1 rounded-full bg-slate-950/75 text-white text-xs font-black flex items-center gap-1 cursor-pointer hover:bg-slate-950"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>{editingAvatar ? 'Cancel' : '3D Look'}</span>
+                    </button>
+                  </div>
                 )}
 
                 <AvatarCharacter
@@ -764,9 +1824,16 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
-                      <div className="text-lg font-black text-white">{shownProfile.fullName}</div>
+                      <div className="text-lg font-black text-white flex items-center gap-2 flex-wrap">
+                        <span>{shownProfile.fullName}</span>
+                        {shownProfile.ageGroup && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-black">
+                            {shownProfile.gender === 'male' ? '♂️' : '♀️'} {shownProfile.ageGroup}
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                         <span className="px-2 py-0.5 rounded-md bg-orange-500 text-white font-black text-[11px]">
                           Lv.{shownProfile.level}
@@ -776,9 +1843,65 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                     </div>
                     <div className="text-right text-xs text-slate-400">
                       <div>ID: {shownProfile.userId}</div>
-                      <div className="text-emerald-300 font-bold">🇮🇳 India · IOIS Gaming</div>
+                      <div className="text-emerald-300 font-bold">🇮🇳 India · IOIS Club</div>
                     </div>
                   </div>
+
+                  {/* Relationship Tag Picker on Other Player Profile */}
+                  {!isOwnProfile && onSetRelationship && (
+                    <div className="p-3 rounded-2xl bg-slate-900 border border-rose-500/35 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-rose-300">💞 Relationship Bond Tag</span>
+                        {playerStats?.relationships?.[shownProfile.userId.toUpperCase()]?.tag && (
+                          <button
+                            type="button"
+                            disabled={Boolean(relBusyTag)}
+                            onClick={async () => {
+                              setRelBusyTag('clear');
+                              try {
+                                await onSetRelationship(shownProfile.userId, null);
+                              } finally {
+                                setRelBusyTag(null);
+                              }
+                            }}
+                            className="text-[10px] font-bold text-slate-400 hover:text-rose-300 cursor-pointer"
+                          >
+                            Remove Tag ✕
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {RELATIONSHIP_TAGS.map(({ tag, icon, badgeClass }) => {
+                          const currentTag =
+                            playerStats?.relationships?.[shownProfile.userId.toUpperCase()]?.tag;
+                          const isActive = currentTag === tag;
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              disabled={Boolean(relBusyTag)}
+                              onClick={async () => {
+                                setRelBusyTag(tag);
+                                try {
+                                  await onSetRelationship(shownProfile.userId, isActive ? null : tag);
+                                  soundFx.pop();
+                                } finally {
+                                  setRelBusyTag(null);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-black transition cursor-pointer ${
+                                isActive
+                                  ? `bg-gradient-to-r ${badgeClass} ring-2 ring-white shadow`
+                                  : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                              }`}
+                            >
+                              {icon} {tag}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Rich Gamer Achievement Pills */}
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -789,7 +1912,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                       💎 Popular Idol
                     </span>
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[10px] font-black text-white shadow-sm">
-                      👁️ All Eyes On
+                      ✨ Charms {shownProfile.charms ?? 0}
                     </span>
                   </div>
 
@@ -800,7 +1923,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                     </div>
                   </div>
 
-                  <div className={`grid ${isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-2 text-center`}>
+                  <div className={`grid ${isOwnProfile ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2 text-center`}>
                     <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                       <div className="text-[11px] text-slate-400">XP</div>
                       <div className="text-sm font-black text-emerald-300 tabular-nums">{shownProfile.xp}</div>
@@ -809,10 +1932,17 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                       <div className="text-[11px] text-slate-400">Wins</div>
                       <div className="text-sm font-black text-amber-300 tabular-nums">{shownProfile.wins}</div>
                     </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Charms</div>
+                      <div className="text-sm font-black text-pink-300 tabular-nums">✨ {shownProfile.charms ?? 0}</div>
+                    </div>
                     {isOwnProfile && (
                       <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                        <div className="text-[11px] text-slate-400">Coins</div>
-                        <div className="text-sm font-black text-yellow-300 tabular-nums">🪙 {playerStats?.coins ?? 0}</div>
+                        <div className="text-[11px] text-slate-400">IOIS Coins / Tokens</div>
+                        <div className="text-xs sm:text-sm font-black text-yellow-300 tabular-nums inline-flex items-center justify-center gap-1">
+                          <IoisCoin3D variant="gold" size={14} />
+                          <span>{playerStats?.coins ?? 0} · 🎟️ {playerStats?.tokens ?? 0}</span>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -968,7 +2098,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                   })()}
 
                   <div className="space-y-2.5 pt-1">
-                    {!isOwnProfile && currentUser && !shownProfile.userId.startsWith('BOT_') && (() => {
+                    {!isOwnProfile && currentUser && shownProfile.userId !== 'SYSTEM' && (() => {
                       const myUid = currentUser.userId.toUpperCase();
                       const tgtUid = shownProfile.userId.toUpperCase();
                       const rel = friendRequests.find(
@@ -979,7 +2109,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                       const isFriend = rel?.status === 'accepted';
                       const incomingPending = rel?.status === 'pending' && rel.toUserId?.toUpperCase() === myUid;
                       const outgoingPending = rel?.status === 'pending' && rel.fromUserId?.toUpperCase() === myUid;
-                      const isOnlineNow = shownProfile.online || isUserOnlineRealtime(shownProfile.userId);
+                      const isOnlineNow = shownProfile.online || shownProfile.isCompanion || isUserOnlineRealtime(shownProfile.userId);
 
                       const actFriend = async (act: 'send' | 'accept' | 'reject' | 'cancel' | 'unfriend') => {
                         setFriendBusy(true);
@@ -992,7 +2122,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                       return (
                         <div className="p-2.5 rounded-2xl bg-slate-900 border border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
                           <div className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-                            <span className={`w-2 h-2 rounded-full ${isOnlineNow ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+                            <span className={`w-2 h-2 rounded-full ${isOnlineNow ? 'bg-emerald-400' : 'bg-slate-500'}`} />
                             <span>{isOnlineNow ? 'Live Online Now' : 'Social Friend Sync'}</span>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
