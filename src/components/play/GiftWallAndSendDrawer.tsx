@@ -95,7 +95,10 @@ export const GiftWallAndSendDrawer: React.FC<GiftWallAndSendDrawerProps> = ({
       if (res.success && res.progress) {
         soundFx.win();
         onStatsUpdated(res.progress);
-        const msg = `🎁 ${selectedGift.icon} ${selectedGift.label} x${quantity} ${res.receiverName || targetName} को भेजा गया (+${res.charmsAwarded || 0} ✨)!`;
+        const isSelf = userId.toUpperCase() === targetUserId.toUpperCase();
+        const msg = isSelf
+          ? `🎁 Self-Gift ${selectedGift.icon} ${selectedGift.label} x${quantity} सफल! (+${res.charmsAwarded || 0} ✨ Charm)`
+          : `🎁 ${selectedGift.icon} ${selectedGift.label} x${quantity} ${res.receiverName || targetName} को भेजा गया (+${res.charmsAwarded || 0} ✨)!`;
         setNotice({ text: msg, ok: true });
         onGiftSentSuccess?.(msg);
       } else {
@@ -108,6 +111,8 @@ export const GiftWallAndSendDrawer: React.FC<GiftWallAndSendDrawerProps> = ({
     }
   };
 
+  const isSelfTarget = userId.toUpperCase() === targetUserId.toUpperCase();
+
   return (
     <div className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm p-0 sm:p-4">
       <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-slate-900 border border-white/15 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden text-white">
@@ -119,7 +124,11 @@ export const GiftWallAndSendDrawer: React.FC<GiftWallAndSendDrawerProps> = ({
             </div>
             <div>
               <h2 className="text-lg font-extrabold tracking-tight">
-                {mode === 'wall' ? `${wallSource?.fullName || targetName} · Gift Wall` : `Send Gift to ${targetName}`}
+                {mode === 'wall'
+                  ? `${wallSource?.fullName || targetName} · Gift Wall`
+                  : isSelfTarget
+                  ? 'Self-Gift (अपनी Charm बढ़ाएं ✨)'
+                  : `Send Gift to ${targetName}`}
               </h2>
               <p className="text-xs text-slate-300 tabular-nums">
                 {unlockedGifts}/{GIFT_WALL_CATALOG.length} Gifts Unlocked · {totalStars}/{GIFT_WALL_CATALOG.length * 3} ★ Stars

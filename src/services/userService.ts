@@ -2475,45 +2475,26 @@ export const registerNewUserAsync = async (
     }
   }
 
-  // 3.5 Strict Unique Username Validation (if user chose custom username)
+  // 3.5 Clean optional custom username format locally (server validates uniqueness atomically in the single POST)
   const rawCustomUsername = typeof data.username === 'string' ? data.username.trim().toLowerCase().replace(/^@/, '') : '';
-  let cleanCustomUsername: string | undefined = undefined;
-  if (rawCustomUsername) {
-    const unameCheck = await checkUsernameAvailableAsync(rawCustomUsername);
-    if (!unameCheck.available) {
-      const err: any = new Error(unameCheck.error || `❌ यूजरनेम "@${rawCustomUsername}" उपलब्ध नहीं है।`);
-      err.usernameConflict = true;
-      throw err;
-    }
-    cleanCustomUsername = unameCheck.cleanUsername;
-  }
-
-  // 4 & 5. Parallel Sponsor ID Verification & Duplicate Check (2x faster)
-  const currentUsers = getAllUsers();
-  const [sponsorCheck, dupCheck] = await Promise.all([
-    validateSponsorIdAsync(data.sponsorId, currentUsers),
-    checkUserAlreadyExists(mobileCheck.cleanDigits, data.email),
-  ]);
-  if (!sponsorCheck.isValid) {
-    throw new Error(sponsorCheck.error || 'अमान्य स्पॉन्सर ID! कोई भी रैंडम स्पॉन्सर ID स्वीकार्य नहीं है।');
-  }
-  if (dupCheck.exists) {
-    const matchedLabel = dupCheck.matchedBy === 'both' ? 'मोबाइल नंबर और ईमेल' : dupCheck.matchedBy === 'mobile' ? 'मोबाइल नंबर' : 'ईमेल';
-    const err: any = new Error(
-      `यह ${matchedLabel} पहले से पंजीकृत है। डेटा सुरक्षा नीति के अनुसार केवल एक ही वैध खाता अनुमत है। कृपया सीधे लॉगिन करें अथवा पहचान सत्यापित कर पासवर्ड रीसेट करें।`
-    );
-    err.alreadyExists = true;
-    err.matchedBy = dupCheck.matchedBy;
-    err.maskedMobile = dupCheck.maskedMobile;
-    err.maskedEmail = dupCheck.maskedEmail;
+  const cleanCustomUsername: string | undefined = rawCustomUsername || undefined;
+  if (cleanCustomUsername && !/^[a-z0-9_]{3,20}$/.test(cleanCustomUsername)) {
+    const err: any = new Error('यूजरनेम केवल 3–20 छोटे अंग्रेज़ी अक्षर, नंबर या underscore (_) का हो सकता है।');
+    err.usernameConflict = true;
     throw err;
   }
 
-  // 6. Fetch fresh users to ensure absolute unique User ID
+  // 4. Instant local user ID preparation (skip 3 redundant network round-trips; server verifies sponsor, mobile, email & username atomically in 1 request!)
+  const currentUsers = getAllUsers();
   const plan = getPlanById(data.selectedPlanId);
   const isFreeGamer = plan.id === 0;
   const userId = generateCustomIOISUserId(nameCheck.cleanName, plan.price, currentUsers);
   const nowIso = new Date().toISOString();
+  const cleanSponsorInput = String(data.sponsorId || OFFICIAL_ROOT_SPONSOR_ID).trim().replace(/^@/, '').toUpperCase() || OFFICIAL_ROOT_SPONSOR_ID;
+  const dupCheckFallback = {
+    maskedMobile: maskMobile(mobileCheck.cleanDigits),
+    maskedEmail: data.email ? maskEmail(data.email) : undefined,
+  };
   
   const newUser: UserProfile = {
     ...data,
@@ -2521,7 +2502,7 @@ export const registerNewUserAsync = async (
     fullName: nameCheck.cleanName,
     mobileNumber: mobileCheck.cleanDigits,
     email: data.email ? data.email.trim().toLowerCase() : `${mobileCheck.cleanDigits}@iois.in`,
-    sponsorId: sponsorCheck.sponsorId || OFFICIAL_ROOT_SPONSOR_ID,
+    sponsorId: cleanSponsorInput,
     selectedPlanId: plan.id,
     accountType: isFreeGamer ? 'free_gamer' : 'member',
     role: data.role || (isFreeGamer ? 'Free Gamer Member' : 'Verified Elite Member'),
@@ -2532,9 +2513,10 @@ export const registerNewUserAsync = async (
     createdAt: nowIso,
     gamerStats: data.gamerStats || {
       userId,
-      xp: isFreeGamer ? 50 : 25,
+      xp: 0,
       level: 1,
       coins: 0,
+      charms: 0,
       wins: 0,
       gamesPlayed: 0,
       voiceMinutes: 0,
@@ -2545,12 +2527,12 @@ export const registerNewUserAsync = async (
     },
   };
 
-  // 3. Contact backend server (12000ms timeout; server responds immediately after disk save & syncs Firestore asynchronously)
+  // 5. Single atomic backend registration request (instant response; server syncs disk & Firestore asynchronously)
   let serverSaved = false;
   let serverUser: UserProfile | null = null;
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
     const serverRes = await fetch('/api/users/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2559,6 +2541,12 @@ export const registerNewUserAsync = async (
     });
     clearTimeout(timeoutId);
 
+    if (serverRes.status === 429) {
+      const serverData = await serverRes.json().catch(() => ({}));
+      const err: any = new Error(serverData.error || 'बहुत अधिक रजिस्ट्रेशन प्रयास। कृपया कुछ समय बाद पुनः प्रयास करें।');
+      err.rateLimited = true;
+      throw err;
+    }
     if (serverRes.status === 409 || serverRes.status === 400) {
       const serverData = await serverRes.json().catch(() => ({}));
       if (serverData?.usernameConflict) {
@@ -2570,8 +2558,8 @@ export const registerNewUserAsync = async (
         const err: any = new Error(serverData.error || 'खाता पहले से मौजूद है।');
         err.alreadyExists = true;
         err.matchedBy = serverData.matchedBy || 'mobile';
-        err.maskedMobile = serverData.maskedMobile || dupCheck.maskedMobile;
-        err.maskedEmail = serverData.maskedEmail || dupCheck.maskedEmail;
+        err.maskedMobile = serverData.maskedMobile || dupCheckFallback.maskedMobile;
+        err.maskedEmail = serverData.maskedEmail || dupCheckFallback.maskedEmail;
         throw err;
       }
       const err: any = new Error(serverData.error || 'अमान्य पंजीकरण विवरण।');
@@ -3167,8 +3155,21 @@ export const loginUserAsync = async (
           setMemberAuthToken(data.authToken);
         }
         fromServer = true;
-      } else if (res.status === 401 || res.status === 403 || res.status === 429) {
-        return { success: false, error: data?.error || 'दर्ज किया गया पासवर्ड गलत है।' };
+      } else if (
+        res.status === 400 ||
+        res.status === 401 ||
+        res.status === 403 ||
+        res.status === 404 ||
+        res.status === 429
+      ) {
+        return {
+          success: false,
+          error:
+            data?.error ||
+            (res.status === 404
+              ? 'यह User ID, @Username या मोबाइल नंबर पंजीकृत नहीं है।'
+              : 'दर्ज किया गया पासवर्ड गलत है।'),
+        };
       }
     }
   } catch {
@@ -3239,7 +3240,7 @@ export const loginUserAsync = async (
 
       const settled = await Promise.race([
         Promise.allSettled(tasks),
-        new Promise<PromiseSettledResult<UserProfile | null>[]>((resolve) => setTimeout(() => resolve([]), 3500)),
+        new Promise<PromiseSettledResult<UserProfile | null>[]>((resolve) => setTimeout(() => resolve([]), 2000)),
       ]);
       for (const r of settled) {
         if (r.status === 'fulfilled' && r.value) {
@@ -3402,6 +3403,15 @@ export const getCurrentUser = (): UserProfile | null => {
       }
       if (user.payoutUpi) {
         user = { ...user, payoutUpi: sanitizeUpiId(user.payoutUpi) };
+      }
+      const savedFrame = user.userId ? safeLocalStorageGet(`iois_user_frame_${user.userId}`) : null;
+      const effectiveFrameId = savedFrame || user.profileFrameId || 'quantum-16d-hypercube';
+      if (user.profileFrameId !== effectiveFrameId) {
+        user = { ...user, profileFrameId: effectiveFrameId };
+        memoryCurrentUser = user;
+        if (user.userId && !savedFrame) {
+          safeLocalStorageSet(`iois_user_frame_${user.userId}`, effectiveFrameId);
+        }
       }
     }
     return user;
@@ -3705,9 +3715,17 @@ export const checkActiveSessionAsync = async (userId: string): Promise<SessionVa
   try {
     const res = await fetch('/api/users/session-check', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
       body: JSON.stringify({ userId: cleanId, sessionToken: localToken }),
     });
+    if (res.status === 401) {
+      const errData = await res.json().catch(() => ({}));
+      return {
+        valid: false,
+        newDevice: errData?.newDevice || 'सत्र समाप्त',
+        newLoginAt: errData?.newLoginAt,
+      };
+    }
     if (res.ok) {
       const data = await res.json();
       if (data && data.valid === false) {
@@ -3772,13 +3790,24 @@ export const subscribeToSessionValidity = (
     try {
       const res = await fetch('/api/users/session-check', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
         body: JSON.stringify({
           userId: cleanId,
           sessionToken: localToken,
           clientLastLoginAt: clientLastLoginAt || undefined,
         }),
       });
+      if (res.status === 401) {
+        const errData = await res.json().catch(() => ({}));
+        mismatchStrikes += 1;
+        if (mismatchStrikes >= 2) {
+          triggerKick({
+            newDevice: errData?.newDevice || 'सत्र समाप्त',
+            newLoginAt: errData?.newLoginAt,
+          });
+        }
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (data && data.valid === false) {

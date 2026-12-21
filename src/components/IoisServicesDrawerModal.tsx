@@ -89,13 +89,13 @@ export const IoisServicesDrawerModal: React.FC<IoisServicesDrawerModalProps> = (
     {
       id: 'gaming-club' as PageType,
       title: 'IOIS Coins Buy & Sell मार्केट',
-      subtitle: 'Gold, Silver, Diamond & Family Coins खरीदें/बेचें और Giftcards पाएं',
+      subtitle: 'सिर्फ़ एक IOIS Coins वॉलेट — खरीदें, बेचें और Giftcards पाएं',
       badge: 'Coins Wallet',
       badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
       icon: Coins,
       iconColor: 'text-amber-400',
       gradientBg: 'from-amber-400 to-orange-600',
-      keywords: 'coins buy sell gold silver diamond family wallet upi spicepay',
+      keywords: 'iois coins buy sell wallet upi spicepay recharge giftcards',
       onClick: () => {
         onClose();
         if (onOpenCoinsMarket) onOpenCoinsMarket();

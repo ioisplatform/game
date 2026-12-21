@@ -13,6 +13,7 @@ import { VIP_TIERS } from '../../data/ioisEcosystemCatalog';
 import { activateVipApi, claimVipDailyApi } from '../../services/ecosystemClient';
 import { GamerProgressClient, LeaderboardEntryClient } from '../../types/playHub';
 import { IoisCoin3D } from './IoisCoin3D';
+import { LiveAnimatedAvatar } from './LiveAnimatedAvatar';
 import { soundFx } from '../../utils/soundFx';
 
 interface VipCenterModalProps {
@@ -48,7 +49,6 @@ export const VipCenterModal: React.FC<VipCenterModalProps> = ({
   const [giftTargetId, setGiftTargetId] = useState<string>('');
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [activePrivilege, setActivePrivilege] = useState(PRIVILEGE_GRID[0]);
-  const [payWith, setPayWith] = useState<'diamond_coins' | 'coins'>('diamond_coins');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -57,10 +57,7 @@ export const VipCenterModal: React.FC<VipCenterModalProps> = ({
     [selectedLevel]
   );
 
-  const activePrice =
-    payWith === 'diamond_coins'
-      ? selectedTier.priceDiamondCoins ?? Math.max(10, Math.round(selectedTier.priceCoins / 10))
-      : selectedTier.priceCoins;
+  const activePrice = selectedTier.priceCoins;
 
   if (!open) return null;
 
@@ -69,7 +66,7 @@ export const VipCenterModal: React.FC<VipCenterModalProps> = ({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await activateVipApi(userId, selectedTier.level, targetUid, payWith);
+      const res = await activateVipApi(userId, selectedTier.level, targetUid, 'coins');
       if (res.success && res.progress) {
         soundFx.win();
         onStatsUpdated(res.progress);
@@ -130,17 +127,12 @@ export const VipCenterModal: React.FC<VipCenterModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/50 border border-cyan-400/35 tabular-nums">
-              <IoisCoin3D variant="diamond" size={18} />
-              <span className="text-xs font-extrabold text-cyan-300">
-                {(playerStats?.diamondCoins ?? 0).toLocaleString()}
-              </span>
-            </div>
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/50 border border-amber-400/30 tabular-nums">
+            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/50 border border-amber-400/35 tabular-nums">
               <IoisCoin3D variant="gold" size={18} />
               <span className="text-xs font-extrabold text-amber-300">
                 {(playerStats?.coins || 0).toLocaleString()}
               </span>
+              <span className="text-[10px] font-bold text-amber-200/80 uppercase">IOIS Coins</span>
             </div>
             <button
               onClick={onClose}
@@ -281,39 +273,16 @@ export const VipCenterModal: React.FC<VipCenterModalProps> = ({
               <div className="bg-slate-950/85 text-white rounded-2xl p-4 min-w-[230px] border border-white/20">
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="text-[11px] text-slate-300">Monthly Cost (30d)</span>
-                  <div className="inline-flex rounded-lg bg-white/10 p-0.5 text-[10px] font-black">
-                    <button
-                      type="button"
-                      onClick={() => setPayWith('diamond_coins')}
-                      className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                        payWith === 'diamond_coins' ? 'bg-cyan-400 text-slate-950' : 'text-slate-300'
-                      }`}
-                    >
-                      Diamond
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPayWith('coins')}
-                      className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                        payWith === 'coins' ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
-                      }`}
-                    >
-                      Gold
-                    </button>
-                  </div>
+                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 border border-amber-400/35">
+                    IOIS Coins
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 mt-1 tabular-nums">
-                  <IoisCoin3D variant={payWith === 'diamond_coins' ? 'diamond' : 'gold'} size={22} />
-                  <span
-                    className={`text-xl font-black ${
-                      payWith === 'diamond_coins' ? 'text-cyan-300' : 'text-amber-300'
-                    }`}
-                  >
+                  <IoisCoin3D variant="gold" size={22} />
+                  <span className="text-xl font-black text-amber-300">
                     {activePrice.toLocaleString()}
                   </span>
-                  <span className="text-xs text-slate-400">
-                    {payWith === 'diamond_coins' ? 'IOIS Diamond' : 'IOIS Gold'}
-                  </span>
+                  <span className="text-xs text-slate-400">IOIS Coins</span>
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button
@@ -426,13 +395,16 @@ export const VipCenterModal: React.FC<VipCenterModalProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-8 h-8 rounded-full bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold">
-                          {p.photoUrl ? (
-                            <img src={p.photoUrl} alt={p.fullName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                          ) : (
-                            p.fullName.slice(0, 1)
-                          )}
-                        </div>
+                        <LiveAnimatedAvatar
+                          src={p.photoUrl}
+                          alt={p.fullName}
+                          seed={p.userId || p.fullName}
+                          size={36}
+                          isLive={p.online !== false}
+                          level={p.level}
+                          rank={p.rank}
+                          showLiveDot
+                        />
                         <div className="truncate">
                           <div className="text-xs font-bold truncate">{p.fullName}</div>
                           <div className="text-[10px] text-slate-400">Lv.{p.level}</div>
@@ -448,8 +420,7 @@ export const VipCenterModal: React.FC<VipCenterModalProps> = ({
                 className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-black disabled:opacity-40 flex items-center justify-center gap-2"
               >
                 <Send className="w-4 h-4" />
-                Send VIP {selectedTier.level} ({activePrice.toLocaleString()}{' '}
-                {payWith === 'diamond_coins' ? 'Diamond' : 'Gold'})
+                Send VIP {selectedTier.level} ({activePrice.toLocaleString()} IOIS Coins)
               </button>
             </div>
           )}

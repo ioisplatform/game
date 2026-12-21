@@ -152,8 +152,8 @@ export const IoisShopAndBagModal: React.FC<IoisShopAndBagModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-950/70 border border-amber-400/30 tabular-nums">
-              <IoisCoin3D variant="gold" size={16} />
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/75 border border-amber-400/35 tabular-nums">
+              <IoisCoin3D variant="gold" size={18} />
               <span className="text-xs font-extrabold text-amber-300">
                 <AnimatedCounterTicker
                   value={playerStats?.coins || 0}
@@ -162,39 +162,7 @@ export const IoisShopAndBagModal: React.FC<IoisShopAndBagModalProps> = ({
                   deltaClassName="text-amber-300"
                 />
               </span>
-            </div>
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-950/70 border border-slate-300/35 tabular-nums">
-              <IoisCoin3D variant="silver" size={16} />
-              <span className="text-xs font-extrabold text-slate-200">
-                <AnimatedCounterTicker
-                  value={playerStats?.silverCoins ?? 0}
-                  coinTier="silver"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-slate-200"
-                />
-              </span>
-            </div>
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-950/70 border border-cyan-400/35 tabular-nums">
-              <IoisCoin3D variant="diamond" size={16} />
-              <span className="text-xs font-extrabold text-cyan-300">
-                <AnimatedCounterTicker
-                  value={playerStats?.diamondCoins ?? 0}
-                  coinTier="diamond"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-cyan-300"
-                />
-              </span>
-            </div>
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-950/70 border border-emerald-400/30 tabular-nums">
-              <IoisCoin3D variant="family" size={16} />
-              <span className="text-xs font-extrabold text-emerald-300">
-                <AnimatedCounterTicker
-                  value={playerStats?.familyCoins || 0}
-                  coinTier="family"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-emerald-300"
-                />
-              </span>
+              <span className="text-[10px] font-bold text-amber-200/80 uppercase">IOIS Coins</span>
             </div>
             <button
               onClick={onClose}
@@ -386,39 +354,11 @@ export const IoisShopAndBagModal: React.FC<IoisShopAndBagModalProps> = ({
 
                         <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 tabular-nums">
-                            {item.currency === 'family_coins' ? (
-                              <>
-                                <span className="text-base">🏰</span>
-                                <span className="text-sm font-extrabold text-emerald-300">
-                                  {item.price}
-                                </span>
-                                <span className="text-[10px] text-slate-400">Fam</span>
-                              </>
-                            ) : item.currency === 'silver_coins' ? (
-                              <>
-                                <IoisCoin3D variant="silver" size={18} />
-                                <span className="text-sm font-extrabold text-slate-200">
-                                  {item.price}
-                                </span>
-                                <span className="text-[10px] text-slate-400">Silver</span>
-                              </>
-                            ) : item.currency === 'diamond_coins' ? (
-                              <>
-                                <IoisCoin3D variant="diamond" size={18} />
-                                <span className="text-sm font-extrabold text-cyan-300">
-                                  {item.price}
-                                </span>
-                                <span className="text-[10px] text-slate-400">Diamond</span>
-                              </>
-                            ) : (
-                              <>
-                                <IoisCoin3D variant="gold" size={18} />
-                                <span className="text-sm font-extrabold text-amber-300">
-                                  {item.price}
-                                </span>
-                                <span className="text-[10px] text-slate-400">Gold</span>
-                              </>
-                            )}
+                            <IoisCoin3D variant="gold" size={18} />
+                            <span className="text-sm font-extrabold text-amber-300">
+                              {item.price.toLocaleString()}
+                            </span>
+                            <span className="text-[10px] text-slate-400">IOIS</span>
                           </div>
 
                           {owned && item.equipSlot ? (

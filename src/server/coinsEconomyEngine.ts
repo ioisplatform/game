@@ -98,18 +98,11 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
     }
   };
 
-  const buildAwardDelta = (coinType: AdminGrantCoinType, signedAmount: number) => {
-    const clean = Math.round(signedAmount);
-    if (coinType === "silver") return { silverCoinsDelta: clean };
-    if (coinType === "diamond") return { diamondCoinsDelta: clean };
-    if (coinType === "family") return { familyCoinsDelta: clean };
-    return { coinsDelta: clean };
+  const buildAwardDelta = (_coinType: AdminGrantCoinType, signedAmount: number) => {
+    return { coinsDelta: Math.round(signedAmount) };
   };
 
-  const getBalanceForType = (rec: GamerProgressClient, coinType: AdminGrantCoinType): number => {
-    if (coinType === "silver") return Number(rec.silverCoins || 0);
-    if (coinType === "diamond") return Number(rec.diamondCoins || 0);
-    if (coinType === "family") return Number(rec.familyCoins || 0);
+  const getBalanceForType = (rec: GamerProgressClient, _coinType: AdminGrantCoinType): number => {
     return Number(rec.coins || 0);
   };
 
@@ -198,7 +191,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       });
     }
 
-    let coinTier: CoinTierType = "gold";
+    const coinTier: CoinTierType = "gold";
     let coinsAmount = 0;
     let inrAmount = 0;
     let packLabel = "";
@@ -208,16 +201,10 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       if (!pack) {
         return res.status(400).json({ success: false, error: "अमान्य IOIS Coin Pack चुना गया।" });
       }
-      coinTier = pack.tier;
       coinsAmount = pack.gold;
       inrAmount = pack.inr;
-      packLabel = `${pack.gold.toLocaleString()} ${pack.tierLabel} Pack`;
+      packLabel = `${pack.gold.toLocaleString()} IOIS Coins Pack`;
     } else {
-      const reqTier = String(req.body?.coinTier || "gold").toLowerCase();
-      if (reqTier !== "silver" && reqTier !== "gold" && reqTier !== "diamond") {
-        return res.status(400).json({ success: false, error: "अमान्य Coin Tier चुना गया।" });
-      }
-      coinTier = reqTier;
       const requestedInr = Math.floor(Number(req.body?.inrAmount || 0));
       if (!Number.isFinite(requestedInr) || requestedInr < 20 || requestedInr > 100_000) {
         return res.status(400).json({
@@ -226,9 +213,9 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
         });
       }
       inrAmount = requestedInr;
-      const meta = COIN_TIER_META[coinTier];
+      const meta = COIN_TIER_META.gold;
       coinsAmount = Math.round(inrAmount * meta.buyCoinsPerInr);
-      packLabel = `Custom ${coinsAmount.toLocaleString()} ${meta.title}`;
+      packLabel = `Custom ${coinsAmount.toLocaleString()} IOIS Coins`;
     }
 
     let screenshotUrl: string | undefined;
@@ -271,7 +258,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       pendingVerification: true,
       order,
       progress: player,
-      message: `✅ पेमेंट रिक्वेस्ट (${order.id}) दर्ज हो गई! एडमिन द्वारा ${OFFICIAL_UPI_RECEIVER.upiId} (${OFFICIAL_UPI_RECEIVER.payeeName}) पर UTR वेरिफाई होते ही ${coinsAmount.toLocaleString()} IOIS ${coinTier.toUpperCase()} Coins तुरंत ट्रांसफर होंगे।`,
+      message: `✅ पेमेंट रिक्वेस्ट (${order.id}) दर्ज हो गई! एडमिन द्वारा ${OFFICIAL_UPI_RECEIVER.upiId} (${OFFICIAL_UPI_RECEIVER.payeeName}) पर UTR वेरिफाई होते ही ${coinsAmount.toLocaleString()} IOIS Coins तुरंत ट्रांसफर होंगे।`,
     });
   };
 
@@ -288,18 +275,14 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
 
-    const rawTier = String(req.body?.coinTier || "gold").toLowerCase();
-    if (rawTier !== "silver" && rawTier !== "gold" && rawTier !== "diamond") {
-      return res.status(400).json({ success: false, error: "अमान्य Coin Tier।" });
-    }
-    const coinTier: CoinTierType = rawTier;
-    const meta = COIN_TIER_META[coinTier];
+    const coinTier: CoinTierType = "gold";
+    const meta = COIN_TIER_META.gold;
 
     const coinsAmount = Math.floor(Number(req.body?.coinsAmount || 0));
     if (!Number.isFinite(coinsAmount) || coinsAmount < meta.minSellCoins || coinsAmount > 1_000_000) {
       return res.status(400).json({
         success: false,
-        error: `${meta.title} बेचने के लिए न्यूनतम ${meta.minSellCoins.toLocaleString()} Coins और अधिकतम 10,00,000 Coins आवश्यक हैं।`,
+        error: `IOIS Coins बेचने के लिए न्यूनतम ${meta.minSellCoins.toLocaleString()} Coins और अधिकतम 10,00,000 Coins आवश्यक हैं।`,
       });
     }
 
@@ -367,60 +350,21 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
     });
   });
 
-  // =========================================================================
-  // SILVER UTILITY 1: Convert IOIS Silver Coins -> Family Coins (1 Silver = 2 Family)
-  // =========================================================================
+  // Legacy conversion endpoints retained safely — platform uses unified IOIS Coins
   app.post("/api/coins/convert-silver-family", (req: Request, res: Response) => {
     const uid = String(req.body?.userId || "").trim().toUpperCase();
     if (!uid || !hooks.isMemberAuthorized(req, uid)) {
       return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
-    const silverAmount = Math.floor(Number(req.body?.silverAmount || 0));
-    if (!Number.isFinite(silverAmount) || silverAmount < 10 || silverAmount > 500_000) {
-      return res.status(400).json({
-        success: false,
-        error: "कन्वर्ट करने के लिए कम से कम 10 IOIS Silver Coins चुनें।",
-      });
-    }
-    const rec = hooks.ensurePlayerProgress(uid);
-    const availableSilver = Number(rec.silverCoins || 0);
-    if (availableSilver < silverAmount) {
-      return res.status(400).json({
-        success: false,
-        error: `पर्याप्त IOIS Silver Coins नहीं हैं! (उपलब्ध: ${availableSilver.toLocaleString()})`,
-      });
-    }
-
-    const familyCoinsAdded = silverAmount * 2;
-    const updated = hooks.awardPlayerProgress(uid, {
-      silverCoinsDelta: -silverAmount,
-      familyCoinsDelta: familyCoinsAdded,
-      xpDelta: Math.min(80, Math.max(10, Math.round(silverAmount / 10))),
-    });
-    appendLedger({
-      userId: uid,
-      userName: updated.progress.fullName,
-      coinType: "family",
-      action: "silver_to_family",
-      amountDelta: familyCoinsAdded,
-      balanceAfter: Number(updated.progress.familyCoins || 0),
-      note: `${silverAmount.toLocaleString()} IOIS Silver Coins → ${familyCoinsAdded.toLocaleString()} Family Coins`,
-      actor: uid,
-    });
-    saveStore();
-    hooks.broadcastPlayerGrowth(uid, updated.leveledUp);
+    const progress = hooks.ensurePlayerProgress(uid);
     return res.json({
       success: true,
-      silverSpent: silverAmount,
-      familyCoinsAdded,
-      progress: updated.progress,
-      message: `🏰 ${silverAmount.toLocaleString()} IOIS Silver से ${familyCoinsAdded.toLocaleString()} Family Coins तुरंत प्राप्त हुए!`,
+      progress,
+      message: "अब पूरे प्लेटफ़ॉर्म पर केवल एक ही IOIS Coins सिस्टम है — आपका पूरा बैलेंस पहले ही IOIS Coins में मर्ज है।",
     });
   });
 
-  // =========================================================================
-  // SILVER UTILITY 2: Buy Redeemable IOIS Giftcards with Silver Coins
-  // =========================================================================
+  // Buy Redeemable IOIS Giftcards with IOIS Coins
   app.post("/api/coins/buy-giftcard", (req: Request, res: Response) => {
     const uid = String(req.body?.userId || "").trim().toUpperCase();
     const packId = String(req.body?.packId || req.body?.cardPackId || "").trim();
@@ -432,16 +376,16 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       return res.status(400).json({ success: false, error: "अमान्य Giftcard पैक चुना गया।" });
     }
     const rec = hooks.ensurePlayerProgress(uid);
-    const availableSilver = Number(rec.silverCoins || 0);
-    if (availableSilver < pack.costSilverCoins) {
+    const availableCoins = Number(rec.coins || 0);
+    if (availableCoins < pack.costSilverCoins) {
       return res.status(400).json({
         success: false,
-        error: `${pack.title} के लिए ${pack.costSilverCoins} IOIS Silver Coins चाहिए (उपलब्ध: ${availableSilver})।`,
+        error: `${pack.title} के लिए ${pack.costSilverCoins.toLocaleString()} IOIS Coins चाहिए (उपलब्ध: ${availableCoins.toLocaleString()})।`,
       });
     }
 
     const updated = hooks.awardPlayerProgress(uid, {
-      silverCoinsDelta: -pack.costSilverCoins,
+      coinsDelta: -pack.costSilverCoins,
       xpDelta: 20,
     });
     const code = `IOIS-GC-${crypto.randomBytes(3).toString("hex").toUpperCase()}-${crypto.randomInt(100, 1000)}`;
@@ -452,7 +396,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       title: pack.title,
       costSilverCoins: pack.costSilverCoins,
       rewardGoldCoins: pack.rewardGoldCoins,
-      rewardFamilyCoins: pack.rewardFamilyCoins,
+      rewardFamilyCoins: 0,
       buyerUserId: uid,
       buyerName: updated.progress.fullName,
       status: "active",
@@ -462,12 +406,12 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
     appendLedger({
       userId: uid,
       userName: updated.progress.fullName,
-      coinType: "silver",
+      coinType: "gold",
       action: "silver_giftcard_buy",
       amountDelta: -pack.costSilverCoins,
-      balanceAfter: Number(updated.progress.silverCoins || 0),
+      balanceAfter: Number(updated.progress.coins || 0),
       referenceId: card.id,
-      note: `Purchased Giftcard ${card.code} (${pack.title})`,
+      note: `Purchased Giftcard ${card.code} (${pack.title}) with IOIS Coins`,
       actor: uid,
     });
     saveStore();
@@ -499,15 +443,14 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
     }
 
     const player = hooks.ensurePlayerProgress(uid);
-    // Atomic idempotency state change before credit
     card.status = "redeemed";
     card.redeemedByUserId = uid;
     card.redeemedByName = player.fullName;
     card.redeemedAt = new Date().toISOString();
 
+    const totalReward = Number(card.rewardGoldCoins || 0) + Number(card.rewardFamilyCoins || 0);
     const updated = hooks.awardPlayerProgress(uid, {
-      coinsDelta: card.rewardGoldCoins,
-      familyCoinsDelta: card.rewardFamilyCoins,
+      coinsDelta: totalReward,
       xpDelta: 25,
     });
     appendLedger({
@@ -515,10 +458,10 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       userName: updated.progress.fullName,
       coinType: "gold",
       action: "giftcard_redeem",
-      amountDelta: card.rewardGoldCoins,
+      amountDelta: totalReward,
       balanceAfter: Number(updated.progress.coins || 0),
       referenceId: card.id,
-      note: `Redeemed Giftcard ${card.code}: +${card.rewardGoldCoins} Gold & +${card.rewardFamilyCoins} Family`,
+      note: `Redeemed Giftcard ${card.code}: +${totalReward.toLocaleString()} IOIS Coins`,
       actor: uid,
     });
     saveStore();
@@ -529,55 +472,20 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       success: true,
       giftCard: card,
       progress: updated.progress,
-      message: `🎉 Giftcard रिडीम हुआ! +${card.rewardGoldCoins} IOIS Gold Coins और +${card.rewardFamilyCoins} Family Coins वॉलेट में जुड़े!`,
+      message: `🎉 Giftcard रिडीम हुआ! +${totalReward.toLocaleString()} IOIS Coins वॉलेट में जुड़े!`,
     });
   });
 
-  // =========================================================================
-  // DIAMOND UTILITY: Convert IOIS Diamond Coins -> IOIS Gold Coins (1 Diamond = 10 Gold)
-  // =========================================================================
   app.post("/api/coins/convert-diamond-gold", (req: Request, res: Response) => {
     const uid = String(req.body?.userId || "").trim().toUpperCase();
     if (!uid || !hooks.isMemberAuthorized(req, uid)) {
       return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
     }
-    const diamondAmount = Math.floor(Number(req.body?.diamondAmount || 0));
-    if (!Number.isFinite(diamondAmount) || diamondAmount < 1 || diamondAmount > 100_000) {
-      return res.status(400).json({ success: false, error: "कम से कम 1 IOIS Diamond Coin चुनें।" });
-    }
-    const rec = hooks.ensurePlayerProgress(uid);
-    const availableDiamond = Number(rec.diamondCoins || 0);
-    if (availableDiamond < diamondAmount) {
-      return res.status(400).json({
-        success: false,
-        error: `पर्याप्त IOIS Diamond Coins नहीं हैं! (उपलब्ध: ${availableDiamond.toLocaleString()})`,
-      });
-    }
-
-    const goldAdded = diamondAmount * 10;
-    const updated = hooks.awardPlayerProgress(uid, {
-      diamondCoinsDelta: -diamondAmount,
-      coinsDelta: goldAdded,
-      xpDelta: Math.min(100, diamondAmount * 2),
-    });
-    appendLedger({
-      userId: uid,
-      userName: updated.progress.fullName,
-      coinType: "gold",
-      action: "diamond_to_gold",
-      amountDelta: goldAdded,
-      balanceAfter: Number(updated.progress.coins || 0),
-      note: `${diamondAmount.toLocaleString()} IOIS Diamond → ${goldAdded.toLocaleString()} IOIS Gold Coins`,
-      actor: uid,
-    });
-    saveStore();
-    hooks.broadcastPlayerGrowth(uid, updated.leveledUp);
+    const progress = hooks.ensurePlayerProgress(uid);
     return res.json({
       success: true,
-      diamondSpent: diamondAmount,
-      goldAdded,
-      progress: updated.progress,
-      message: `💎 ${diamondAmount.toLocaleString()} IOIS Diamond से ${goldAdded.toLocaleString()} IOIS Gold Coins तुरंत प्राप्त हुए!`,
+      progress,
+      message: "अब पूरे प्लेटफ़ॉर्म पर केवल एक ही IOIS Coins सिस्टम है — आपका पूरा बैलेंस पहले ही IOIS Coins में मर्ज है।",
     });
   });
 
@@ -759,7 +667,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       success: true,
       order,
       progress: updated.progress,
-      message: `✅ पेमेंट सत्यापित! ${totalToCredit.toLocaleString()} IOIS ${order.coinTier.toUpperCase()} Coins तुरंत ${updated.progress.fullName} को ट्रांसफर कर दिए गए!`,
+      message: `✅ पेमेंट सत्यापित! ${totalToCredit.toLocaleString()} IOIS Coins तुरंत ${updated.progress.fullName} को ट्रांसफर कर दिए गए!`,
     });
   });
 
@@ -853,7 +761,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       success: true,
       order,
       progress: refunded.progress,
-      message: `↩️ Sell Order अस्वीकृत — ${order.coinsAmount.toLocaleString()} ${order.coinTier.toUpperCase()} Coins यूजर के वॉलेट में वापस (Refund) कर दिए गए।`,
+      message: `↩️ Sell Order अस्वीकृत — ${order.coinsAmount.toLocaleString()} IOIS Coins यूजर के वॉलेट में वापस (Refund) कर दिए गए।`,
     });
   });
 
@@ -861,16 +769,13 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
     if (!hooks.requireAdmin(req, res)) return;
 
     const uid = String(req.body?.userId || "").trim().toUpperCase();
-    const coinType = String(req.body?.coinType || "").toLowerCase() as AdminGrantCoinType;
+    const coinType: AdminGrantCoinType = "gold";
     const mode = String(req.body?.mode || "credit").toLowerCase();
     const amount = Math.floor(Number(req.body?.amount || 0));
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 200) : "";
 
     if (!uid) {
       return res.status(400).json({ success: false, error: "कृपया टारगेट User ID चुनें।" });
-    }
-    if (!["silver", "gold", "diamond", "family"].includes(coinType)) {
-      return res.status(400).json({ success: false, error: "अमान्य Coin Type (silver/gold/diamond/family)।" });
     }
     if (!["credit", "deduct", "schedule"].includes(mode)) {
       return res.status(400).json({ success: false, error: "अमान्य Action Mode।" });
@@ -900,19 +805,18 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
         coinType,
         amount,
         scheduledFor: new Date(parsedMs).toISOString(),
-        note: note || `Scheduled Admin Gift (${amount.toLocaleString()} ${coinType.toUpperCase()})`,
+        note: note || `Scheduled Admin Gift (${amount.toLocaleString()} IOIS Coins)`,
         status: "scheduled",
         createdBy: "ADMIN",
         createdAt: new Date().toISOString(),
       };
       store.scheduledGrants.unshift(grant);
       saveStore();
-      // Immediately run check in case admin scheduled for right now / past minute
       processDueScheduledGrants();
       return res.status(201).json({
         success: true,
         scheduledGrant: grant,
-        message: `⏰ ${targetProg.fullName} के लिए ${amount.toLocaleString()} IOIS ${coinType.toUpperCase()} Coins का ट्रांसफर शेड्यूल हो गया!`,
+        message: `⏰ ${targetProg.fullName} के लिए ${amount.toLocaleString()} IOIS Coins का ट्रांसफर शेड्यूल हो गया!`,
       });
     }
 
@@ -921,7 +825,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       if (currentBal < amount) {
         return res.status(400).json({
           success: false,
-          error: `${targetProg.fullName} के पास केवल ${currentBal.toLocaleString()} ${coinType.toUpperCase()} Coins हैं (इससे अधिक कटौती नहीं हो सकती)।`,
+          error: `${targetProg.fullName} के पास केवल ${currentBal.toLocaleString()} IOIS Coins हैं (इससे अधिक कटौती नहीं हो सकती)।`,
         });
       }
       const updated = hooks.awardPlayerProgress(uid, buildAwardDelta(coinType, -amount));
@@ -933,7 +837,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
         action: "admin_deduct",
         amountDelta: -amount,
         balanceAfter,
-        note: note || `Admin deduction (${coinType.toUpperCase()})`,
+        note: note || "Admin deduction (IOIS Coins)",
         actor: "ADMIN",
       });
       saveStore();
@@ -948,7 +852,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       return res.json({
         success: true,
         progress: updated.progress,
-        message: `➖ ${targetProg.fullName} के वॉलेट से ${amount.toLocaleString()} IOIS ${coinType.toUpperCase()} Coins काटे गए।`,
+        message: `➖ ${targetProg.fullName} के वॉलेट से ${amount.toLocaleString()} IOIS Coins काटे गए।`,
       });
     }
 
@@ -962,7 +866,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       action: "admin_credit",
       amountDelta: amount,
       balanceAfter,
-      note: note || `Admin instant transfer (${coinType.toUpperCase()})`,
+      note: note || "Admin instant transfer (IOIS Coins)",
       actor: "ADMIN",
     });
     saveStore();
@@ -977,7 +881,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
     return res.json({
       success: true,
       progress: updated.progress,
-      message: `⚡ ${amount.toLocaleString()} IOIS ${coinType.toUpperCase()} Coins तुरंत ${updated.progress.fullName} के खाते में ट्रांसफर हो गए!`,
+      message: `⚡ ${amount.toLocaleString()} IOIS Coins तुरंत ${updated.progress.fullName} के खाते में ट्रांसफर हो गए!`,
     });
   });
 

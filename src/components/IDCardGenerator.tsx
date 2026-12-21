@@ -140,11 +140,11 @@ export const IDCardGenerator: React.FC<IDCardGeneratorProps> = ({
 
   // 5. 3D Live Profile Frame for ID Card (Synced directly with UserProfile — zero localStorage)
   const [activeCardFrameId, setActiveCardFrameId] = useState<string>(
-    () => displayUser?.profileFrameId || 'iois-spinning-orbit-rainbow'
+    () => displayUser?.profileFrameId || 'quantum-16d-hypercube'
   );
 
   useEffect(() => {
-    setActiveCardFrameId(displayUser?.profileFrameId || 'iois-spinning-orbit-rainbow');
+    setActiveCardFrameId(displayUser?.profileFrameId || 'quantum-16d-hypercube');
   }, [displayUser?.userId, displayUser?.profileFrameId]);
 
   const activeFrameDef = getProfileFrameById(activeCardFrameId);

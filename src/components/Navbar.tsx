@@ -175,7 +175,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     {
       id: 'dashboard' as PageType,
       label: 'मेरा गेमर डैशबोर्ड व कॉइन्स',
-      desc: 'Gold, Silver, Diamond & Family Coins वॉलेट व प्रोफाइल',
+      desc: 'एक ही IOIS Coins वॉलेट व प्रोफाइल',
       icon: Sparkles,
       color: 'text-amber-400',
       badge: 'Wallet',
@@ -241,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                   <span className="text-emerald-300 shrink-0">
-                    🪙 IOIS Coins Market: Gold, Silver, Diamond &amp; Family Coins सीधे प्रोफाइल वॉलेट में
+                    🪙 IOIS Coins Market: पूरे प्लेटफॉर्म के लिए एक ही IOIS Coins वॉलेट
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                 </div>
@@ -258,7 +258,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                   <span className="text-emerald-300 shrink-0">
-                    🪙 IOIS Coins Market: Gold, Silver, Diamond &amp; Family Coins सीधे प्रोफाइल वॉलेट में
+                    🪙 IOIS Coins Market: पूरे प्लेटफॉर्म के लिए एक ही IOIS Coins वॉलेट
                   </span>
                   <span className="text-slate-400 shrink-0">•</span>
                 </div>
@@ -331,9 +331,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     type="button"
                     onClick={onOpenWeeklyRewards}
                     className="h-7 sm:h-9 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 text-[10px] sm:text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 relative tabular-nums"
-                    title={`Gold: ${currentUser.gamerStats?.coins ?? 0} · Silver: ${
-                      currentUser.gamerStats?.silverCoins ?? 0
-                    } · Diamond: ${currentUser.gamerStats?.diamondCoins ?? 0} — Coins & Weekly Rewards`}
+                    title={`IOIS Coins: ${(currentUser.gamerStats?.coins ?? 0).toLocaleString()} — Coins & Weekly Rewards`}
                   >
                     <IoisCoin3D variant="gold" size={16} />
                     <AnimatedCounterTicker
@@ -342,19 +340,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                       burstAnchorRef={navWalletBtnRef}
                       className="font-mono font-black text-white"
                     />
-                    <span className="hidden md:inline-flex items-center gap-1 pl-1.5 border-l border-amber-400/35 text-[10px] font-black text-slate-200">
-                      <IoisCoin3D variant="silver" size={14} />
-                      <AnimatedCounterTicker
-                        value={currentUser.gamerStats?.silverCoins ?? 0}
-                        coinTier="silver"
-                        burstAnchorRef={navWalletBtnRef}
-                      />
-                      <IoisCoin3D variant="diamond" size={14} />
-                      <AnimatedCounterTicker
-                        value={currentUser.gamerStats?.diamondCoins ?? 0}
-                        coinTier="diamond"
-                        burstAnchorRef={navWalletBtnRef}
-                      />
+                    <span className="hidden sm:inline text-[10px] font-black text-amber-200/90">
+                      IOIS
                     </span>
                     {hasUnclaimedWeekly && (
                       <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />

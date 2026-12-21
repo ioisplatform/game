@@ -52,6 +52,17 @@ import {
   RoomEcosystemControls,
 } from './RoomEcosystemDrawers';
 import { IoisCoin3D } from './IoisCoin3D';
+import { LiveAvatarFrame } from './LiveAvatarFrame';
+import { VoiceRoomGiftFxHandle, VoiceRoomGiftFxLayer } from './VoiceRoomGiftFxLayer';
+import {
+  AvatarFrameThemeId,
+  classifyGiftTier,
+  FRAME_BY_ID,
+  getDefaultSeatFrame,
+  GIFT_TIER_META,
+  VOICE_ROOM_FRAMES_CATALOG,
+} from '../../data/voiceRoomFramesCatalog';
+import { isSoundEnabled, setSoundEnabled, soundFx } from '../../utils/soundFx';
 
 interface PartyRoomStageProps {
   room: PartyRoomDetailClient;
@@ -213,6 +224,42 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
     pkActive: false,
   });
   const ytIframeRef = useRef<HTMLIFrameElement>(null);
+  const giftFxRef = useRef<VoiceRoomGiftFxHandle | null>(null);
+  const giftSendBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  // WePlay-style Live Frames, Gift Combo & Effects State
+  const [drawerTab, setDrawerTab] = useState<'gifts' | 'frames'>('gifts');
+  const [selectedReceiverSeatIdx, setSelectedReceiverSeatIdx] = useState<number>(0);
+  const [selectedGiftId, setSelectedGiftId] = useState<string>(() => Object.keys(giftsCatalog)[0] || '');
+  const [seatFrames, setSeatFrames] = useState<Record<number, AvatarFrameThemeId | null>>(() => {
+    try {
+      const saved = window.localStorage.getItem(`iois_room_frames_${room.roomId}`);
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {};
+  });
+  const [seatCharmBonus, setSeatCharmBonus] = useState<Record<number, number>>({});
+  const [seatImpactSeq, setSeatImpactSeq] = useState<Record<number, number>>({});
+  const [roomCharmPct, setRoomCharmPct] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(`iois_room_charm_${room.roomId}`));
+      if (!Number.isNaN(saved) && saved >= 0 && saved <= 100) return saved;
+    } catch {}
+    return 35;
+  });
+  const [comboCount, setComboCount] = useState<number>(0);
+  const [soundMuted, setSoundMuted] = useState<boolean>(() => !isSoundEnabled());
+  const [liteFxMode, setLiteFxMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('iois_voice_lite_fx') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [previewFrameId, setPreviewFrameId] = useState<AvatarFrameThemeId | null>(null);
+  const [tickerText, setTickerText] = useState<string>('Tap any seat to pick receiver & send live gifts!');
+  const comboTimerRef = useRef<number | null>(null);
+  const lastGiftMsgIdRef = useRef<string | null>(null);
 
   const normalizedUid = currentUserId.toUpperCase();
   const isHost = room.hostUserId.toUpperCase() === normalizedUid;
@@ -225,6 +272,167 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
   const speakingUserIds = new Set(
     activeSpeakers.map((s) => String(s.userId || '').toUpperCase()).filter(Boolean)
   );
+
+  // Keep selectedGiftId valid if giftsCatalog updates
+  useEffect(() => {
+    const keys = Object.keys(giftsCatalog);
+    if (keys.length > 0 && !giftsCatalog[selectedGiftId]) {
+      setSelectedGiftId(keys[0]);
+    }
+  }, [giftsCatalog, selectedGiftId]);
+
+  // Keep selected receiver pointing at an occupied seat if available
+  useEffect(() => {
+    const chosen = room.seats.find((s) => s.seatIndex === selectedReceiverSeatIdx);
+    if (!chosen?.userId) {
+      const firstOccupied = room.seats.find((s) => Boolean(s.userId));
+      if (firstOccupied) setSelectedReceiverSeatIdx(firstOccupied.seatIndex);
+    }
+  }, [room.seats, selectedReceiverSeatIdx]);
+
+  // Cleanup combo timer
+  useEffect(() => {
+    return () => {
+      if (comboTimerRef.current) window.clearTimeout(comboTimerRef.current);
+    };
+  }, []);
+
+  // Watch incoming real-time gift messages from other room members to trigger FX
+  useEffect(() => {
+    const giftMsgs = room.messages.filter((m) => m.type === 'gift');
+    const latest = giftMsgs[giftMsgs.length - 1];
+    if (!latest) return;
+    if (lastGiftMsgIdRef.current === null) {
+      lastGiftMsgIdRef.current = latest.id;
+      return;
+    }
+    if (latest.id !== lastGiftMsgIdRef.current) {
+      lastGiftMsgIdRef.current = latest.id;
+      if (latest.userId?.toUpperCase() !== normalizedUid) {
+        const hostEl = document.querySelector(`[data-seat-index="0"]`);
+        setTickerText(`${latest.fullName}: ${latest.text}`);
+        giftFxRef.current?.triggerGiftFlight({
+          fromRect: null,
+          toRect: hostEl ? hostEl.getBoundingClientRect() : null,
+          emoji: '🎁',
+          giftName: latest.text.slice(0, 28),
+          tier: 'mid',
+          combo: 1,
+          senderName: latest.fullName,
+          receiverName: 'Stage',
+          liteMode: liteFxMode,
+        });
+      }
+    }
+  }, [room.messages, normalizedUid, liteFxMode]);
+
+  const getSeatFrameId = (seat: PartyRoomDetailClient['seats'][number]): AvatarFrameThemeId | null => {
+    if (Object.prototype.hasOwnProperty.call(seatFrames, seat.seatIndex)) {
+      return seatFrames[seat.seatIndex];
+    }
+    const isSeatHost = seat.userId?.toUpperCase() === room.hostUserId.toUpperCase();
+    return getDefaultSeatFrame(seat.seatIndex, isSeatHost);
+  };
+
+  const handleEquipFrame = (seatIndex: number, frameId: AvatarFrameThemeId | null) => {
+    setSeatFrames((prev) => {
+      const next = { ...prev, [seatIndex]: frameId };
+      try {
+        window.localStorage.setItem(`iois_room_frames_${room.roomId}`, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    if (!soundMuted) {
+      soundFx.tone(frameId ? 680 : 420, 0.12, 'triangle');
+    }
+    const target = room.seats.find((s) => s.seatIndex === seatIndex);
+    const label = frameId ? FRAME_BY_ID[frameId].name : 'Classic Ring';
+    setTickerText(`✨ ${target?.fullName || `Seat ${seatIndex + 1}`} equipped ${label} frame!`);
+  };
+
+  const handleToggleSound = () => {
+    const nextMuted = !soundMuted;
+    setSoundMuted(nextMuted);
+    setSoundEnabled(!nextMuted);
+  };
+
+  const handleToggleLiteFx = () => {
+    setLiteFxMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('iois_voice_lite_fx', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
+
+  const triggerLiveGiftSend = (giftId: string, overrideSeatIdx?: number) => {
+    const meta = giftsCatalog[giftId];
+    if (!meta) return;
+    const seatIdx = overrideSeatIdx ?? selectedReceiverSeatIdx;
+    const receiverSeat =
+      room.seats.find((s) => s.seatIndex === seatIdx && Boolean(s.userId)) ||
+      room.seats.find((s) => Boolean(s.userId)) ||
+      room.seats[0];
+    const targetUserId = receiverSeat?.userId || room.hostUserId;
+    const receiverName =
+      targetUserId.toUpperCase() === normalizedUid ? 'You' : receiverSeat?.fullName || 'Host';
+
+    // Real backend gift send event
+    onSendGift(giftId, targetUserId);
+
+    // Update live combo multiplier with 2.6s decay timer
+    const nextCombo = comboCount + 1;
+    setComboCount(nextCombo);
+    if (comboTimerRef.current) window.clearTimeout(comboTimerRef.current);
+    comboTimerRef.current = window.setTimeout(() => setComboCount(0), 2600);
+
+    const tier = classifyGiftTier(meta.costCoins);
+    const senderSeatIdx = mySeat?.seatIndex;
+    const fromEl =
+      senderSeatIdx !== undefined
+        ? document.querySelector(`[data-seat-index="${senderSeatIdx}"]`)
+        : giftSendBtnRef.current;
+    const toEl = receiverSeat
+      ? document.querySelector(`[data-seat-index="${receiverSeat.seatIndex}"]`)
+      : null;
+
+    const myName = mySeat?.fullName || playerStats?.fullName || 'You';
+    setTickerText(`${myName} → ${receiverName}: ${meta.icon} ${meta.label} (x${nextCombo})`);
+
+    const activeFrameId = receiverSeat ? getSeatFrameId(receiverSeat) : null;
+    giftFxRef.current?.triggerGiftFlight({
+      fromRect: fromEl ? fromEl.getBoundingClientRect() : null,
+      toRect: toEl ? toEl.getBoundingClientRect() : null,
+      emoji: meta.icon,
+      giftName: meta.label,
+      tier,
+      combo: nextCombo,
+      senderName: myName,
+      receiverName,
+      palette: activeFrameId ? FRAME_BY_ID[activeFrameId].particleColors : undefined,
+      liteMode: liteFxMode,
+      onArrive: () => {
+        if (receiverSeat) {
+          setSeatImpactSeq((prev) => ({
+            ...prev,
+            [receiverSeat.seatIndex]: (prev[receiverSeat.seatIndex] || 0) + 1,
+          }));
+          setSeatCharmBonus((prev) => ({
+            ...prev,
+            [receiverSeat.seatIndex]: (prev[receiverSeat.seatIndex] || 0) + meta.costCoins,
+          }));
+        }
+        setRoomCharmPct((prev) => {
+          const nextPct = Math.min(100, +(prev + Math.max(3, meta.costCoins / 35)).toFixed(1));
+          try {
+            window.localStorage.setItem(`iois_room_charm_${room.roomId}`, String(nextPct));
+          } catch {}
+          return nextPct;
+        });
+      },
+    });
+  };
 
   const openEcoDrawer = (tab: RoomDrawerTab) => {
     setEcoTrigger((prev) => ({ tab, seq: (prev?.seq || 0) + 1 }));
@@ -334,6 +542,10 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
 
     const avatarSize = hero ? 66 : 52;
     const shellDimClass = hero ? 'w-[68px] h-[68px]' : 'w-[54px] h-[54px]';
+    const isReceiverSelected = occupied && seat.seatIndex === selectedReceiverSeatIdx;
+    const equippedFrameId = occupied ? getSeatFrameId(seat) : null;
+    const seatBonusCharm = seatCharmBonus[seat.seatIndex] || 0;
+    const seatImpact = seatImpactSeq[seat.seatIndex] || 0;
 
     return (
       <div
@@ -342,23 +554,24 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
         data-seat-user={seat.userId || ''}
         data-speaking={isTalking ? 'true' : 'false'}
         onClick={() => {
-          if (isMe) onLeaveSeat();
-          else if (!occupied && !seat.locked) onTakeSeat(seat.seatIndex);
-          else if (occupied && onViewMemberProfile && seat.userId) onViewMemberProfile(seat.userId);
+          if (!occupied && !seat.locked) {
+            onTakeSeat(seat.seatIndex);
+          } else if (occupied) {
+            setSelectedReceiverSeatIdx(seat.seatIndex);
+          }
         }}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            if (isMe) onLeaveSeat();
-            else if (!occupied && !seat.locked) onTakeSeat(seat.seatIndex);
-            else if (occupied && onViewMemberProfile && seat.userId) onViewMemberProfile(seat.userId);
+            if (!occupied && !seat.locked) onTakeSeat(seat.seatIndex);
+            else if (occupied) setSelectedReceiverSeatIdx(seat.seatIndex);
           }
         }}
-        className={`iois-seat-card relative group flex flex-col items-center cursor-pointer select-none ${
-          hero ? 'min-w-[88px] max-w-[120px]' : 'min-w-[66px] max-w-[92px]'
-        } ${seatStateClass}`}
+        className={`iois-seat-card relative group flex flex-col items-center cursor-pointer select-none rounded-2xl px-1.5 py-1 transition-all ${
+          hero ? 'min-w-[92px] max-w-[126px]' : 'min-w-[70px] max-w-[96px]'
+        } ${isReceiverSelected ? 'bg-cyan-500/10 ring-1 ring-cyan-300/45' : ''} ${seatStateClass}`}
       >
         {/* Host Seat Moderation Floating Actions */}
         {isHost && !isMe && (
@@ -399,66 +612,70 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
           </div>
         )}
 
-        {/* Circular Avatar Halo Shell */}
-        <div className="relative">
-          {isTalking && (
-            <>
-              <span className="iois-speaker-ring" />
-              <span className="iois-speaker-ring iois-speaker-ring-delayed" />
-            </>
+        {/* Circular Avatar Halo Shell with Live Animated Frame Engine */}
+        <div className="relative flex items-center justify-center">
+          {occupied ? (
+            <LiveAvatarFrame
+              frameId={equippedFrameId}
+              size={avatarSize}
+              isTalking={isTalking}
+              isSelected={isReceiverSelected}
+              impactSeq={seatImpact}
+              liteMode={liteFxMode}
+              showCrest={!isSeatHost}
+            >
+              <AvatarCharacter
+                preset={seat.avatarPreset}
+                photoUrl={seat.photoUrl}
+                name={seat.fullName}
+                size={avatarSize}
+              />
+              {isMe && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onLeaveSeat();
+                  }}
+                  className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[10px] font-black text-white cursor-pointer"
+                >
+                  Leave
+                </button>
+              )}
+            </LiveAvatarFrame>
+          ) : (
+            <div
+              className={`iois-mic-avatar-shell relative ${shellDimClass} rounded-full flex items-center justify-center overflow-hidden ${
+                seat.locked
+                  ? 'bg-slate-950/55 border border-white/15'
+                  : 'bg-white/10 border border-dashed border-white/35 hover:border-amber-300/70'
+              }`}
+            >
+              {seat.locked ? (
+                <Lock className="w-4 h-4 text-white/60" />
+              ) : (
+                <div className="flex flex-col items-center justify-center text-white/65">
+                  <Plus className="w-4 h-4" />
+                  <span className="text-[9px] font-black leading-none">{seat.seatIndex + 1}</span>
+                </div>
+              )}
+            </div>
           )}
 
           {/* Host Crown Frame Crest */}
-          {occupied && (seat.seatIndex === 0 || seat.isHost) && (
+          {occupied && (seat.seatIndex === 0 || isSeatHost) && (
             <span
               title="Room Host Spotlight"
-              className="absolute -top-2.5 -left-1 z-10 w-6 h-6 rounded-full bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-600 text-slate-950 text-xs flex items-center justify-center border border-white shadow-lg"
+              className="absolute -top-2 -left-1 z-20 w-6 h-6 rounded-full bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-600 text-slate-950 text-xs flex items-center justify-center border border-white shadow-lg"
             >
               👑
             </span>
           )}
 
-          <div
-            className={`iois-mic-avatar-shell relative ${shellDimClass} rounded-full flex items-center justify-center overflow-hidden ${
-              occupied
-                ? isSeatHost
-                  ? 'ring-2 ring-amber-300/90 bg-slate-900'
-                  : hero
-                  ? 'ring-2 ring-cyan-300/80 bg-slate-900'
-                  : 'bg-slate-900'
-                : seat.locked
-                ? 'bg-slate-950/55 border border-white/15'
-                : 'bg-white/10 border border-dashed border-white/35'
-            }`}
-          >
-            {occupied ? (
-              <>
-                <AvatarCharacter
-                  preset={seat.avatarPreset}
-                  photoUrl={seat.photoUrl}
-                  name={seat.fullName}
-                  size={avatarSize}
-                />
-                {isMe && (
-                  <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[10px] font-black text-white">
-                    Leave
-                  </span>
-                )}
-              </>
-            ) : seat.locked ? (
-              <Lock className="w-4 h-4 text-white/60" />
-            ) : (
-              <div className="flex flex-col items-center justify-center text-white/65">
-                <Plus className="w-4 h-4" />
-                <span className="text-[9px] font-black leading-none">{seat.seatIndex + 1}</span>
-              </div>
-            )}
-          </div>
-
           {/* Crisp White-Bordered Circular Mic Status Pill (Bottom-Right) */}
           {occupied && (
             <span
-              className={`absolute -bottom-0.5 -right-0.5 z-10 w-5 h-5 rounded-full flex items-center justify-center border-2 border-white shadow-md transition ${
+              className={`absolute -bottom-0.5 -right-0.5 z-20 w-5 h-5 rounded-full flex items-center justify-center border-2 border-white shadow-md transition ${
                 seat.muted
                   ? 'bg-rose-500'
                   : isTalking
@@ -474,6 +691,13 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
             </span>
           )}
         </div>
+
+        {/* Tiny Charm Counter Tag when gifted */}
+        {occupied && seatBonusCharm > 0 && (
+          <span className="mt-0.5 px-1.5 py-0.2 rounded-full bg-amber-500/25 border border-amber-300/40 text-[9px] font-black text-amber-200 tabular-nums">
+            ✨ {seatBonusCharm.toLocaleString()}
+          </span>
+        )}
 
         {/* Full Participant Label Underneath (Never Clipped) */}
         <div className="mt-1.5 flex items-center justify-center gap-1 text-center w-full">
@@ -674,6 +898,20 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
 
               <button
                 type="button"
+                onClick={handleToggleSound}
+                aria-label="Toggle Sound FX"
+                className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition ${
+                  soundMuted
+                    ? 'bg-rose-500/25 border-rose-400/50 text-rose-200'
+                    : 'bg-black/45 border-white/15 text-emerald-300 hover:bg-black/65'
+                }`}
+                title={soundMuted ? 'Unmute Gift Chimes' : 'Mute Gift Chimes'}
+              >
+                {soundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowThemesBar((v) => !v)}
                 aria-label="Room Themes and Settings"
                 className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition ${
@@ -685,6 +923,43 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
               >
                 <MoreHorizontal className="w-4 h-4" />
               </button>
+            </div>
+          </div>
+
+          {/* Live Gift Ticker Banner + Room Charm Progress Strip */}
+          <div className="rounded-2xl bg-gradient-to-r from-pink-500/20 via-purple-950/60 to-amber-500/20 border border-white/15 px-3 py-2 backdrop-blur-md space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-amber-100 leading-snug break-words flex-1 min-w-0">
+                {tickerText}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {comboCount > 1 && (
+                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500 to-amber-400 text-slate-950 text-[10px] font-black shadow">
+                    Combo x{comboCount}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleToggleLiteFx}
+                  className={`px-2 py-0.5 rounded-full text-[9.5px] font-black border cursor-pointer transition ${
+                    liteFxMode
+                      ? 'bg-cyan-500/25 border-cyan-300/60 text-cyan-100'
+                      : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                  }`}
+                  title="Low-end Android performance mode"
+                >
+                  {liteFxMode ? '⚡ Lite FX' : '✨ Full FX'}
+                </button>
+                <span className="px-2 py-0.5 rounded-full bg-black/45 border border-amber-300/35 text-[10px] font-black text-amber-200 tabular-nums">
+                  {Math.round(roomCharmPct)}% Charm
+                </span>
+              </div>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-black/45 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-pink-400 to-amber-300 transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.max(4, roomCharmPct))}%` }}
+              />
             </div>
           </div>
 
@@ -1114,6 +1389,69 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
             </div>
           )}
 
+          {/* Selected Seat Quick Action Bar (Gift / Frame / Profile / Leave) */}
+          {(() => {
+            const selSeat = room.seats.find((s) => s.seatIndex === selectedReceiverSeatIdx && Boolean(s.userId));
+            if (!selSeat) return null;
+            const isSelMe = selSeat.userId?.toUpperCase() === normalizedUid;
+            const selFrame = getSeatFrameId(selSeat);
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-black/45 border border-cyan-300/30 backdrop-blur-md text-[11px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.9)] shrink-0" />
+                  <span className="font-black text-cyan-100 truncate">
+                    Selected: {isSelMe ? 'You' : selSeat.fullName}
+                  </span>
+                  <span className="text-[10px] text-amber-200/90 font-bold hidden sm:inline">
+                    · {selFrame ? FRAME_BY_ID[selFrame].name : 'Classic Ring'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerTab('frames');
+                      setShowGiftTray(true);
+                      setShowGamesFxDrawer(false);
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-amber-400/20 hover:bg-amber-400/35 border border-amber-300/50 text-amber-200 font-black cursor-pointer"
+                  >
+                    ✨ Frame
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerTab('gifts');
+                      setShowGiftTray(true);
+                      setShowGamesFxDrawer(false);
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-gradient-to-r from-pink-500 to-amber-500 text-white font-black cursor-pointer shadow"
+                  >
+                    🎁 Gift
+                  </button>
+                  {onViewMemberProfile && selSeat.userId && (
+                    <button
+                      type="button"
+                      onClick={() => onViewMemberProfile(selSeat.userId!)}
+                      className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold cursor-pointer"
+                    >
+                      Profile
+                    </button>
+                  )}
+                  {isSelMe && (
+                    <button
+                      type="button"
+                      onClick={onLeaveSeat}
+                      className="px-2.5 py-1 rounded-full bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/45 text-rose-100 font-bold cursor-pointer"
+                    >
+                      Leave
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Active PK & Bidding Stage Banners (Managed cleanly by RoomEcosystemControls) */}
           <RoomEcosystemControls
             room={room}
@@ -1176,26 +1514,207 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
         </div>
       </div>
 
-      {/* 5. EXPANDABLE GIFT DRAWER OR 4-SQUARE GAMES & FX DRAWER */}
+      {/* 5. EXPANDABLE LIVE GIFTS & ANIMATED AVATAR FRAMES STUDIO DRAWER */}
       {showGiftTray && (
-        <div className="bg-slate-900/95 border-t border-amber-400/30 p-3 grid grid-cols-2 sm:grid-cols-5 gap-2">
-          {(Object.entries(giftsCatalog) as Array<[string, PartyGiftMeta]>).map(([gid, g]) => (
-            <button
-              key={gid}
-              type="button"
-              onClick={() => onSendGift(gid, room.hostUserId)}
-              className="p-2.5 rounded-2xl bg-white/10 hover:bg-amber-400/25 border border-white/15 text-center cursor-pointer transition active:scale-95 flex flex-col items-center gap-1"
-            >
-              <div className="text-xl">{g.icon}</div>
-              <div className="text-[11px] font-black text-white play-keep-white leading-snug break-words">
-                {g.label}
+        <div className="bg-slate-900/98 border-t border-amber-400/35 p-3 space-y-3 backdrop-blur-xl">
+          {/* Drawer Tabs + Coin Balance + Close */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDrawerTab('gifts')}
+                className={`px-3 py-1.5 rounded-full text-xs font-black cursor-pointer transition ${
+                  drawerTab === 'gifts'
+                    ? 'bg-gradient-to-r from-pink-500 to-amber-500 text-white shadow'
+                    : 'bg-white/10 text-slate-300 hover:bg-white/15'
+                }`}
+              >
+                🎁 Gifts
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerTab('frames')}
+                className={`px-3 py-1.5 rounded-full text-xs font-black cursor-pointer transition ${
+                  drawerTab === 'frames'
+                    ? 'bg-gradient-to-r from-amber-300 to-yellow-500 text-slate-950 shadow'
+                    : 'bg-white/10 text-slate-300 hover:bg-white/15'
+                }`}
+              >
+                ✨ Avatar Frames (6)
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              {playerStats && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/50 border border-amber-400/35 text-[11px] font-black text-amber-200 tabular-nums">
+                  <IoisCoin3D variant="gold" size={14} />
+                  <span>{(playerStats.coins || 0).toLocaleString()}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowGiftTray(false)}
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                aria-label="Close Gift Drawer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Target Receiver Seat Selector Strip */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+              Target:
+            </span>
+            {room.seats
+              .filter((s) => Boolean(s.userId))
+              .map((s) => {
+                const active = s.seatIndex === selectedReceiverSeatIdx;
+                return (
+                  <button
+                    key={s.seatIndex}
+                    type="button"
+                    onClick={() => setSelectedReceiverSeatIdx(s.seatIndex)}
+                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-black shrink-0 cursor-pointer transition border ${
+                      active
+                        ? 'bg-cyan-400/25 border-cyan-300 text-cyan-100 shadow'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/15'
+                    }`}
+                  >
+                    {s.seatIndex === 0 ? '👑 ' : ''}
+                    {s.userId?.toUpperCase() === normalizedUid ? 'You' : s.fullName}
+                  </button>
+                );
+              })}
+          </div>
+
+          {drawerTab === 'gifts' ? (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 max-h-48 overflow-y-auto pr-0.5">
+                {(Object.entries(giftsCatalog) as Array<[string, PartyGiftMeta]>).map(([gid, g]) => {
+                  const tier = classifyGiftTier(g.costCoins);
+                  const tierMeta = GIFT_TIER_META[tier];
+                  const active = selectedGiftId === gid;
+                  return (
+                    <button
+                      key={gid}
+                      type="button"
+                      onClick={() => setSelectedGiftId(gid)}
+                      className={`relative p-2.5 rounded-2xl border text-center cursor-pointer transition active:scale-95 flex flex-col items-center gap-1 ${
+                        active
+                          ? 'bg-gradient-to-b from-pink-500/30 to-amber-500/20 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
+                          : 'bg-white/8 hover:bg-white/15 border-white/12'
+                      }`}
+                    >
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full border text-[8.5px] font-black uppercase tracking-wider ${tierMeta.badgeClass}`}
+                      >
+                        {tierMeta.label}
+                      </span>
+                      <div className="text-2xl leading-none py-0.5">{g.icon}</div>
+                      <div className="text-[11px] font-black text-white play-keep-white leading-snug break-words">
+                        {g.label}
+                      </div>
+                      <div className="text-[10px] text-amber-300 font-bold tabular-nums flex items-center gap-1">
+                        <IoisCoin3D variant="gold" size={13} />
+                        <span>{g.costCoins}</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-              <div className="text-[10px] text-amber-300 font-bold tabular-nums flex items-center gap-1">
-                <IoisCoin3D variant="gold" size={14} />
-                <span>{g.costCoins} Gold</span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  ref={giftSendBtnRef}
+                  type="button"
+                  onClick={() => selectedGiftId && triggerLiveGiftSend(selectedGiftId)}
+                  className="flex-1 h-10 rounded-full bg-gradient-to-r from-pink-500 via-rose-500 to-amber-500 hover:brightness-110 text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_22px_rgba(255,46,147,0.45)] active:scale-95 transition"
+                >
+                  <span>
+                    {giftsCatalog[selectedGiftId]
+                      ? `Send ${giftsCatalog[selectedGiftId].icon} ${giftsCatalog[selectedGiftId].label} (${giftsCatalog[selectedGiftId].costCoins} Gold)`
+                      : 'Send Gift'}
+                  </span>
+                </button>
+                {comboCount > 0 && (
+                  <span className="px-3 h-10 rounded-full bg-pink-500/25 border border-pink-400/60 text-pink-100 text-xs font-black flex items-center justify-center tabular-nums">
+                    x{comboCount}
+                  </span>
+                )}
               </div>
-            </button>
-          ))}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {VOICE_ROOM_FRAMES_CATALOG.map((fr) => {
+                  const selSeat = room.seats.find((s) => s.seatIndex === selectedReceiverSeatIdx);
+                  const equipped = selSeat ? getSeatFrameId(selSeat) === fr.id : false;
+                  return (
+                    <div
+                      key={fr.id}
+                      className={`p-2.5 rounded-2xl border flex flex-col items-center gap-1.5 text-center transition ${
+                        equipped
+                          ? 'bg-amber-400/18 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.28)]'
+                          : 'bg-white/6 border-white/12 hover:bg-white/10'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewFrameId(fr.id)}
+                        className="cursor-pointer"
+                        title={`Preview ${fr.name}`}
+                      >
+                        <LiveAvatarFrame frameId={fr.id} size={38} liteMode={liteFxMode}>
+                          <span className="text-base leading-none">{fr.icon}</span>
+                        </LiveAvatarFrame>
+                      </button>
+                      <div className="space-y-0.5">
+                        <div className="text-[11px] font-black text-white leading-tight">
+                          {fr.name}
+                        </div>
+                        <div className="text-[9px] text-slate-300 leading-tight">{fr.unlockRule}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleEquipFrame(selectedReceiverSeatIdx, fr.id)}
+                        className={`w-full py-1 rounded-full text-[10px] font-black cursor-pointer transition ${
+                          equipped
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-white/15 hover:bg-amber-400/35 text-white'
+                        }`}
+                      >
+                        {equipped ? '✓ Equipped' : 'Equip'}
+                      </button>
+                    </div>
+                  );
+                })}
+                <div className="p-2.5 rounded-2xl border border-white/12 bg-white/5 flex flex-col items-center justify-center gap-1.5 text-center">
+                  <div className="w-10 h-10 rounded-full border-2 border-slate-500 flex items-center justify-center text-slate-300 text-xs font-black">
+                    Off
+                  </div>
+                  <div className="text-[11px] font-black text-slate-200">Classic Ring</div>
+                  <button
+                    type="button"
+                    onClick={() => handleEquipFrame(selectedReceiverSeatIdx, null)}
+                    className="w-full py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-black text-white cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-300 pt-1 border-t border-white/10">
+                <span>Tap any frame preview to inspect full live ring &amp; art slot.</span>
+                <button
+                  type="button"
+                  onClick={handleToggleLiteFx}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 font-black text-cyan-200 cursor-pointer"
+                >
+                  {liteFxMode ? 'Switch to Full 60fps FX' : 'Enable Lite FX (Battery Save)'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1483,6 +2002,65 @@ export const PartyRoomStage: React.FC<PartyRoomStageProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Frame Preview Modal */}
+      {previewFrameId && (() => {
+        const pf = FRAME_BY_ID[previewFrameId];
+        const selSeat = room.seats.find((s) => s.seatIndex === selectedReceiverSeatIdx) || room.seats[0];
+        return (
+          <div
+            className="fixed inset-0 z-[1280] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+            onClick={() => setPreviewFrameId(null)}
+          >
+            <div
+              className="w-full max-w-xs rounded-3xl bg-slate-900 border border-amber-300/40 p-5 text-center text-white shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/45 text-amber-200 text-[10px] font-black uppercase">
+                  {pf.tier} Frame
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFrameId(null)}
+                  className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex justify-center py-2">
+                <LiveAvatarFrame frameId={pf.id} size={92} isTalking={!liteFxMode} liteMode={liteFxMode}>
+                  <AvatarCharacter
+                    preset={selSeat?.avatarPreset}
+                    photoUrl={selSeat?.photoUrl}
+                    name={selSeat?.fullName || 'Preview'}
+                    size={92}
+                  />
+                </LiveAvatarFrame>
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-base font-black text-amber-200">{pf.name}</h4>
+                <p className="text-[11px] text-slate-300">{pf.unlockRule}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleEquipFrame(selectedReceiverSeatIdx, pf.id);
+                    setPreviewFrameId(null);
+                  }}
+                  className="flex-1 py-2.5 rounded-full bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 text-xs font-black cursor-pointer shadow-lg"
+                >
+                  Equip on {selSeat?.userId?.toUpperCase() === normalizedUid ? 'You' : selSeat?.fullName || 'Seat'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Portal-based 60fps Canvas Gift Flight, Particle Burst & Top Ticker Overlay */}
+      <VoiceRoomGiftFxLayer ref={giftFxRef} soundMuted={soundMuted} />
     </div>
   );
 };

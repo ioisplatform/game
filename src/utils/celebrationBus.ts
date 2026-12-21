@@ -28,6 +28,12 @@ function positiveInt(val: unknown): number {
 export function triggerRewardCelebration(payload: RewardCelebrationPayload): boolean {
   if (typeof window === 'undefined') return false;
 
+  const combinedIoisCoins =
+    positiveInt(payload.goldDelta) +
+    positiveInt(payload.silverDelta) +
+    positiveInt(payload.diamondDelta) * 10 +
+    positiveInt(payload.familyDelta);
+
   const normalized: Required<
     Omit<RewardCelebrationPayload, 'sourceLabel' | 'variant' | 'playSound'>
   > & {
@@ -35,30 +41,27 @@ export function triggerRewardCelebration(payload: RewardCelebrationPayload): boo
     variant: CelebrationVariant;
     playSound: boolean;
   } = {
-    goldDelta: positiveInt(payload.goldDelta),
-    silverDelta: positiveInt(payload.silverDelta),
-    diamondDelta: positiveInt(payload.diamondDelta),
-    familyDelta: positiveInt(payload.familyDelta),
+    goldDelta: combinedIoisCoins,
+    silverDelta: 0,
+    diamondDelta: 0,
+    familyDelta: 0,
     xpDelta: positiveInt(payload.xpDelta),
     tokensDelta: positiveInt(payload.tokensDelta),
     charmsDelta: positiveInt(payload.charmsDelta),
-    sourceLabel: (payload.sourceLabel || 'Coins & XP Reward Credited!').trim(),
+    sourceLabel: (payload.sourceLabel || 'IOIS Coins & XP Reward Credited!').trim(),
     variant: payload.variant || 'coin',
     playSound: payload.playSound !== false,
   };
 
   const totalPositive =
     normalized.goldDelta +
-    normalized.silverDelta +
-    normalized.diamondDelta +
-    normalized.familyDelta +
     normalized.xpDelta +
     normalized.tokensDelta +
     normalized.charmsDelta;
 
   if (totalPositive <= 0) return false;
 
-  const sig = `${normalized.goldDelta}|${normalized.silverDelta}|${normalized.diamondDelta}|${normalized.familyDelta}|${normalized.xpDelta}|${normalized.tokensDelta}|${normalized.charmsDelta}`;
+  const sig = `${normalized.goldDelta}|${normalized.xpDelta}|${normalized.tokensDelta}|${normalized.charmsDelta}`;
   const now = Date.now();
   if (sig === lastSignature && now - lastDispatchedAt < 450) {
     return false;
@@ -78,9 +81,36 @@ export function triggerRewardCelebration(payload: RewardCelebrationPayload): boo
 export type MinimalCoinXpStats = Partial<
   Pick<
     GamerProgressClient,
-    'coins' | 'silverCoins' | 'diamondCoins' | 'familyCoins' | 'xp' | 'tokens' | 'charms'
+    'coins' | 'silverCoins' | 'diamondCoins' | 'familyCoins' | 'xp' | 'level' | 'tokens' | 'charms'
   >
 > | null | undefined;
+
+export type LiveToastKind = 'bff' | 'gift' | 'level_up' | 'moment' | 'info';
+
+export interface LiveToastPayload {
+  id?: string;
+  kind: LiveToastKind;
+  title: string;
+  message?: string;
+  durationMs?: number;
+}
+
+export const IOIS_LIVE_TOAST_EVENT = 'iois:live-toast';
+
+export function emitLiveToast(payload: LiveToastPayload): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<LiveToastPayload>(IOIS_LIVE_TOAST_EVENT, {
+      detail: {
+        id: payload.id || `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        kind: payload.kind,
+        title: payload.title,
+        message: payload.message,
+        durationMs: payload.durationMs || 4000,
+      },
+    })
+  );
+}
 
 export function emitStatsRewardDiff(
   prevStats: MinimalCoinXpStats,
@@ -94,19 +124,20 @@ export function emitStatsRewardDiff(
 ): boolean {
   if (!prevStats || !nextStats) return false;
 
-  const goldDelta = Math.max(0, Number(nextStats.coins ?? 0) - Number(prevStats.coins ?? 0));
-  const silverDelta = Math.max(
-    0,
-    Number(nextStats.silverCoins ?? 0) - Number(prevStats.silverCoins ?? 0)
-  );
-  const diamondDelta = Math.max(
-    0,
-    Number(nextStats.diamondCoins ?? 0) - Number(prevStats.diamondCoins ?? 0)
-  );
-  const familyDelta = Math.max(
-    0,
-    Number(nextStats.familyCoins ?? 0) - Number(prevStats.familyCoins ?? 0)
-  );
+  const prevLevel = Number(prevStats.level ?? 0);
+  const nextLevel = Number(nextStats.level ?? 0);
+  if (prevLevel > 0 && nextLevel > prevLevel) {
+    emitLiveToast({
+      kind: 'level_up',
+      title: `Level Up! Lv.${nextLevel}`,
+      message: sourceLabel || `Congrats on reaching Level ${nextLevel}!`,
+      durationMs: 4800,
+    });
+  }
+
+  const prevTotal = Number(prevStats.coins ?? 0);
+  const nextTotal = Number(nextStats.coins ?? 0);
+  const goldDelta = Math.max(0, nextTotal - prevTotal);
   const xpDelta = Math.max(0, Number(nextStats.xp ?? 0) - Number(prevStats.xp ?? 0));
 
   const includeExtras = options?.includeTokensAndCharms !== false;
@@ -117,10 +148,10 @@ export function emitStatsRewardDiff(
     ? Math.max(0, Number(nextStats.charms ?? 0) - Number(prevStats.charms ?? 0))
     : 0;
 
-  const anyCoinGain = goldDelta + silverDelta + diamondDelta + familyDelta > 0;
+  const anyCoinGain = goldDelta > 0;
   const chosenVariant: CelebrationVariant =
     options?.variant ||
-    (goldDelta >= 500 || diamondDelta >= 100
+    (goldDelta >= 500
       ? 'jackpot'
       : anyCoinGain
       ? 'coin'
@@ -130,18 +161,15 @@ export function emitStatsRewardDiff(
 
   return triggerRewardCelebration({
     goldDelta,
-    silverDelta,
-    diamondDelta,
-    familyDelta,
     xpDelta,
     tokensDelta,
     charmsDelta,
     sourceLabel:
       sourceLabel ||
       (anyCoinGain && xpDelta > 0
-        ? 'Coins & XP Credited!'
+        ? 'IOIS Coins & XP Credited!'
         : anyCoinGain
-        ? 'Coins Added to Wallet!'
+        ? 'IOIS Coins Added to Wallet!'
         : xpDelta > 0
         ? 'XP Earned!'
         : 'Reward Unlocked!'),

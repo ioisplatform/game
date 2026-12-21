@@ -342,10 +342,18 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
   const [connectedAudioPeers, setConnectedAudioPeers] = useState(0);
   const [activeGiftFx, setActiveGiftFx] = useState<{
+    id: string;
     sender: string;
     icon: string;
     label: string;
+    combo: number;
   } | null>(null);
+  const giftComboRef = useRef<{ key: string; count: number; lastAt: number }>({
+    key: '',
+    count: 0,
+    lastAt: 0,
+  });
+  const giftFxTimerRef = useRef<number | null>(null);
   const [liveRoomEffects, setLiveRoomEffects] = useState<RoomLiveEffect[]>([]);
   const [musicVolume, setMusicVolume] = useState<number>(0.28);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
@@ -376,7 +384,13 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
   const micMutedRef = useRef<boolean>(false);
   const speakerEnabledRef = useRef<boolean>(true);
   const lastHandledTargetRef = useRef<string | null>(null);
+  const lastWsJoinedTargetRef = useRef<string | null>(null);
   const pendingLaunchGameRef = useRef<PartyGameId | null>(null);
+  const bootstrapInFlightRef = useRef<boolean>(false);
+  const ecoFullLoadedRef = useRef<boolean>(false);
+  const ecoFullLoadingRef = useRef<boolean>(false);
+  const [arenaSlowLoad, setArenaSlowLoad] = useState(false);
+  const [arenaRetryNonce, setArenaRetryNonce] = useState(0);
 
   useEffect(() => {
     effectiveUidRef.current = (effectiveUser?.userId || '').trim().toUpperCase();
@@ -473,9 +487,31 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
   }, []);
 
   const triggerGiftFx = useCallback((sender: string, icon: string, label: string) => {
-    setActiveGiftFx({ sender, icon, label });
-    soundFx.gift();
-    setTimeout(() => setActiveGiftFx(null), 2600);
+    const now = Date.now();
+    const key = `${sender.trim().toLowerCase()}|${label.trim().toLowerCase()}`;
+    const prev = giftComboRef.current;
+    const combo = prev.key === key && now - prev.lastAt <= 4500 ? prev.count + 1 : 1;
+    giftComboRef.current = { key, count: combo, lastAt: now };
+
+    setActiveGiftFx({
+      id: `gfx-${now}-${combo}`,
+      sender,
+      icon,
+      label,
+      combo,
+    });
+    if (combo >= 2) {
+      soundFx.tone(620 + Math.min(combo, 10) * 55, 0.14, 'triangle');
+    } else {
+      soundFx.gift();
+    }
+    if (giftFxTimerRef.current !== null) {
+      window.clearTimeout(giftFxTimerRef.current);
+    }
+    giftFxTimerRef.current = window.setTimeout(() => {
+      setActiveGiftFx(null);
+      giftFxTimerRef.current = null;
+    }, 3000);
   }, []);
 
   const refreshConnectedPeerCount = useCallback(() => {
@@ -768,8 +804,10 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
     }
   }, []);
 
-  // 1. Initial REST Bootstrap & Live Catalog Sync
+  // 1. Initial REST Bootstrap & Live Catalog Sync (lite ecosystem payload + visibility-aware polling)
   const loadBootstrap = useCallback(async () => {
+    if (bootstrapInFlightRef.current) return;
+    bootstrapInFlightRef.current = true;
     try {
       const params = new URLSearchParams();
       if (effectiveUser?.userId) params.set('userId', effectiveUser.userId);
@@ -782,7 +820,7 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           credentials: 'include',
         }),
         fetch('/api/gaming/catalog').catch(() => null),
-        fetchEcosystemBootstrap(effectiveUser?.userId).catch(() => null),
+        fetchEcosystemBootstrap(effectiveUser?.userId, { lite: true }).catch(() => null),
       ]);
       const data = await bootRes.json();
       if (data?.success) {
@@ -817,19 +855,55 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
         }
       }
       if (ecoRes && ecoRes.success) {
-        setEcoBootstrap(ecoRes);
+        setEcoBootstrap((prev) =>
+          prev && ecoFullLoadedRef.current
+            ? { ...prev, playerStats: ecoRes.playerStats || prev.playerStats }
+            : ecoRes
+        );
       }
     } catch {
       // ignore offline
+    } finally {
+      bootstrapInFlightRef.current = false;
     }
   }, [effectiveUser?.userId, effectiveUser?.fullName, effectiveUser?.username]);
 
   useEffect(() => {
     if (!effectiveUser?.userId) return;
     loadBootstrap();
-    const timer = window.setInterval(loadBootstrap, 20000);
-    return () => window.clearInterval(timer);
+    const onVisibility = () => {
+      if (!document.hidden) void loadBootstrap();
+    };
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadBootstrap();
+    }, 45000);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [effectiveUser?.userId, effectiveUser?.gamerStats?.lastWeeklyClaimDate, loadBootstrap]);
+
+  // Lazy-load the full 186 KB ecosystem catalog only when an ecosystem modal is actually opened
+  useEffect(() => {
+    if (!ecoModal || !effectiveUser?.userId || ecoFullLoadedRef.current || ecoFullLoadingRef.current) return;
+    let active = true;
+    ecoFullLoadingRef.current = true;
+    fetchEcosystemBootstrap(effectiveUser.userId)
+      .then((fullRes) => {
+        if (active && fullRes?.success) {
+          ecoFullLoadedRef.current = true;
+          setEcoBootstrap(fullRes);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        ecoFullLoadingRef.current = false;
+      });
+    return () => {
+      active = false;
+    };
+  }, [ecoModal, effectiveUser?.userId]);
 
   useEffect(() => {
     if (viewMode !== 'rooms' || externalGames.length > 0) return;
@@ -928,15 +1002,14 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           } else if (event === 'coins:updated' && payload) {
             if (payload.progress) {
               syncProgressToUser(payload.progress);
-            } else if (Number(payload.amount || 0) > 0 && payload.coinType) {
-              const coinType = String(payload.coinType).toLowerCase();
+            } else if (Number(payload.amount || 0) > 0) {
               const amt = Number(payload.amount || 0);
               triggerRewardCelebration({
-                goldDelta: coinType === 'gold' ? amt : 0,
-                silverDelta: coinType === 'silver' ? amt : 0,
-                diamondDelta: coinType === 'diamond' ? amt : 0,
-                familyDelta: coinType === 'family' ? amt : 0,
-                sourceLabel: 'Instant Coins Transfer Credited!',
+                goldDelta: amt,
+                silverDelta: 0,
+                diamondDelta: 0,
+                familyDelta: 0,
+                sourceLabel: 'IOIS Coins Credited!',
                 variant: 'transfer',
               });
               void loadBootstrap();
@@ -1107,7 +1180,7 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
     return () => {
       disposed = true;
       setWsConnected(false);
-      lastHandledTargetRef.current = null;
+      lastWsJoinedTargetRef.current = null;
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       if (wsRef.current) {
         try {
@@ -1119,47 +1192,88 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
     };
   }, [effectiveUser?.userId, effectiveUser?.fullName, effectiveUser?.username, effectiveUser?.photoUrl, showToast, triggerGiftFx, createOrGetPeerConnection, stopVoicePipeline, triggerHubConfetti]);
 
-  // Apply deep-link room/game targets without tearing down the WebSocket
+  // Show a retry option only if entering an arena ever takes longer than 2.5s
   useEffect(() => {
-    if (!wsConnected || !initialRoomTarget) return;
-    const clean = initialRoomTarget.trim();
-    if (!clean || lastHandledTargetRef.current === clean) return;
-    lastHandledTargetRef.current = clean;
+    if (viewMode !== 'arena' || activeRoom) {
+      setArenaSlowLoad(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setArenaSlowLoad(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [viewMode, activeRoom, arenaRetryNonce]);
 
+  // Apply deep-link room/game targets immediately via REST without blocking on WebSocket handshake
+  useEffect(() => {
+    if (!initialRoomTarget) return;
+    const clean = initialRoomTarget.trim();
+    if (!clean) return;
+
+    const alreadyHandledRest = lastHandledTargetRef.current === clean;
     const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const wsOpen = Boolean(ws && ws.readyState === WebSocket.OPEN);
 
     if (clean === 'rooms') {
-      setViewMode('rooms');
-    } else if (clean.startsWith('modal:')) {
-      const modalKey = clean.slice('modal:'.length);
-      if (['vip', 'bag', 'titles', 'badges', 'family', 'church', 'my_home', 'gift_wall', 'gift_send'].includes(modalKey)) {
-        setEcoModal(modalKey as EcosystemModalKind);
-      } else if (modalKey === 'shop') {
-        setEcoModal('shop');
-      } else if (modalKey) {
-        setActiveModal(modalKey as PlayModalKind);
+      if (!alreadyHandledRest) {
+        lastHandledTargetRef.current = clean;
+        setViewMode('rooms');
       }
-    } else if (clean.startsWith('game:')) {
+      return;
+    }
+
+    if (clean.startsWith('modal:')) {
+      if (!alreadyHandledRest) {
+        lastHandledTargetRef.current = clean;
+        const modalKey = clean.slice('modal:'.length);
+        if (['vip', 'bag', 'titles', 'badges', 'family', 'church', 'my_home', 'gift_wall', 'gift_send'].includes(modalKey)) {
+          setEcoModal(modalKey as EcosystemModalKind);
+        } else if (modalKey === 'shop') {
+          setEcoModal('shop');
+        } else if (modalKey) {
+          setActiveModal(modalKey as PlayModalKind);
+        }
+      }
+      return;
+    }
+
+    if (clean.startsWith('game:')) {
       const rest = clean.slice('game:'.length);
       const [gIdRaw, rIdRaw] = rest.split('@');
       const gId = (gIdRaw || 'draw_guess') as PartyGameId;
       const rId = rIdRaw || 'club-official-voice';
+
       setSelectedGameId(gId);
       pendingLaunchGameRef.current = gId;
-      ws.send(JSON.stringify({ event: 'room:join', payload: { roomId: rId } }));
       setViewMode('arena');
-    } else {
-      const isRoomId = clean.startsWith('club-') || clean.startsWith('room-');
-      ws.send(
+      if (effectiveUser?.userId && (!alreadyHandledRest || arenaRetryNonce > 0)) {
+        lastHandledTargetRef.current = clean;
+        // Hydrate immediately over REST so the room never stalls behind WS handshake
+        void restJoinAndStart(rId, gId, { joinOnly: wsOpen && arenaRetryNonce === 0 });
+      }
+      if (wsOpen && lastWsJoinedTargetRef.current !== clean) {
+        lastWsJoinedTargetRef.current = clean;
+        ws!.send(JSON.stringify({ event: 'room:join', payload: { roomId: rId } }));
+      }
+      return;
+    }
+
+    const isRoomId = clean.startsWith('club-') || clean.startsWith('room-');
+    setViewMode('arena');
+    if (effectiveUser?.userId && (!alreadyHandledRest || arenaRetryNonce > 0)) {
+      lastHandledTargetRef.current = clean;
+      if (isRoomId) {
+        void restJoinAndStart(clean, undefined, { joinOnly: true });
+      }
+    }
+    if (wsOpen && lastWsJoinedTargetRef.current !== clean) {
+      lastWsJoinedTargetRef.current = clean;
+      ws!.send(
         JSON.stringify({
           event: 'room:join',
           payload: isRoomId ? { roomId: clean } : { inviteCode: clean.toUpperCase() },
         })
       );
-      setViewMode('arena');
     }
-  }, [initialRoomTarget, wsConnected]);
+  }, [initialRoomTarget, wsConnected, arenaRetryNonce, effectiveUser?.userId]);
 
   useEffect(() => {
     const onOpenPlayModal = (ev: Event) => {
@@ -1246,7 +1360,7 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
   }, []);
 
   const restJoinAndStart = useCallback(
-    async (roomId: string, gameToStart?: PartyGameId) => {
+    async (roomId: string, gameToStart?: PartyGameId, options?: { joinOnly?: boolean }) => {
       if (!effectiveUser?.userId) return;
       try {
         const joinRes = await fetch(`/api/gaming/rooms/${encodeURIComponent(roomId)}/join`, {
@@ -1263,8 +1377,9 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
         const joinData = await joinRes.json();
         if (joinData?.success && joinData.room) {
           setActiveRoom(joinData.room);
+          setArenaSlowLoad(false);
         }
-        if (gameToStart) {
+        if (gameToStart && !options?.joinOnly) {
           const startRes = await fetch(`/api/gaming/rooms/${encodeURIComponent(roomId)}/start-game`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
@@ -1278,6 +1393,7 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           const startData = await startRes.json();
           if (startData?.success && startData.room) {
             setActiveRoom(startData.room);
+            setArenaSlowLoad(false);
           }
         }
       } catch {
@@ -1378,10 +1494,14 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
       if (item.id !== 'party_club') {
         pendingLaunchGameRef.current = targetGame;
       }
+      // Always hydrate room immediately over REST while WS joins in parallel
+      void restJoinAndStart(
+        item.defaultRoomId,
+        item.id !== 'party_club' ? targetGame : undefined,
+        { joinOnly: isWsOpen }
+      );
       if (isWsOpen) {
         sendWsEvent('room:join', { roomId: item.defaultRoomId });
-      } else {
-        restJoinAndStart(item.defaultRoomId, item.id !== 'party_club' ? targetGame : undefined);
       }
     } else if (item.id !== 'party_club') {
       if (activeRoom.gameState?.activeGame !== targetGame || activeRoom.gameState?.status === 'idle') {
@@ -1395,11 +1515,14 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
       onOpenFreeRegister();
       return;
     }
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
+    const isWsOpen = wsRef.current?.readyState === WebSocket.OPEN;
+    if (roomId) {
+      // Immediate REST hydration so room opens instantaneously even if WS lags
+      void restJoinAndStart(roomId, undefined, { joinOnly: true });
+    }
+    if (isWsOpen) {
       sendWsEvent('room:join', { roomId, inviteCode });
-    } else if (roomId) {
-      restJoinAndStart(roomId);
-    } else {
+    } else if (!roomId) {
       sendWsEvent('room:join', { roomId, inviteCode });
     }
     setViewMode('arena');
@@ -2050,30 +2173,8 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                   deltaClassName="text-amber-300"
                 />
               </span>
-              <span className="hidden md:inline-flex items-center gap-1 pl-1.5 ml-0.5 border-l border-white/15 text-[10px] font-black">
-                <IoisCoin3D variant="silver" size={14} />
-                <span className="text-slate-200">
-                  <AnimatedCounterTicker
-                    value={playerStats?.silverCoins ?? 0}
-                    coinTier="silver"
-                    burstAnchorRef={arenaWalletRef}
-                    isReady={Boolean(playerStats)}
-                    deltaClassName="text-slate-200"
-                  />
-                </span>
-                <IoisCoin3D variant="diamond" size={14} />
-                <span className="text-cyan-300">
-                  <AnimatedCounterTicker
-                    value={playerStats?.diamondCoins ?? 0}
-                    coinTier="diamond"
-                    burstAnchorRef={arenaWalletRef}
-                    isReady={Boolean(playerStats)}
-                    deltaClassName="text-cyan-300"
-                  />
-                </span>
-              </span>
-              <span className="hidden sm:inline md:hidden text-[10px] font-black text-amber-200/80">
-                IOIS
+              <span className="hidden sm:inline text-[10px] font-black text-amber-200/85">
+                IOIS Coins
               </span>
               <button
                 type="button"
@@ -2294,13 +2395,36 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           </div>
 
           {!activeRoom ? (
-            <div className="rounded-3xl border border-indigo-500/30 bg-slate-950/90 p-10 text-center space-y-2">
+            <div className="rounded-3xl border border-indigo-500/30 bg-slate-950/90 p-8 text-center space-y-3">
+              <div className="mx-auto h-9 w-9 rounded-full border-2 border-amber-400/30 border-t-amber-300 animate-spin" />
               <div className="text-sm font-black text-amber-300">
-                ⚡ लाइव गेम रूम से जुड़ रहे हैं...
+                Opening game room...
               </div>
-              <p className="text-xs text-slate-300">
-                रियल-टाइम WebSocket सर्वर से कक्ष डेटा लोड हो रहा है।
+              <p className="text-xs text-slate-400">
+                Connecting fast — almost ready.
               </p>
+              {arenaSlowLoad && (
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArenaSlowLoad(false);
+                      setArenaRetryNonce((n) => n + 1);
+                      void restJoinAndStart('club-official-voice', selectedGameId);
+                    }}
+                    className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-slate-950 cursor-pointer hover:bg-amber-300 transition"
+                  >
+                    Retry Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('rooms')}
+                    className="rounded-xl border border-white/15 bg-slate-900 px-4 py-2 text-xs font-bold text-slate-200 cursor-pointer hover:bg-slate-800 transition"
+                  >
+                    Browse Rooms
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -2325,6 +2449,9 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                   onTakeSeat={handleTakeSeat}
                   onLeaveSeat={handleLeaveSeat}
                   onSpeakGameGuide={(gid) => void speakGameGuide(gid)}
+                  playerCoins={playerStats?.coins ?? effectiveUser.gamerStats?.coins ?? 0}
+                  playerXp={playerStats?.xp ?? effectiveUser.gamerStats?.xp ?? 0}
+                  playerWinStreak={playerStats?.wins ?? effectiveUser.gamerStats?.wins ?? 0}
                 />
               </div>
 

@@ -78,7 +78,7 @@ export const GamingJoinPopupModal: React.FC<GamingJoinPopupModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  // Debounced live username check
+  // Debounced live username check (snappy 180ms + stale-response guard)
   useEffect(() => {
     if (!isOpen || tab !== 'register') return;
     const cleaned = username.trim().toLowerCase().replace(/^@/, '');
@@ -92,9 +92,11 @@ export const GamingJoinPopupModal: React.FC<GamingJoinPopupModalProps> = ({
       setUsernameMsg('कम से कम 3 अक्षर का यूजरनेम लिखें');
       return;
     }
+    let cancelled = false;
     setUsernameState('checking');
     const timer = setTimeout(() => {
       void checkUsernameAvailableAsync(cleaned).then((res) => {
+        if (cancelled) return;
         if (res.available) {
           setUsernameState('available');
           setUsernameMsg(`@${res.cleanUsername} उपलब्ध है`);
@@ -103,8 +105,11 @@ export const GamingJoinPopupModal: React.FC<GamingJoinPopupModalProps> = ({
           setUsernameMsg(res.error || 'यह यूजरनेम पहले से उपयोग में है');
         }
       });
-    }, 350);
-    return () => clearTimeout(timer);
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [username, isOpen, tab]);
 
   if (!isOpen) return null;

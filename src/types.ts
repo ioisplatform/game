@@ -140,6 +140,7 @@ export interface GamerProgress {
   silverCoins?: number;
   diamondCoins?: number;
   familyCoins?: number;
+  charms?: number;
   wins: number;
   gamesPlayed: number;
   voiceMinutes: number;

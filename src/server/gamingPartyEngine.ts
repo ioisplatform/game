@@ -62,6 +62,19 @@ export interface RelationshipRecord {
   since?: string;
 }
 
+export interface BffInviteRecord {
+  id: string;
+  fromUserId: string;
+  fromName: string;
+  fromPhotoUrl?: string;
+  toUserId: string;
+  toName: string;
+  toPhotoUrl?: string;
+  tag: RelationshipTag;
+  status: "pending" | "accepted" | "rejected";
+  createdAt: string;
+}
+
 export interface ReceivedGiftRecord {
   id: string;
   giftId: string;
@@ -86,6 +99,15 @@ export interface SentGiftRecord {
   sentAt: string;
 }
 
+export interface MomentCommentData {
+  id: string;
+  userId: string;
+  fullName: string;
+  photoUrl?: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface MomentPostData {
   id: string;
   userId: string;
@@ -94,6 +116,8 @@ export interface MomentPostData {
   imageUrl?: string;
   themeColor?: string;
   likes: number;
+  likedBy?: string[];
+  comments?: MomentCommentData[];
   createdAt: string;
 }
 
@@ -134,6 +158,8 @@ export interface GamerProgressData {
   giftsReceived?: ReceivedGiftRecord[];
   giftsSent?: SentGiftRecord[];
   relationships?: Record<string, RelationshipRecord>;
+  pendingBffInvites?: BffInviteRecord[];
+  starterMissionsClaimed?: string[];
   gender?: "female" | "male";
   ageGroup?: string;
   voicePreset?: "Zephyr" | "Kore" | "Puck";
@@ -876,9 +902,15 @@ export function initGamingAndPartyEngine(
     if (!rec.relationships || typeof rec.relationships !== "object") rec.relationships = {};
     if (typeof rec.tokens !== "number" || !Number.isFinite(rec.tokens)) rec.tokens = 25;
     if (typeof rec.charms !== "number" || !Number.isFinite(rec.charms)) rec.charms = 0;
-    if (typeof rec.silverCoins !== "number" || !Number.isFinite(rec.silverCoins)) rec.silverCoins = 250;
-    if (typeof rec.diamondCoins !== "number" || !Number.isFinite(rec.diamondCoins)) rec.diamondCoins = 25;
-    if (typeof rec.familyCoins !== "number" || !Number.isFinite(rec.familyCoins)) rec.familyCoins = 0;
+    const legacySilver = typeof rec.silverCoins === "number" && Number.isFinite(rec.silverCoins) ? Math.max(0, Math.round(rec.silverCoins)) : 0;
+    const legacyDiamond = typeof rec.diamondCoins === "number" && Number.isFinite(rec.diamondCoins) ? Math.max(0, Math.round(rec.diamondCoins)) : 0;
+    const legacyFamily = typeof rec.familyCoins === "number" && Number.isFinite(rec.familyCoins) ? Math.max(0, Math.round(rec.familyCoins)) : 0;
+    if (legacySilver > 0 || legacyDiamond > 0 || legacyFamily > 0) {
+      rec.coins = Math.max(0, Math.round(Number(rec.coins || 0)) + legacySilver + legacyDiamond * 10 + legacyFamily);
+    }
+    rec.silverCoins = 0;
+    rec.diamondCoins = 0;
+    rec.familyCoins = 0;
     if (!rec.avatarPreset) rec.avatarPreset = defaultPresetForId(rec.userId);
   };
 
@@ -989,7 +1021,7 @@ export function initGamingAndPartyEngine(
         if (!u?.userId) continue;
         const uid = String(u.userId).toUpperCase();
         if (!progressMap.has(uid)) {
-          const baseXp = Number(u.gamerStats?.xp ?? 50);
+          const baseXp = Number(u.gamerStats?.xp ?? 0);
           const level = calculateLevelFromXp(baseXp);
           const rec: GamerProgressData = {
             userId: uid,
@@ -1000,10 +1032,14 @@ export function initGamingAndPartyEngine(
             xp: baseXp,
             level,
             rankTitle: getRankTitle(level),
-            coins: Number(u.gamerStats?.coins ?? 0),
-            silverCoins: Number(u.gamerStats?.silverCoins ?? 250),
-            diamondCoins: Number(u.gamerStats?.diamondCoins ?? 25),
-            familyCoins: Number(u.gamerStats?.familyCoins ?? 0),
+            coins:
+              Number(u.gamerStats?.coins ?? 0) +
+              Number(u.gamerStats?.silverCoins ?? 0) +
+              Number(u.gamerStats?.diamondCoins ?? 0) * 10 +
+              Number(u.gamerStats?.familyCoins ?? 0),
+            silverCoins: 0,
+            diamondCoins: 0,
+            familyCoins: 0,
             tokens: Number(u.gamerStats?.tokens ?? 25),
             charms: Number(u.gamerStats?.charms ?? 0),
             wins: Number(u.gamerStats?.wins ?? 0),
@@ -1039,19 +1075,37 @@ export function initGamingAndPartyEngine(
   };
 
   let saveTimer: NodeJS.Timeout | null = null;
+  let progressWriteInFlight = false;
+  let progressWritePending = false;
+  const flushProgressAsync = async () => {
+    if (progressWriteInFlight) {
+      progressWritePending = true;
+      return;
+    }
+    progressWriteInFlight = true;
+    try {
+      const obj: Record<string, GamerProgressData> = {};
+      for (const [k, v] of progressMap.entries()) {
+        obj[k] = v;
+      }
+      const tmpPath = `${PROGRESS_FILE}.tmp.${process.pid}.${Date.now()}`;
+      await fs.promises.writeFile(tmpPath, JSON.stringify(obj), "utf-8");
+      await fs.promises.rename(tmpPath, PROGRESS_FILE);
+    } catch (e) {
+      console.warn("[Gaming] save error:", e);
+    } finally {
+      progressWriteInFlight = false;
+      if (progressWritePending) {
+        progressWritePending = false;
+        saveProgressToDisk();
+      }
+    }
+  };
   const saveProgressToDisk = () => {
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
       saveTimer = null;
-      try {
-        const obj: Record<string, GamerProgressData> = {};
-        for (const [k, v] of progressMap.entries()) {
-          obj[k] = v;
-        }
-        fs.writeFileSync(PROGRESS_FILE, JSON.stringify(obj, null, 2), "utf-8");
-      } catch (e) {
-        console.warn("[Gaming] save error:", e);
-      }
+      void flushProgressAsync();
     }, 350);
   };
 
@@ -1071,7 +1125,7 @@ export function initGamingAndPartyEngine(
     if (!existing) {
       const baseXp = compSeed
         ? Math.max(compSeed.xp, Number(userRec?.gamerStats?.xp ?? 0))
-        : Number(userRec?.gamerStats?.xp ?? 50);
+        : Number(userRec?.gamerStats?.xp ?? 0);
       const lvl = calculateLevelFromXp(baseXp);
       existing = {
         userId: uid,
@@ -1084,10 +1138,16 @@ export function initGamingAndPartyEngine(
         xp: baseXp,
         level: lvl,
         rankTitle: getRankTitle(lvl),
-        coins: compSeed ? Math.max(compSeed.coins, Number(userRec?.gamerStats?.coins ?? 0)) : Number(userRec?.gamerStats?.coins ?? 0),
-        silverCoins: Number(userRec?.gamerStats?.silverCoins ?? 250),
-        diamondCoins: Number(userRec?.gamerStats?.diamondCoins ?? 25),
-        familyCoins: Number(userRec?.gamerStats?.familyCoins ?? 0),
+        coins:
+          (compSeed
+            ? Math.max(compSeed.coins, Number(userRec?.gamerStats?.coins ?? 0))
+            : Number(userRec?.gamerStats?.coins ?? 0)) +
+          Number(userRec?.gamerStats?.silverCoins ?? 0) +
+          Number(userRec?.gamerStats?.diamondCoins ?? 0) * 10 +
+          Number(userRec?.gamerStats?.familyCoins ?? 0),
+        silverCoins: 0,
+        diamondCoins: 0,
+        familyCoins: 0,
         tokens: compSeed ? Math.max(compSeed.tokens, Number(userRec?.gamerStats?.tokens ?? 0)) : Number(userRec?.gamerStats?.tokens ?? 25),
         charms: compSeed ? Math.max(compSeed.charms, Number(userRec?.gamerStats?.charms ?? 0)) : Number(userRec?.gamerStats?.charms ?? 0),
         wins: compSeed ? Math.max(compSeed.wins, Number(userRec?.gamerStats?.wins ?? 0)) : Number(userRec?.gamerStats?.wins ?? 0),
@@ -1188,10 +1248,15 @@ export function initGamingAndPartyEngine(
     const prevLevel = record.level;
 
     record.xp = Math.max(0, record.xp + Math.round(opts.xpDelta || 0));
-    record.coins = Math.max(0, record.coins + Math.round(opts.coinsDelta || 0));
-    record.silverCoins = Math.max(0, (record.silverCoins || 0) + Math.round(opts.silverCoinsDelta || 0));
-    record.diamondCoins = Math.max(0, (record.diamondCoins || 0) + Math.round(opts.diamondCoinsDelta || 0));
-    record.familyCoins = Math.max(0, (record.familyCoins || 0) + Math.round(opts.familyCoinsDelta || 0));
+    const unifiedCoinDelta =
+      Math.round(opts.coinsDelta || 0) +
+      Math.round(opts.silverCoinsDelta || 0) +
+      Math.round(opts.diamondCoinsDelta || 0) * 10 +
+      Math.round(opts.familyCoinsDelta || 0);
+    record.coins = Math.max(0, record.coins + unifiedCoinDelta);
+    record.silverCoins = 0;
+    record.diamondCoins = 0;
+    record.familyCoins = 0;
     record.tokens = Math.max(0, (record.tokens || 0) + Math.round(opts.tokensDelta || 0));
     record.charms = Math.max(0, (record.charms || 0) + Math.round(opts.charmsDelta || 0));
     if (opts.isWin) {
@@ -1367,6 +1432,84 @@ export function initGamingAndPartyEngine(
     ];
   };
 
+  const buildStarterMissionsForPlayer = (rec: GamerProgressData) => {
+    const claimed = new Set(rec.starterMissionsClaimed || []);
+    const hasCheckIn = Boolean(rec.lastCheckInDate || (rec.streakDays || 0) > 0);
+    const hasProfile = Boolean((rec.signature && rec.signature.trim()) || (rec.bio && rec.bio.trim()));
+    const hasPlayed = (rec.gamesPlayed || 0) >= 1;
+    const hasBffOrInvite =
+      Object.keys(rec.relationships || {}).length > 0 ||
+      (rec.pendingBffInvites || []).some((inv) => inv.status === "pending");
+    const hasGift = (rec.giftsSent?.length || 0) > 0 || (rec.taskProgress?.giftsSentToday || 0) > 0;
+    return [
+      {
+        id: "starter_checkin",
+        title: "First Daily Check-In",
+        description: "Claim your first daily streak reward",
+        rewardCoins: 50,
+        rewardXp: 40,
+        rewardCharms: 5,
+        completed: hasCheckIn,
+        claimed: claimed.has("starter_checkin"),
+        progressLabel: hasCheckIn ? "1/1" : "0/1",
+        icon: "🔥",
+        actionType: "checkin" as const,
+      },
+      {
+        id: "starter_profile",
+        title: "Write Your Signature",
+        description: "Add a short bio or signature on your profile",
+        rewardCoins: 40,
+        rewardXp: 35,
+        rewardCharms: 10,
+        completed: hasProfile,
+        claimed: claimed.has("starter_profile"),
+        progressLabel: hasProfile ? "1/1" : "0/1",
+        icon: "✍️",
+        actionType: "profile" as const,
+      },
+      {
+        id: "starter_play",
+        title: "Play Your First Game",
+        description: "Join any live room or complete 1 game round",
+        rewardCoins: 60,
+        rewardXp: 50,
+        rewardCharms: 8,
+        completed: hasPlayed,
+        claimed: claimed.has("starter_play"),
+        progressLabel: hasPlayed ? "1/1" : "0/1",
+        icon: "🎮",
+        actionType: "play" as const,
+      },
+      {
+        id: "starter_bff",
+        title: "Invite a BFF",
+        description: "Send or accept a BFF slot bond invite",
+        rewardCoins: 60,
+        rewardXp: 50,
+        rewardCharms: 15,
+        completed: hasBffOrInvite,
+        claimed: claimed.has("starter_bff"),
+        progressLabel: hasBffOrInvite ? "1/1" : "0/1",
+        icon: "💞",
+        actionType: "bff" as const,
+      },
+      {
+        id: "starter_gift",
+        title: "Send a First Gift",
+        description: "Send any gift to boost Charm points",
+        rewardCoins: 50,
+        rewardXp: 40,
+        rewardCharms: 20,
+        completed: hasGift,
+        claimed: claimed.has("starter_gift"),
+        progressLabel: hasGift ? "1/1" : "0/1",
+        icon: "🎁",
+        actionType: "gift" as const,
+      },
+    ];
+  };
+
   const buildMilestonesForPlayer = (
     rec: GamerProgressData,
     precomputedTasks?: ReturnType<typeof buildTasksForPlayer>
@@ -1408,40 +1551,44 @@ export function initGamingAndPartyEngine(
     return Array.from(counts.values()).sort((a, b) => b.count - a.count);
   };
 
-  const formatLeaderboardEntry = (item: GamerProgressData, idx: number) => ({
-    rank: idx + 1,
-    userId: item.userId,
-    luckyId: item.luckyId,
-    fullName: item.fullName,
-    username: item.username,
-    photoUrl: item.photoUrl,
-    country: item.country || "India",
-    signature: item.signature || item.bio || "",
-    activeTitle: item.activeTitle || "",
-    priceTagFlowers: Number(item.priceTagFlowers || 0),
-    friendRequiresGift: Boolean(item.friendRequiresGift),
-    profileStyle: item.profileStyle || "show_second",
-    xp: item.xp,
-    level: item.level,
-    rankTitle: item.rankTitle,
-    wins: item.wins,
-    charms: item.charms || 0,
-    tokens: item.tokens || 0,
-    accountType: item.accountType,
-    avatarPreset: item.avatarPreset,
-    bio: item.bio,
-    partnerName: item.partnerName,
-    partnerDays: item.partnerDays || 0,
-    giftsCount: item.giftsReceived?.length || 0,
-    giftsSummary: summarizeGifts(item.giftsReceived),
-    moments: Array.isArray(item.moments) ? item.moments.slice(0, 6) : [],
-    badges: Array.isArray(item.badges) ? item.badges : [],
-    gender: item.gender,
-    ageGroup: item.ageGroup,
-    voicePreset: item.voicePreset,
-    isCompanion: Boolean(item.isCompanion),
-    online: Boolean(item.isCompanion) || (userSockets.get(item.userId)?.size || 0) > 0,
-  });
+  const formatLeaderboardEntry = (item: GamerProgressData, idx: number) => {
+    const rawPhoto = item.photoUrl || "";
+    const safePhoto =
+      rawPhoto.startsWith("data:") && rawPhoto.length > 4096 ? "" : rawPhoto;
+    return {
+      rank: idx + 1,
+      userId: item.userId,
+      luckyId: item.luckyId,
+      fullName: item.fullName,
+      username: item.username,
+      photoUrl: safePhoto,
+      hasPhoto: Boolean(rawPhoto),
+      country: item.country || "India",
+      signature: item.signature || item.bio || "",
+      activeTitle: item.activeTitle || "",
+      priceTagFlowers: Number(item.priceTagFlowers || 0),
+      friendRequiresGift: Boolean(item.friendRequiresGift),
+      profileStyle: item.profileStyle || "show_second",
+      xp: item.xp,
+      level: item.level,
+      rankTitle: item.rankTitle,
+      wins: item.wins,
+      charms: item.charms || 0,
+      tokens: item.tokens || 0,
+      accountType: item.accountType,
+      avatarPreset: item.avatarPreset,
+      bio: item.bio,
+      partnerName: item.partnerName,
+      partnerDays: item.partnerDays || 0,
+      giftsCount: item.giftsReceived?.length || 0,
+      badges: Array.isArray(item.badges) ? item.badges.slice(0, 8) : [],
+      gender: item.gender,
+      ageGroup: item.ageGroup,
+      voicePreset: item.voicePreset,
+      isCompanion: Boolean(item.isCompanion),
+      online: Boolean(item.isCompanion) || (userSockets.get(item.userId)?.size || 0) > 0,
+    };
+  };
 
   const getLeaderboard = (limitCount = 30, category = "popularity") => {
     const users = hooks.loadUsers();
@@ -3336,9 +3483,26 @@ export function initGamingAndPartyEngine(
 
         const senderRec = ensurePlayerProgress(uid);
         ensureDailyTaskBag(senderRec);
-        let receiverName = room.hostName;
-        const canCreditReceiver = Boolean(targetUid && targetUid !== uid && targetUid !== "SYSTEM" && !targetUid.startsWith("BOT_"));
-        if (canCreditReceiver) {
+        const isSelfGift = targetUid === uid;
+        let receiverName = isSelfGift ? senderRec.fullName : room.hostName;
+        const canCreditOtherReceiver = Boolean(
+          targetUid && !isSelfGift && targetUid !== "SYSTEM" && !targetUid.startsWith("BOT_")
+        );
+
+        if (isSelfGift) {
+          senderRec.giftsReceived!.unshift({
+            id: `g_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
+            giftId: giftKey,
+            giftLabel: gift.label,
+            giftIcon: gift.icon,
+            fromUserId: uid,
+            fromName: senderRec.fullName,
+            costCoins: gift.costCoins,
+            charmsDelta: charmsAwarded,
+            sentAt: new Date().toISOString(),
+          });
+          senderRec.giftsReceived = senderRec.giftsReceived!.slice(0, 40);
+        } else if (canCreditOtherReceiver) {
           const recProg = ensurePlayerProgress(targetUid);
           receiverName = recProg.fullName;
           ensureDailyTaskBag(recProg);
@@ -3367,7 +3531,7 @@ export function initGamingAndPartyEngine(
           giftId: giftKey,
           giftLabel: gift.label,
           giftIcon: gift.icon,
-          toUserId: canCreditReceiver ? targetUid : "SYSTEM",
+          toUserId: isSelfGift ? uid : canCreditOtherReceiver ? targetUid : "SYSTEM",
           toName: receiverName,
           costCoins: gift.costCoins,
           charmsAwarded,
@@ -3376,9 +3540,11 @@ export function initGamingAndPartyEngine(
         senderRec.giftsSent = senderRec.giftsSent!.slice(0, 40);
 
         const senderRes = awardPlayerProgress(uid, {
-          xpDelta: 15,
+          xpDelta: isSelfGift ? Math.max(15, Math.round(gift.receiverXp * 0.5)) : 15,
           coinsDelta: -gift.costCoins,
-          charmsDelta: Math.max(2, Math.round(gift.costCoins * 0.25)),
+          charmsDelta: isSelfGift
+            ? charmsAwarded
+            : Math.max(2, Math.round(gift.costCoins * 0.25)),
           giftSent: true,
         });
         broadcastPlayerGrowth(uid, senderRes.leveledUp);
@@ -3397,7 +3563,9 @@ export function initGamingAndPartyEngine(
           username: prog.username,
           photoUrl: prog.photoUrl,
           level: senderRes.progress.level,
-          text: `${prog.fullName} ने ${receiverName} को ${gift.icon} ${gift.label} भेजा! (+${charmsAwarded} Charms)`,
+          text: isSelfGift
+            ? `${prog.fullName} ने खुद को ${gift.icon} ${gift.label} Self-Gift भेजा! (+${charmsAwarded} Charms)`
+            : `${prog.fullName} ने ${receiverName} को ${gift.icon} ${gift.label} भेजा! (+${charmsAwarded} Charms)`,
           type: "gift",
           giftIcon: gift.icon,
           giftLabel: gift.label,
@@ -3405,7 +3573,7 @@ export function initGamingAndPartyEngine(
           createdAt: new Date().toISOString(),
         });
 
-        if (canCreditReceiver && COMPANION_ID_SET.has(targetUid)) {
+        if (canCreditOtherReceiver && COMPANION_ID_SET.has(targetUid)) {
           triggerCompanionVoiceAndChat(
             room,
             targetUid,
@@ -5601,6 +5769,7 @@ export function initGamingAndPartyEngine(
 
   app.get("/api/gaming/bootstrap", (req: Request, res: Response) => {
     const uid = String(req.query.userId || "").trim().toUpperCase();
+    const isLite = String(req.query.lite || "") === "1";
     const fullName = String(req.query.fullName || "").trim();
     const username = String(req.query.username || "").trim();
     const playerStats = uid
@@ -5614,13 +5783,14 @@ export function initGamingAndPartyEngine(
       isAuthorized && playerStats ? buildMilestonesForPlayer(playerStats, bootTasks) : [];
     return res.json({
       success: true,
-      leaderboard: getLeaderboard(30),
+      leaderboard: isLite ? [] : getLeaderboard(30),
       rooms: Array.from(rooms.values())
         .filter((r) => !r.isPrivate)
         .map(serializeRoomSummary),
       playerStats: safePlayerStats,
       tasks: bootTasks,
       milestones: bootMilestones,
+      starterMissions: isAuthorized && playerStats ? buildStarterMissionsForPlayer(playerStats) : [],
       missionResetAt: getNextISTMidnightIso(),
       canDailyCheckIn: isAuthorized && playerStats ? playerStats.lastCheckInDate !== today : false,
       canDailySpin: isAuthorized && playerStats ? playerStats.lastSpinDate !== today : false,
@@ -5638,11 +5808,23 @@ export function initGamingAndPartyEngine(
       activeByGame[gid].activePlayers += r.participants.size;
       activeByGame[gid].liveRooms += 1;
     }
+    const quickJoinRooms = [...publicRooms]
+      .sort((a, b) => b.participants.size - a.participants.size)
+      .slice(0, 4)
+      .map((r) => ({
+        roomId: r.roomId,
+        name: r.name,
+        activeGame: (r.gameState.activeGame || "party_club") as string,
+        participantsCount: r.participants.size,
+        hostName: r.hostName,
+        category: r.category,
+      }));
     return res.json({
       success: true,
       totalLivePlayers,
       totalRooms: publicRooms.length,
       activeByGame,
+      quickJoinRooms,
     });
   });
 
@@ -6018,13 +6200,19 @@ export function initGamingAndPartyEngine(
       });
     }
 
-    record.streakDays = (record.streakDays || 0) + 1;
+    const yesterday = getYesterdayISTDateStr();
+    const isConsecutive = record.lastCheckInDate === yesterday;
+    const streakReset = Boolean(record.lastCheckInDate && !isConsecutive);
+    record.streakDays = isConsecutive ? (record.streakDays || 0) + 1 : 1;
     record.lastCheckInDate = today;
-    const bonusCoins = Math.min(120, 25 + record.streakDays * 10);
-    const bonusXp = 45;
+    const cycleDay = ((record.streakDays - 1) % 7) + 1;
+    const bonusCoins = Math.min(140, 25 + cycleDay * 15);
+    const bonusXp = 45 + (cycleDay === 7 ? 55 : 0);
+    const bonusCharms = cycleDay === 7 ? 20 : 5;
     const updated = awardPlayerProgress(uid, {
       xpDelta: bonusXp,
       coinsDelta: bonusCoins,
+      charmsDelta: bonusCharms,
       badge: record.streakDays >= 3 ? "streak_3_days" : undefined,
     });
 
@@ -6032,16 +6220,75 @@ export function initGamingAndPartyEngine(
     broadcastLeaderboard();
 
     const checkinTasks = buildTasksForPlayer(updated.progress);
+    const nextCycleDay = (cycleDay % 7) + 1;
     return res.json({
       success: true,
       bonusXp,
       bonusCoins,
+      bonusCharms,
+      streakReset,
+      streakDays: updated.progress.streakDays,
+      nextStreakBonusCoins: Math.min(140, 25 + nextCycleDay * 15),
       leveledUp: updated.leveledUp,
       progress: updated.progress,
       tasks: checkinTasks,
       milestones: buildMilestonesForPlayer(updated.progress, checkinTasks),
+      starterMissions: buildStarterMissionsForPlayer(updated.progress),
       missionResetAt: getNextISTMidnightIso(),
       leaderboard: getLeaderboard(25),
+    });
+  });
+
+  app.get("/api/gaming/starter-missions/:userId", (req: Request, res: Response) => {
+    const uid = String(req.params.userId || "").trim().toUpperCase();
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    }
+    const rec = ensurePlayerProgress(uid);
+    return res.json({
+      success: true,
+      starterMissions: buildStarterMissionsForPlayer(rec),
+      streakDays: rec.streakDays || 0,
+      checkedInToday: rec.lastCheckInDate === getTodayISTDateStr(),
+    });
+  });
+
+  app.post("/api/gaming/starter-missions/claim", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    const missionId = String(req.body?.missionId || "").trim();
+    if (!uid || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "लॉगिन आवश्यक है।" });
+    }
+    const rec = ensurePlayerProgress(uid);
+    const missions = buildStarterMissionsForPlayer(rec);
+    const target = missions.find((m) => m.id === missionId);
+    if (!target) {
+      return res.status(404).json({ success: false, error: "मिशन नहीं मिला।" });
+    }
+    if (!target.completed) {
+      return res.status(400).json({ success: false, error: "यह मिशन अभी पूरा नहीं हुआ है।" });
+    }
+    if (target.claimed) {
+      return res.status(409).json({ success: false, error: "यह इनाम पहले ही क्लेम किया जा चुका है।" });
+    }
+    rec.starterMissionsClaimed = Array.from(new Set([...(rec.starterMissionsClaimed || []), missionId]));
+    const updated = awardPlayerProgress(uid, {
+      coinsDelta: target.rewardCoins,
+      xpDelta: target.rewardXp,
+      charmsDelta: target.rewardCharms,
+    });
+    saveProgressToDisk();
+    broadcastPlayerGrowth(uid, updated.leveledUp);
+    broadcastLeaderboard();
+    return res.json({
+      success: true,
+      claimedMissionId: missionId,
+      bonusCoins: target.rewardCoins,
+      bonusXp: target.rewardXp,
+      bonusCharms: target.rewardCharms,
+      leveledUp: updated.leveledUp,
+      progress: updated.progress,
+      starterMissions: buildStarterMissionsForPlayer(updated.progress),
     });
   });
 
@@ -6361,13 +6608,24 @@ export function initGamingAndPartyEngine(
     }
     let safeImg = "";
     if (rawImageUrl) {
-      const valid = hooks.isSafeImageUrl
-        ? hooks.isSafeImageUrl(rawImageUrl)
-        : rawImageUrl.startsWith("https://") || rawImageUrl.startsWith("data:image/");
-      if (!valid) {
-        return res.status(400).json({ success: false, error: "अमान्य इमेज URL।" });
+      if (rawImageUrl.startsWith("data:image/")) {
+        const allowedDataPrefix = /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(rawImageUrl);
+        if (!allowedDataPrefix || rawImageUrl.length > 520_000) {
+          return res.status(400).json({
+            success: false,
+            error: "फोटो साइज़ बहुत बड़ा है या फॉर्मेट अमान्य है (JPG/PNG/WebP चुनें)।",
+          });
+        }
+        safeImg = rawImageUrl;
+      } else {
+        const valid = hooks.isSafeImageUrl
+          ? hooks.isSafeImageUrl(rawImageUrl)
+          : rawImageUrl.startsWith("https://");
+        if (!valid) {
+          return res.status(400).json({ success: false, error: "अमान्य इमेज URL।" });
+        }
+        safeImg = rawImageUrl;
       }
-      safeImg = rawImageUrl;
     }
 
     const rec = ensurePlayerProgress(uid);
@@ -6379,6 +6637,8 @@ export function initGamingAndPartyEngine(
       ...(safeImg ? { imageUrl: safeImg } : {}),
       ...(themeColor ? { themeColor } : {}),
       likes: 0,
+      likedBy: [],
+      comments: [],
       createdAt: new Date().toISOString(),
     };
     rec.moments = [post, ...(Array.isArray(rec.moments) ? rec.moments : [])].slice(0, 24);
@@ -6388,6 +6648,96 @@ export function initGamingAndPartyEngine(
     broadcastPlayerGrowth(uid, false);
     broadcastLeaderboard();
     return res.status(201).json({ success: true, moment: post, moments: rec.moments, progress: rec });
+  });
+
+  app.post("/api/gaming/moments/like", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    const ownerUid = String(req.body?.ownerUserId || "").trim().toUpperCase();
+    const momentId = String(req.body?.momentId || "").trim();
+    if (!uid || !ownerUid || !momentId || !canActForUser(req, uid)) {
+      return res.status(400).json({ success: false, error: "अमान्य अनुरोध।" });
+    }
+    const owner = ensurePlayerProgress(ownerUid);
+    const actor = ensurePlayerProgress(uid);
+    const list = Array.isArray(owner.moments) ? owner.moments : [];
+    const target = list.find((m) => m.id === momentId);
+    if (!target) {
+      return res.status(404).json({ success: false, error: "मोमेंट नहीं मिला।" });
+    }
+    const likedBy = Array.isArray(target.likedBy) ? [...target.likedBy] : [];
+    const idx = likedBy.indexOf(uid);
+    let liked = false;
+    if (idx >= 0) {
+      likedBy.splice(idx, 1);
+      target.likes = Math.max(0, (target.likes || 1) - 1);
+    } else {
+      likedBy.push(uid);
+      target.likes = Math.max(likedBy.length, (target.likes || 0) + 1);
+      liked = true;
+    }
+    target.likedBy = likedBy;
+    owner.updatedAt = new Date().toISOString();
+    progressMap.set(ownerUid, owner);
+    saveProgressToDisk();
+    if (liked && ownerUid !== uid) {
+      sendToUser(ownerUid, "social:moment_like", {
+        momentId,
+        byUserId: uid,
+        byName: actor.fullName,
+      });
+    }
+    return res.json({ success: true, liked, moment: target, moments: list });
+  });
+
+  app.post("/api/gaming/moments/comment", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    const ownerUid = String(req.body?.ownerUserId || "").trim().toUpperCase();
+    const momentId = String(req.body?.momentId || "").trim();
+    const text = String(req.body?.text || "").trim().slice(0, 240);
+    if (!uid || !ownerUid || !momentId || !text || !canActForUser(req, uid)) {
+      return res.status(400).json({ success: false, error: "कमेंट लिखें और लॉगिन करें।" });
+    }
+    const owner = ensurePlayerProgress(ownerUid);
+    const actor = ensurePlayerProgress(uid);
+    const list = Array.isArray(owner.moments) ? owner.moments : [];
+    const target = list.find((m) => m.id === momentId);
+    if (!target) {
+      return res.status(404).json({ success: false, error: "मोमेंट नहीं मिला।" });
+    }
+    const comment: MomentCommentData = {
+      id: `mc_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+      userId: uid,
+      fullName: actor.fullName,
+      ...(actor.photoUrl ? { photoUrl: actor.photoUrl } : {}),
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    target.comments = [...(Array.isArray(target.comments) ? target.comments : []), comment].slice(-50);
+    owner.updatedAt = new Date().toISOString();
+    progressMap.set(ownerUid, owner);
+    saveProgressToDisk();
+    if (ownerUid !== uid) {
+      sendToUser(ownerUid, "social:moment_comment", {
+        momentId,
+        comment,
+      });
+    }
+    return res.status(201).json({ success: true, comment, moment: target, moments: list });
+  });
+
+  app.post("/api/gaming/moments/delete", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    const momentId = String(req.body?.momentId || "").trim();
+    if (!uid || !momentId || !canActForUser(req, uid)) {
+      return res.status(401).json({ success: false, error: "अमान्य अनुरोध।" });
+    }
+    const owner = ensurePlayerProgress(uid);
+    const before = Array.isArray(owner.moments) ? owner.moments : [];
+    owner.moments = before.filter((m) => m.id !== momentId);
+    owner.updatedAt = new Date().toISOString();
+    progressMap.set(uid, owner);
+    saveProgressToDisk();
+    return res.json({ success: true, moments: owner.moments });
   });
 
   // =========================================================================
@@ -6414,9 +6764,26 @@ export function initGamingAndPartyEngine(
     }
 
     const charmsAwarded = Math.max(5, Math.round(gift.costCoins * 1.5));
-    let receiverName = "IOIS Party Host";
-    const canCreditReceiver = Boolean(targetUid && targetUid !== uid && targetUid !== "SYSTEM" && !targetUid.startsWith("BOT_"));
-    if (canCreditReceiver) {
+    const isSelfGift = targetUid === uid;
+    let receiverName = isSelfGift ? senderRec.fullName : "IOIS Party Host";
+    const canCreditOtherReceiver = Boolean(
+      targetUid && !isSelfGift && targetUid !== "SYSTEM" && !targetUid.startsWith("BOT_")
+    );
+
+    if (isSelfGift) {
+      senderRec.giftsReceived!.unshift({
+        id: `g_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
+        giftId: giftKey,
+        giftLabel: gift.label,
+        giftIcon: gift.icon,
+        fromUserId: uid,
+        fromName: senderRec.fullName,
+        costCoins: gift.costCoins,
+        charmsDelta: charmsAwarded,
+        sentAt: new Date().toISOString(),
+      });
+      senderRec.giftsReceived = senderRec.giftsReceived!.slice(0, 40);
+    } else if (canCreditOtherReceiver) {
       const recProg = ensurePlayerProgress(targetUid);
       receiverName = recProg.fullName;
       ensureDailyTaskBag(recProg);
@@ -6445,7 +6812,7 @@ export function initGamingAndPartyEngine(
       giftId: giftKey,
       giftLabel: gift.label,
       giftIcon: gift.icon,
-      toUserId: canCreditReceiver ? targetUid : "SYSTEM",
+      toUserId: isSelfGift ? uid : canCreditOtherReceiver ? targetUid : "SYSTEM",
       toName: receiverName,
       costCoins: gift.costCoins,
       charmsAwarded,
@@ -6454,9 +6821,11 @@ export function initGamingAndPartyEngine(
     senderRec.giftsSent = senderRec.giftsSent!.slice(0, 40);
 
     const senderRes = awardPlayerProgress(uid, {
-      xpDelta: 15,
+      xpDelta: isSelfGift ? Math.max(15, Math.round(gift.receiverXp * 0.5)) : 15,
       coinsDelta: -gift.costCoins,
-      charmsDelta: Math.max(2, Math.round(gift.costCoins * 0.25)),
+      charmsDelta: isSelfGift
+        ? charmsAwarded
+        : Math.max(2, Math.round(gift.costCoins * 0.25)),
       giftSent: true,
     });
     broadcastPlayerGrowth(uid, senderRes.leveledUp);
@@ -6498,9 +6867,9 @@ export function initGamingAndPartyEngine(
         xpAdd?: number;
       }
     > = {
-      coin_starter: { label: "IOIS Silver Starter Pack", tokensCost: 10, coinsAdd: 200, xpAdd: 15 },
-      coin_pro: { label: "IOIS Gold Pro Vault", tokensCost: 22, coinsAdd: 520, charmsAdd: 4, xpAdd: 30 },
-      coin_royal: { label: "IOIS Diamond Jackpot", tokensCost: 45, coinsAdd: 1200, charmsAdd: 12, xpAdd: 60 },
+      coin_starter: { label: "IOIS Coins Starter Pack", tokensCost: 10, coinsAdd: 200, xpAdd: 15 },
+      coin_pro: { label: "IOIS Coins Pro Vault", tokensCost: 22, coinsAdd: 520, charmsAdd: 4, xpAdd: 30 },
+      coin_royal: { label: "IOIS Coins Jackpot Vault", tokensCost: 45, coinsAdd: 1200, charmsAdd: 12, xpAdd: 60 },
       token_bundle: { label: "Club Token Pass (25 Tokens)", coinsCost: 90, tokensAdd: 25, xpAdd: 20 },
       token_vip: { label: "VIP Token Chest (65 Tokens)", coinsCost: 210, tokensAdd: 65, charmsAdd: 6, xpAdd: 40 },
       swap_tokens_to_coins: { label: "10 Tokens → 180 IOIS Coins", tokensCost: 10, coinsAdd: 180, xpAdd: 10 },
@@ -6664,6 +7033,168 @@ export function initGamingAndPartyEngine(
       tag,
       progress: updSender.progress,
       targetProgress: updTarget.progress,
+    });
+  });
+
+  app.post("/api/gaming/bff/invite", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    const targetUid = String(req.body?.targetUserId || "").trim().toUpperCase();
+    const rawTag = String(req.body?.tag || "").trim();
+    const allowedTags = ["Bestie", "Crush", "Partner", "Royal Duo", "Squad Mate", "Sibling"] as const;
+    if (!uid || !targetUid || targetUid === uid || !canActForUser(req, uid)) {
+      return res.status(400).json({ success: false, error: "अमान्य खिलाड़ी ID।" });
+    }
+    if (!allowedTags.includes(rawTag as (typeof allowedTags)[number])) {
+      return res.status(400).json({ success: false, error: "अमान्य BFF टैग।" });
+    }
+    const tag = rawTag as RelationshipTag;
+    const sender = ensurePlayerProgress(uid);
+    const target = ensurePlayerProgress(targetUid);
+    sender.pendingBffInvites = Array.isArray(sender.pendingBffInvites) ? sender.pendingBffInvites : [];
+    target.pendingBffInvites = Array.isArray(target.pendingBffInvites) ? target.pendingBffInvites : [];
+
+    // Already bonded with this person for the same tag
+    if (sender.relationships?.[targetUid]?.tag === tag) {
+      return res.status(409).json({ success: false, error: "आप पहले से ही इस BFF स्लॉट में जुड़े हुए हैं।" });
+    }
+
+    // Prevent duplicate pending invite in same direction & tag
+    const existing = sender.pendingBffInvites.find(
+      (i) => i.status === "pending" && i.fromUserId === uid && i.toUserId === targetUid && i.tag === tag
+    );
+    if (existing) {
+      return res.json({ success: true, invite: existing, progress: sender, alreadySent: true });
+    }
+
+    const invite: BffInviteRecord = {
+      id: `bff_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
+      fromUserId: uid,
+      fromName: sender.fullName,
+      fromPhotoUrl: sender.photoUrl,
+      toUserId: targetUid,
+      toName: target.fullName,
+      toPhotoUrl: target.photoUrl,
+      tag,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    };
+
+    sender.pendingBffInvites = [
+      invite,
+      ...sender.pendingBffInvites.filter(
+        (i) => !(i.status === "pending" && i.fromUserId === uid && i.toUserId === targetUid)
+      ),
+    ].slice(0, 30);
+    target.pendingBffInvites = [
+      invite,
+      ...target.pendingBffInvites.filter(
+        (i) => !(i.status === "pending" && i.fromUserId === uid && i.toUserId === targetUid)
+      ),
+    ].slice(0, 30);
+
+    sender.updatedAt = invite.createdAt;
+    target.updatedAt = invite.createdAt;
+    progressMap.set(uid, sender);
+    progressMap.set(targetUid, target);
+    saveProgressToDisk();
+    sendToUser(targetUid, "social:bff_invite", { invite });
+    broadcastPlayerGrowth(uid, false);
+    broadcastPlayerGrowth(targetUid, false);
+
+    return res.json({
+      success: true,
+      invite,
+      progress: sender,
+      targetProgress: target,
+      starterMissions: buildStarterMissionsForPlayer(sender),
+    });
+  });
+
+  app.post("/api/gaming/bff/respond", (req: Request, res: Response) => {
+    const uid = String(req.body?.userId || "").trim().toUpperCase();
+    const inviteId = String(req.body?.inviteId || "").trim();
+    const action = String(req.body?.action || "").trim();
+    if (!uid || !inviteId || !["accept", "reject", "cancel"].includes(action) || !canActForUser(req, uid)) {
+      return res.status(400).json({ success: false, error: "अमान्य अनुरोध।" });
+    }
+
+    const actor = ensurePlayerProgress(uid);
+    const inv = (actor.pendingBffInvites || []).find((i) => i.id === inviteId && i.status === "pending");
+    if (!inv) {
+      return res.status(404).json({ success: false, error: "BFF इनवाइट नहीं मिला या समाप्त हो गया।" });
+    }
+
+    if (action === "cancel" && inv.fromUserId !== uid) {
+      return res.status(403).json({ success: false, error: "केवल भेजने वाला रद्द कर सकता है।" });
+    }
+    if ((action === "accept" || action === "reject") && inv.toUserId !== uid) {
+      return res.status(403).json({ success: false, error: "केवल प्राप्तकर्ता स्वीकार/अस्वीकार कर सकता है।" });
+    }
+
+    const sender = ensurePlayerProgress(inv.fromUserId);
+    const receiver = ensurePlayerProgress(inv.toUserId);
+
+    sender.pendingBffInvites = (sender.pendingBffInvites || []).filter((i) => i.id !== inviteId);
+    receiver.pendingBffInvites = (receiver.pendingBffInvites || []).filter((i) => i.id !== inviteId);
+
+    const nowIso = new Date().toISOString();
+    if (action === "accept") {
+      sender.relationships = sender.relationships || {};
+      receiver.relationships = receiver.relationships || {};
+      const prevS = sender.relationships[inv.toUserId];
+      const prevR = receiver.relationships[inv.fromUserId];
+      sender.relationships[inv.toUserId] = {
+        targetUserId: inv.toUserId,
+        targetName: receiver.fullName,
+        targetPhotoUrl: receiver.photoUrl,
+        tag: inv.tag,
+        charmScore: (prevS?.charmScore || 10) + 10,
+        createdAt: prevS?.createdAt || nowIso,
+        since: prevS?.since || nowIso,
+      };
+      receiver.relationships[inv.fromUserId] = {
+        targetUserId: inv.fromUserId,
+        targetName: sender.fullName,
+        targetPhotoUrl: sender.photoUrl,
+        tag: inv.tag,
+        charmScore: (prevR?.charmScore || 10) + 10,
+        createdAt: prevR?.createdAt || nowIso,
+        since: prevR?.since || nowIso,
+      };
+      if (inv.tag === "Partner" || inv.tag === "Royal Duo") {
+        sender.partnerId = inv.toUserId;
+        sender.partnerName = `${receiver.fullName} (${inv.tag})`;
+        sender.partnerDays = Math.max(1, sender.partnerDays || 1);
+        receiver.partnerId = inv.fromUserId;
+        receiver.partnerName = `${sender.fullName} (${inv.tag})`;
+        receiver.partnerDays = Math.max(1, receiver.partnerDays || 1);
+      }
+      const updSender = awardPlayerProgress(inv.fromUserId, { xpDelta: 25, charmsDelta: 10 });
+      const updReceiver = awardPlayerProgress(inv.toUserId, { xpDelta: 25, charmsDelta: 10 });
+      saveProgressToDisk();
+      broadcastPlayerGrowth(inv.fromUserId, updSender.leveledUp);
+      broadcastPlayerGrowth(inv.toUserId, updReceiver.leveledUp);
+      broadcastLeaderboard();
+      sendToUser(inv.fromUserId, "social:bff_accepted", { invite: { ...inv, status: "accepted" } });
+      return res.json({
+        success: true,
+        action: "accept",
+        progress: uid === inv.toUserId ? updReceiver.progress : updSender.progress,
+        otherProgress: uid === inv.toUserId ? updSender.progress : updReceiver.progress,
+      });
+    }
+
+    sender.updatedAt = nowIso;
+    receiver.updatedAt = nowIso;
+    progressMap.set(inv.fromUserId, sender);
+    progressMap.set(inv.toUserId, receiver);
+    saveProgressToDisk();
+    broadcastPlayerGrowth(inv.fromUserId, false);
+    broadcastPlayerGrowth(inv.toUserId, false);
+    return res.json({
+      success: true,
+      action,
+      progress: uid === inv.toUserId ? receiver : sender,
     });
   });
 
@@ -6904,9 +7435,34 @@ export function initGamingAndPartyEngine(
       return res.status(400).json({ success: false, error: "User ID आवश्यक है।" });
     }
     const rec = ensurePlayerProgress(uid);
+    const senderAgg = new Map<
+      string,
+      { userId: string; fullName: string; photoUrl?: string; totalCoins: number; giftCount: number; isSelf: boolean }
+    >();
+    for (const g of rec.giftsReceived || []) {
+      const fromId = String(g.fromUserId || "").trim().toUpperCase();
+      if (!fromId) continue;
+      const fromRec = progressMap.get(fromId);
+      const prev = senderAgg.get(fromId) || {
+        userId: fromId,
+        fullName: fromRec?.fullName || g.fromName || fromId,
+        photoUrl: fromRec?.photoUrl,
+        totalCoins: 0,
+        giftCount: 0,
+        isSelf: fromId === uid,
+      };
+      const catalogCost = PARTY_GIFT_CATALOG[g.giftId]?.costCoins || 0;
+      prev.totalCoins += Number((g as { costCoins?: number }).costCoins || catalogCost || 10);
+      prev.giftCount += 1;
+      senderAgg.set(fromId, prev);
+    }
+    const topGiftSenders = Array.from(senderAgg.values())
+      .sort((a, b) => b.totalCoins - a.totalCoins || b.giftCount - a.giftCount)
+      .slice(0, 3);
     const enriched = {
       ...rec,
       giftsSummary: summarizeGifts(rec.giftsReceived),
+      topGiftSenders,
       online: Boolean(rec.isCompanion) || (userSockets.get(rec.userId)?.size || 0) > 0,
     };
     return res.json({

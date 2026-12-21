@@ -420,21 +420,39 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
   seedInitialData();
 
   let ecoSaveTimer: NodeJS.Timeout | null = null;
+  let ecoWriteInFlight = false;
+  let ecoWritePending = false;
+  const flushEcoAsync = async () => {
+    if (ecoWriteInFlight) {
+      ecoWritePending = true;
+      return;
+    }
+    ecoWriteInFlight = true;
+    try {
+      const pinObj: Record<string, string> = {};
+      for (const [k, v] of pinHashMap.entries()) pinObj[k] = v;
+      const tmpPath = `${ECO_FILE}.tmp.${process.pid}.${Date.now()}`;
+      await fs.promises.writeFile(
+        tmpPath,
+        JSON.stringify({ ...store, pinHashes: pinObj }),
+        "utf-8"
+      );
+      await fs.promises.rename(tmpPath, ECO_FILE);
+    } catch (e) {
+      console.warn("[Ecosystem] save error:", e);
+    } finally {
+      ecoWriteInFlight = false;
+      if (ecoWritePending) {
+        ecoWritePending = false;
+        saveStore();
+      }
+    }
+  };
   const saveStore = () => {
     if (ecoSaveTimer) return;
     ecoSaveTimer = setTimeout(() => {
       ecoSaveTimer = null;
-      try {
-        const pinObj: Record<string, string> = {};
-        for (const [k, v] of pinHashMap.entries()) pinObj[k] = v;
-        fs.writeFileSync(
-          ECO_FILE,
-          JSON.stringify({ ...store, pinHashes: pinObj }, null, 2),
-          "utf-8"
-        );
-      } catch (e) {
-        console.warn("[Ecosystem] save error:", e);
-      }
+      void flushEcoAsync();
     }, 250);
   };
   saveStore();
@@ -572,6 +590,7 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
   // =========================================================================
   app.get("/api/ecosystem/bootstrap", (req: Request, res: Response) => {
     const uid = String(req.query.userId || "").trim().toUpperCase();
+    const isLite = String(req.query.lite || "") === "1";
     const rec = uid ? hooks.ensurePlayerProgress(uid) : null;
     if (rec) {
       rec.ownedTitles = getEligibleTitlesForUser(rec);
@@ -597,43 +616,47 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
       ? store.feedbackTickets.filter((t) => t.userId.toUpperCase() === uid)
       : [];
 
-    const lb = hooks.getLeaderboard(40).map((entry: any) => {
-      const p = hooks.ensurePlayerProgress(entry.userId);
-      return {
-        ...entry,
-        badgePoints: getBadgePointsForUser(p),
-        vipLevel: p.vipLevel || 0,
-        familyId: p.familyId,
-        guardCoins: (p.charms || 0) * 5,
-      };
-    });
+    const badgeRankings = isLite
+      ? []
+      : hooks
+          .getLeaderboard(40)
+          .map((entry: any) => {
+            const p = hooks.ensurePlayerProgress(entry.userId);
+            return {
+              ...entry,
+              badgePoints: getBadgePointsForUser(p),
+              vipLevel: p.vipLevel || 0,
+              familyId: p.familyId,
+              guardCoins: (p.charms || 0) * 5,
+            };
+          })
+          .sort((a: any, b: any) => (b.badgePoints || 0) - (a.badgePoints || 0))
+          .map((item: any, idx: number) => ({ ...item, rank: idx + 1 }));
 
-    const badgeRankings = [...lb]
-      .sort((a, b) => (b.badgePoints || 0) - (a.badgePoints || 0))
-      .map((item, idx) => ({ ...item, rank: idx + 1 }));
-
-    const sortedFamilies = [...store.families].sort(
-      (a, b) => b.weeklyActiveness - a.weeklyActiveness
-    );
+    const sortedFamilies = isLite
+      ? []
+      : [...store.families].sort((a, b) => b.weeklyActiveness - a.weeklyActiveness);
 
     return res.json({
       success: true,
       playerStats: rec,
-      shopItems: ECOSYSTEM_SHOP_ITEMS,
-      vipTiers: VIP_TIERS,
-      titlesCatalog: TITLES_CATALOG,
-      badgesCatalog: BADGES_CATALOG,
-      giftWallCatalog: GIFT_WALL_CATALOG,
-      inviteTiers: INVITE_REWARD_TIERS,
-      helpFaq: HELP_FAQ_ARTICLES,
+      shopItems: isLite ? [] : ECOSYSTEM_SHOP_ITEMS,
+      vipTiers: isLite ? [] : VIP_TIERS,
+      titlesCatalog: isLite ? [] : TITLES_CATALOG,
+      badgesCatalog: isLite ? [] : BADGES_CATALOG,
+      giftWallCatalog: isLite ? [] : GIFT_WALL_CATALOG,
+      inviteTiers: isLite ? [] : INVITE_REWARD_TIERS,
+      helpFaq: isLite ? [] : HELP_FAQ_ARTICLES,
       families: sortedFamilies,
       proposals: userProposals,
-      weddings: store.weddings,
-      guardRankings: [...store.guardProtections].sort((a, b) => b.guardCoins - a.guardCoins),
+      weddings: isLite ? [] : store.weddings,
+      guardRankings: isLite
+        ? []
+        : [...store.guardProtections].sort((a, b) => b.guardCoins - a.guardCoins),
       badgeRankings,
       feedbackTickets: userTickets,
       lyricsTags: store.lyricsTags,
-      roomEvents: store.roomEvents,
+      roomEvents: isLite ? [] : store.roomEvents,
       contributionsLog: uid
         ? store.contributionsLog.filter((c) => c.userId.toUpperCase() === uid).slice(0, 30)
         : [],
@@ -661,45 +684,16 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
     }
 
     const rec = hooks.ensurePlayerProgress(uid);
-    if (item.currency === "family_coins") {
-      const fCoins = rec.familyCoins || 0;
-      if (fCoins < item.price) {
-        return res.status(400).json({
-          success: false,
-          error: `पर्याप्त Family Coins नहीं हैं! (${item.price} आवश्यक, आपके पास ${fCoins} हैं)`,
-        });
-      }
-      rec.familyCoins = fCoins - item.price;
-      if (item.rewardCoins) {
-        hooks.awardPlayerProgress(uid, { coinsDelta: item.rewardCoins, xpDelta: 15 });
-      }
-    } else if (item.currency === "silver_coins") {
-      const sCoins = rec.silverCoins || 0;
-      if (sCoins < item.price) {
-        return res.status(400).json({
-          success: false,
-          error: `पर्याप्त IOIS Silver Coins नहीं हैं! (${item.price} Silver आवश्यक, आपके पास ${sCoins} हैं)`,
-        });
-      }
-      hooks.awardPlayerProgress(uid, { silverCoinsDelta: -item.price, xpDelta: 12 });
-    } else if (item.currency === "diamond_coins") {
-      const dCoins = rec.diamondCoins || 0;
-      if (dCoins < item.price) {
-        return res.status(400).json({
-          success: false,
-          error: `पर्याप्त IOIS Diamond Coins नहीं हैं! (${item.price} Diamond आवश्यक, आपके पास ${dCoins} हैं)`,
-        });
-      }
-      hooks.awardPlayerProgress(uid, { diamondCoinsDelta: -item.price, xpDelta: 25 });
-    } else {
-      if ((rec.coins || 0) < item.price) {
-        return res.status(400).json({
-          success: false,
-          error: `पर्याप्त IOIS Gold Coins नहीं हैं! (${item.price} Gold Coins आवश्यक हैं)`,
-        });
-      }
-      hooks.awardPlayerProgress(uid, { coinsDelta: -item.price, xpDelta: 10 });
+    if ((rec.coins || 0) < item.price) {
+      return res.status(400).json({
+        success: false,
+        error: `पर्याप्त IOIS Coins नहीं हैं! (${item.price.toLocaleString()} IOIS Coins आवश्यक, उपलब्ध: ${(rec.coins || 0).toLocaleString()})`,
+      });
     }
+    hooks.awardPlayerProgress(uid, {
+      coinsDelta: -item.price + (item.rewardCoins || 0),
+      xpDelta: item.rewardCoins ? 15 : 12,
+    });
 
     const owned = new Set(rec.ownedItems || []);
     if (!item.rewardCoins) {
@@ -769,7 +763,6 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
     const uid = String(req.body?.userId || "").trim().toUpperCase();
     const targetUid = String(req.body?.targetUserId || uid).trim().toUpperCase();
     const vipLevel = Number(req.body?.vipLevel || 1);
-    const payWith = req.body?.payWith === "coins" ? "coins" : "diamond_coins";
     if (!uid || !canActForUser(req, uid)) {
       return res.status(403).json({ success: false, error: "Unauthorized request." });
     }
@@ -778,24 +771,13 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
       return res.status(400).json({ success: false, error: "अमान्य VIP स्तर।" });
     }
     const payer = hooks.ensurePlayerProgress(uid);
-    const diamondPrice = tier.priceDiamondCoins || Math.max(10, Math.round(tier.priceCoins / 10));
-    if (payWith === "diamond_coins") {
-      if ((payer.diamondCoins || 0) < diamondPrice) {
-        return res.status(400).json({
-          success: false,
-          error: `VIP ${tier.level} अनलॉक करने के लिए ${diamondPrice} IOIS Diamond Coins चाहिए (या Gold Coins से सक्रिय करें)।`,
-        });
-      }
-      hooks.awardPlayerProgress(uid, { diamondCoinsDelta: -diamondPrice, xpDelta: 50 });
-    } else {
-      if ((payer.coins || 0) < tier.priceCoins) {
-        return res.status(400).json({
-          success: false,
-          error: `VIP ${tier.level} सक्रिय करने के लिए ${tier.priceCoins} IOIS Gold Coins चाहिए।`,
-        });
-      }
-      hooks.awardPlayerProgress(uid, { coinsDelta: -tier.priceCoins, xpDelta: 40 });
+    if ((payer.coins || 0) < tier.priceCoins) {
+      return res.status(400).json({
+        success: false,
+        error: `VIP ${tier.level} सक्रिय करने के लिए ${tier.priceCoins.toLocaleString()} IOIS Coins चाहिए (उपलब्ध: ${(payer.coins || 0).toLocaleString()})।`,
+      });
     }
+    hooks.awardPlayerProgress(uid, { coinsDelta: -tier.priceCoins, xpDelta: 40 });
     const recipient = hooks.ensurePlayerProgress(targetUid);
     recipient.vipLevel = Math.max(recipient.vipLevel || 0, tier.level);
     recipient.vipExpiry = new Date(Date.now() + tier.monthlyDays * 86400000).toISOString();
@@ -951,13 +933,15 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
       });
     }
 
+    const isSelfGift = uid === targetUserId;
     const receiver = hooks.ensurePlayerProgress(targetUserId);
     const charmsGain = Math.max(count, Math.round(totalCost * 0.45));
-    const receiverCoinsBonus = Math.max(1, Math.round(totalCost * 0.15));
+    const receiverCoinsBonus = isSelfGift ? 0 : Math.max(1, Math.round(totalCost * 0.15));
 
     const senderAfter = hooks.awardPlayerProgress(uid, {
       coinsDelta: -totalCost,
       xpDelta: Math.min(200, Math.round(totalCost / 5)),
+      charmsDelta: isSelfGift ? charmsGain : Math.max(1, Math.round(totalCost * 0.1)),
       giftSent: true,
     });
 
@@ -997,12 +981,18 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
     };
     receiver.giftsReceived = [rcvGiftRec, ...(receiver.giftsReceived || [])].slice(0, 80);
 
-    hooks.awardPlayerProgress(targetUserId, {
-      charmsDelta: charmsGain,
-      coinsDelta: receiverCoinsBonus,
-      xpDelta: Math.min(150, Math.round(totalCost / 6)),
-      badge: totalStars >= 30 ? "gift_wall_collector" : undefined,
-    });
+    if (isSelfGift) {
+      hooks.awardPlayerProgress(uid, {
+        badge: totalStars >= 30 ? "gift_wall_collector" : undefined,
+      });
+    } else {
+      hooks.awardPlayerProgress(targetUserId, {
+        charmsDelta: charmsGain,
+        coinsDelta: receiverCoinsBonus,
+        xpDelta: Math.min(150, Math.round(totalCost / 6)),
+        badge: totalStars >= 30 ? "gift_wall_collector" : undefined,
+      });
+    }
 
     // Update room contributions, PK, & Bidding if inside a room
     if (roomId) {
@@ -1045,7 +1035,9 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
 
       hooks.broadcastRoomNotice?.(
         roomId,
-        `${anonymous ? "🎭 Mystery Admirer" : sender.fullName} ने ${receiver.fullName} को ${gift.icon} ${gift.label} x${count} भेजा! (+${charmsGain} ✨)`,
+        isSelfGift
+          ? `${sender.fullName} ने खुद को ${gift.icon} ${gift.label} x${count} Self-Gift भेजा! (+${charmsGain} ✨ Charm)`
+          : `${anonymous ? "🎭 Mystery Admirer" : sender.fullName} ने ${receiver.fullName} को ${gift.icon} ${gift.label} x${count} भेजा! (+${charmsGain} ✨)`,
         "gift"
       );
       saveStore();
@@ -1058,6 +1050,7 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
       receiverName: receiver.fullName,
       charmsAwarded: charmsGain,
       totalCost,
+      isSelfGift,
     });
   });
 
@@ -1107,7 +1100,6 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
     if (!target.completed) return res.status(400).json({ success: false, error: "पहले यह Family टास्क पूरा करें।" });
 
     rec.familyMissionsClaimedIds = [...(rec.familyMissionsClaimedIds || []), missionId];
-    rec.familyCoins = (rec.familyCoins || 0) + target.rewardFamilyCoins;
     rec.dailyActiveness = Math.min(100, (rec.dailyActiveness || 0) + target.rewardActiveness);
 
     const fam = store.families.find((f) => f.id === rec.familyId);
@@ -1121,7 +1113,7 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
       saveStore();
     }
 
-    const updated = hooks.awardPlayerProgress(uid, { xpDelta: 25 });
+    const updated = hooks.awardPlayerProgress(uid, { coinsDelta: target.rewardFamilyCoins, xpDelta: 25 });
     return res.json({
       success: true,
       progress: updated.progress,
@@ -1236,8 +1228,7 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
     store.families.unshift(newFam);
     rec.familyId = newFam.id;
     rec.familyRole = "leader";
-    rec.familyCoins = (rec.familyCoins || 0) + 250;
-    const updated = hooks.awardPlayerProgress(uid, {});
+    const updated = hooks.awardPlayerProgress(uid, { coinsDelta: 100 });
     saveStore();
     return res.json({
       success: true,
@@ -1279,8 +1270,7 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
     }
     rec.familyId = fam.id;
     rec.familyRole = fam.leaderUserId.toUpperCase() === uid ? "leader" : "member";
-    rec.familyCoins = (rec.familyCoins || 0) + 120;
-    const updated = hooks.awardPlayerProgress(uid, { xpDelta: 20 });
+    const updated = hooks.awardPlayerProgress(uid, { coinsDelta: 50, xpDelta: 20 });
     saveStore();
     return res.json({
       success: true,
@@ -1321,15 +1311,13 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
     if ((fam.todayActiveness || 0) < threshold) {
       return res.status(400).json({ success: false, error: `चेस्ट अनलॉक करने के लिए ${threshold} Family Activeness चाहिए।` });
     }
-    const bonusFamilyCoins = threshold === 100 ? 350 : threshold === 60 ? 200 : 100;
-    const bonusIoisCoins = threshold === 100 ? 60 : threshold === 60 ? 35 : 15;
-    rec.familyCoins = (rec.familyCoins || 0) + bonusFamilyCoins;
+    const bonusIoisCoins = threshold === 100 ? 120 : threshold === 60 ? 70 : 35;
     if (!fam.claimedChests.includes(threshold)) fam.claimedChests.push(threshold);
     const updated = hooks.awardPlayerProgress(uid, { coinsDelta: bonusIoisCoins, xpDelta: 20 });
     saveStore();
     return res.json({
       success: true,
-      bonusFamilyCoins,
+      bonusFamilyCoins: 0,
       bonusIoisCoins,
       family: fam,
       families: store.families,
@@ -1344,40 +1332,37 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
       return res.status(403).json({ success: false, error: "Unauthorized." });
     }
     const rec = hooks.ensurePlayerProgress(uid);
-    const costPerRoll = 50; // Family Coins
-    const totalCost = rolls === 10 ? 450 : costPerRoll;
-    if ((rec.familyCoins || 0) < totalCost) {
+    const costPerRoll = 25; // IOIS Coins
+    const totalCost = rolls === 10 ? 225 : costPerRoll;
+    if ((rec.coins || 0) < totalCost) {
       return res.status(400).json({
         success: false,
-        error: `Gacha के लिए ${totalCost} Family Coins चाहिए (आपके पास ${rec.familyCoins || 0} हैं)।`,
+        error: `Gacha के लिए ${totalCost} IOIS Coins चाहिए (आपके पास ${(rec.coins || 0).toLocaleString()} हैं)।`,
       });
     }
-    rec.familyCoins = (rec.familyCoins || 0) - totalCost;
+    hooks.awardPlayerProgress(uid, { coinsDelta: -totalCost });
 
     const pool: FamilyGachaResult[] = [
       { id: "g_coins_25", label: "25 IOIS Coins", icon: "🪙", type: "coins", amount: 25, rarity: "A" },
       { id: "g_coins_65", label: "65 IOIS Coins", icon: "💰", type: "coins", amount: 65, rarity: "A+" },
       { id: "g_coins_180", label: "180 IOIS Jackpot", icon: "💎", type: "coins", amount: 180, rarity: "S+" },
-      { id: "g_fcoins_90", label: "90 Family Coins", icon: "🏰", type: "family_coins", amount: 90, rarity: "A" },
+      { id: "g_coins_40", label: "40 IOIS Coins", icon: "✨", type: "coins", amount: 40, rarity: "A" },
       { id: "g_frame_crest", label: "Family Crest Frame", icon: "🛡️", type: "item", itemId: "fam_frame_guardian", rarity: "S" },
       { id: "g_bubble_sakura", label: "Sakura Room Bubble", icon: "🫧", type: "item", itemId: "rbubble_sakura_room", rarity: "A+" },
     ];
 
     const results: FamilyGachaResult[] = [];
     let coinsWon = 0;
-    let familyCoinsWon = 0;
     const owned = new Set(rec.ownedItems || []);
 
     for (let i = 0; i < rolls; i++) {
       const r = pool[crypto.randomInt(0, pool.length)];
       results.push(r);
-      if (r.type === "coins" && r.amount) coinsWon += r.amount;
-      if (r.type === "family_coins" && r.amount) familyCoinsWon += r.amount;
+      if ((r.type === "coins" || r.type === "family_coins") && r.amount) coinsWon += r.amount;
       if (r.type === "item" && r.itemId) owned.add(r.itemId);
     }
 
     rec.ownedItems = Array.from(owned);
-    rec.familyCoins = (rec.familyCoins || 0) + familyCoinsWon;
     const updated = hooks.awardPlayerProgress(uid, { coinsDelta: coinsWon, xpDelta: rolls * 8 });
     saveStore();
 
@@ -1385,7 +1370,7 @@ export function initSocialEcosystemEngine(app: Express, hooks: SocialEcosystemHo
       success: true,
       results,
       coinsWon,
-      familyCoinsWon,
+      familyCoinsWon: 0,
       progress: updated.progress,
     });
   });

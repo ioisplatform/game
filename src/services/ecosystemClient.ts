@@ -91,8 +91,14 @@ async function ecoPost<T = any>(path: string, body: Record<string, any>): Promis
   return data as T;
 }
 
-export async function fetchEcosystemBootstrap(userId?: string): Promise<EcosystemBootstrapResponse> {
-  const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+export async function fetchEcosystemBootstrap(
+  userId?: string,
+  options?: { lite?: boolean }
+): Promise<EcosystemBootstrapResponse> {
+  const params = new URLSearchParams();
+  if (userId) params.set('userId', userId);
+  if (options?.lite) params.set('lite', '1');
+  const q = params.toString() ? `?${params.toString()}` : '';
   const res = await fetch(`/api/ecosystem/bootstrap${q}`, {
     credentials: 'include',
     headers: getAuthHeaders(false),
@@ -116,7 +122,7 @@ export const activateVipApi = (
   userId: string,
   vipLevel: number,
   targetUserId?: string,
-  payWith: 'diamond_coins' | 'coins' = 'diamond_coins'
+  payWith: 'diamond_coins' | 'coins' = 'coins'
 ) =>
   ecoPost<{ success: boolean; error?: string; message?: string; progress?: GamerProgressClient; paidWith?: string }>(
     '/vip/activate',

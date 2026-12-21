@@ -33,6 +33,7 @@ import {
 } from '../../types/playHub';
 import { formatResetCountdown } from './DailyMissionsBanner';
 import { AvatarCharacter, DEFAULT_AVATAR } from './PlayArtworks';
+import { LiveAnimatedAvatar } from './LiveAnimatedAvatar';
 import { ConfettiBurst } from './ConfettiBurst';
 import { soundFx } from '../../utils/soundFx';
 import { getAuthHeaders } from '../../services/userService';
@@ -357,12 +358,12 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center p-2.5 sm:p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md animate-fadeIn overscroll-contain"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl max-h-[88dvh] overflow-y-auto overflow-x-hidden rounded-3xl border-2 border-amber-400/50 bg-slate-950 keep-dark text-white shadow-[0_25px_75px_rgba(0,0,0,0.85)]">
+      <div className="w-full max-w-xl max-h-[90dvh] sm:max-h-[88dvh] overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y pb-[max(14px,env(safe-area-inset-bottom))] rounded-3xl border-2 border-amber-400/50 bg-slate-950 keep-dark text-white shadow-[0_25px_75px_rgba(0,0,0,0.85)] custom-scrollbar">
         {/* Top Close Strip */}
         <div className="sticky top-0 z-20 px-4 py-3 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 backdrop-blur-md">
           <div className="flex items-center gap-2 min-w-0">
@@ -459,12 +460,24 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                         >
                           #{entry.rank}
                         </div>
-                        <AvatarCharacter
-                          preset={entry.avatarPreset}
-                          photoUrl={entry.photoUrl}
-                          name={entry.fullName}
-                          size={40}
-                        />
+                        <LiveAnimatedAvatar
+                          alt={entry.fullName}
+                          seed={entry.userId || entry.fullName}
+                          size={46}
+                          isLive={entry.online !== false}
+                          isFemale={(entry.gender || '').toLowerCase() === 'female'}
+                          level={entry.level}
+                          rank={entry.rank}
+                          showLiveDot
+                        >
+                          <AvatarCharacter
+                            preset={entry.avatarPreset}
+                            photoUrl={entry.photoUrl}
+                            name={entry.fullName}
+                            size={42}
+                            className="border-0 shadow-none"
+                          />
+                        </LiveAnimatedAvatar>
                         <div className="min-w-0">
                           <div className="font-black text-sm text-white leading-snug break-words">{entry.fullName}</div>
                           <div className="text-[11px] text-amber-300 font-bold leading-snug break-words">
@@ -710,7 +723,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                         <div className="text-sm font-black text-white">🏰 Family Club Missions</div>
                         <div className="text-xs text-amber-200">
                           {playerStats?.familyId
-                            ? 'रोज़ाना फैमिली टास्क से Family Coins और Fund कमाएं'
+                            ? 'रोज़ाना फैमिली टास्क से IOIS Coins और Fund कमाएं'
                             : 'पहले किसी IOIS Family से जुड़ें या अपनी Family बनाएं!'}
                         </div>
                       </div>
@@ -742,8 +755,8 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                               </span>
                             </div>
                             <p className="text-xs text-slate-300">{fm.description}</p>
-                            <div className="text-[11px] font-bold text-cyan-300 tabular-nums">
-                              +{fm.rewardFamilyCoins} Family Coins · +{fm.rewardActiveness} Activeness · +{fm.rewardFund} Fund
+                            <div className="text-[11px] font-bold text-amber-300 tabular-nums">
+                              +{fm.rewardFamilyCoins} IOIS Coins · +{fm.rewardActiveness} Activeness · +{fm.rewardFund} Fund
                             </div>
                           </div>
                         </div>
@@ -760,7 +773,7 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                                 triggerCelebration();
                                 onProgressSynced?.(
                                   res.progress,
-                                  `🏰 ${fm.title}: +${fm.rewardFamilyCoins} Family Coins!`
+                                  `🏰 ${fm.title}: +${fm.rewardFamilyCoins} IOIS Coins!`
                                 );
                               }
                             } finally {
@@ -1360,21 +1373,21 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                   {[
                     {
                       id: 'coin_starter',
-                      title: 'IOIS Silver Starter Pack',
+                      title: 'IOIS Coins Starter Pack',
                       reward: '+200 IOIS Coins · +15 XP',
                       cost: '10 Tokens',
                       gradient: 'from-slate-600/30 to-slate-900 border-slate-400/40',
                     },
                     {
                       id: 'coin_pro',
-                      title: 'IOIS Gold Pro Vault',
+                      title: 'IOIS Coins Pro Vault',
                       reward: '+520 IOIS Coins · +4 Charms · +30 XP',
                       cost: '22 Tokens',
                       gradient: 'from-amber-600/30 to-slate-900 border-amber-400/40',
                     },
                     {
                       id: 'coin_royal',
-                      title: 'IOIS Diamond Jackpot',
+                      title: 'IOIS Coins Jackpot Vault',
                       reward: '+1,200 IOIS Coins · +12 Charms · +60 XP',
                       cost: '45 Tokens',
                       gradient: 'from-cyan-500/30 to-slate-900 border-cyan-400/50',

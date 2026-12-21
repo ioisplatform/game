@@ -59,40 +59,40 @@ const TIER_VISUAL: Record<
     ringBorder: 'border-amber-300/80',
     ringBg: 'bg-amber-400/20',
     deltaPill: 'bg-slate-950/90 text-amber-300 border-amber-400/70 shadow-[0_4px_14px_rgba(245,158,11,0.45)]',
-    label: 'Gold',
+    label: 'IOIS',
   },
   silver: {
-    faceTop: '#ffffff',
-    faceMid: '#cbd5e1',
-    faceBot: '#475569',
-    rim: '#f1f5f9',
-    sparkle: '#e2e8f0',
-    ringBorder: 'border-slate-200/80',
-    ringBg: 'bg-slate-300/20',
-    deltaPill: 'bg-slate-950/90 text-slate-100 border-slate-300/70 shadow-[0_4px_14px_rgba(148,163,184,0.45)]',
-    label: 'Silver',
+    faceTop: '#fef9c3',
+    faceMid: '#fbbf24',
+    faceBot: '#b45309',
+    rim: '#fef08a',
+    sparkle: '#fde047',
+    ringBorder: 'border-amber-300/80',
+    ringBg: 'bg-amber-400/20',
+    deltaPill: 'bg-slate-950/90 text-amber-300 border-amber-400/70 shadow-[0_4px_14px_rgba(245,158,11,0.45)]',
+    label: 'IOIS',
   },
   diamond: {
-    faceTop: '#e0f2fe',
-    faceMid: '#38bdf8',
-    faceBot: '#1d4ed8',
-    rim: '#bae6fd',
-    sparkle: '#7dd3fc',
-    ringBorder: 'border-cyan-300/85',
-    ringBg: 'bg-cyan-400/20',
-    deltaPill: 'bg-slate-950/90 text-cyan-200 border-cyan-400/75 shadow-[0_4px_16px_rgba(56,189,248,0.5)]',
-    label: 'Diamond',
+    faceTop: '#fef9c3',
+    faceMid: '#fbbf24',
+    faceBot: '#b45309',
+    rim: '#fef08a',
+    sparkle: '#fde047',
+    ringBorder: 'border-amber-300/80',
+    ringBg: 'bg-amber-400/20',
+    deltaPill: 'bg-slate-950/90 text-amber-300 border-amber-400/70 shadow-[0_4px_14px_rgba(245,158,11,0.45)]',
+    label: 'IOIS',
   },
   family: {
-    faceTop: '#d1fae5',
-    faceMid: '#34d399',
-    faceBot: '#047857',
-    rim: '#a7f3d0',
-    sparkle: '#6ee7b7',
-    ringBorder: 'border-emerald-300/80',
-    ringBg: 'bg-emerald-400/20',
-    deltaPill: 'bg-slate-950/90 text-emerald-200 border-emerald-400/70 shadow-[0_4px_14px_rgba(16,185,129,0.45)]',
-    label: 'Family',
+    faceTop: '#fef9c3',
+    faceMid: '#fbbf24',
+    faceBot: '#b45309',
+    rim: '#fef08a',
+    sparkle: '#fde047',
+    ringBorder: 'border-amber-300/80',
+    ringBg: 'bg-amber-400/20',
+    deltaPill: 'bg-slate-950/90 text-amber-300 border-amber-400/70 shadow-[0_4px_14px_rgba(245,158,11,0.45)]',
+    label: 'IOIS',
   },
 };
 
@@ -149,6 +149,22 @@ const MiniCoinVector: React.FC<{ tier: IoisCoinTier; size: number; uid: string }
   uid,
 }) => {
   const v = TIER_VISUAL[tier];
+  const gemFill =
+    tier === 'gold'
+      ? '#2563eb'
+      : tier === 'silver'
+      ? '#38bdf8'
+      : tier === 'diamond'
+      ? '#e0f2fe'
+      : '#f59e0b';
+  const shieldFill =
+    tier === 'gold'
+      ? '#78350f'
+      : tier === 'silver'
+      ? '#1e293b'
+      : tier === 'diamond'
+      ? '#0c4a6e'
+      : '#064e3b';
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <defs>
@@ -160,17 +176,15 @@ const MiniCoinVector: React.FC<{ tier: IoisCoinTier; size: number; uid: string }
       </defs>
       <circle cx="12" cy="13" r="10" fill={v.faceBot} />
       <circle cx="12" cy="11.5" r="10" fill={`url(#mcf_${uid})`} stroke={v.rim} strokeWidth="1.4" />
-      <circle cx="12" cy="11.5" r="6.8" stroke={v.faceTop} strokeOpacity="0.65" strokeWidth="0.9" />
-      {tier === 'diamond' ? (
-        <polygon points="12,7.2 15.8,11.5 12,15.8 8.2,11.5" fill={v.faceTop} fillOpacity="0.9" />
-      ) : (
-        <path
-          d="M9.6 11.5C9.6 10.1 10.7 9 12 9C13.3 9 14.4 10.1 14.4 11.5C14.4 12.9 13.3 14 12 14"
-          stroke={v.faceTop}
-          strokeWidth="1.6"
-          strokeLinecap="round"
-        />
-      )}
+      <path
+        d="M12 5.4 L17.4 8.1 V12.8 C17.4 15.2 14.5 16.8 12 17.8 C9.5 16.8 6.6 15.2 6.6 12.8 V8.1 Z"
+        fill={shieldFill}
+        stroke={v.faceTop}
+        strokeWidth="1.15"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="11.8" r="2.3" fill={gemFill} stroke="#ffffff" strokeWidth="0.7" />
+      <circle cx="11.3" cy="11.1" r="0.65" fill="#ffffff" />
     </svg>
   );
 };

@@ -383,58 +383,28 @@ export const GoldRechargeSection: React.FC<GoldRechargeSectionProps> = ({
 
   return (
     <div className="space-y-3.5">
-      {/* Balance Bar + 3D IOIS Coin Tiers Showcase */}
-      <div className="px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-amber-400/35 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-black text-slate-200">IOIS Multi-Coin Wallet:</span>
-          <span className="text-[11px] font-bold text-emerald-300">
-            Official UPI: <strong className="font-mono">{OFFICIAL_UPI_RECEIVER.upiId}</strong>
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-white/10 text-center">
-          <div className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl bg-slate-950/70 border border-slate-700/70">
-            <div className="flex items-center gap-1">
-              <IoisCoin3D variant="silver" size={18} />
-              <span className="text-xs font-black text-white tabular-nums">
-                <AnimatedCounterTicker
-                  value={playerStats?.silverCoins ?? 0}
-                  coinTier="silver"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-slate-200"
-                />
-              </span>
+      {/* Unified IOIS Coins Wallet Bar */}
+      <div className="px-3.5 py-3 rounded-2xl bg-slate-900 border border-amber-400/35 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <IoisCoin3D variant="gold" size={26} />
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300/80">
+              IOIS Coins Wallet
             </div>
-            <span className="text-[9.5px] font-black text-slate-300 leading-tight break-words">IOIS Silver</span>
-          </div>
-          <div className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl bg-slate-950/70 border border-amber-500/40">
-            <div className="flex items-center gap-1">
-              <IoisCoin3D variant="gold" size={18} />
-              <span className="text-xs font-black text-amber-300 tabular-nums">
-                <AnimatedCounterTicker
-                  value={playerStats?.coins ?? 0}
-                  coinTier="gold"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-amber-300"
-                />
-              </span>
+            <div className="text-base font-black text-amber-300 tabular-nums leading-tight">
+              <AnimatedCounterTicker
+                value={playerStats?.coins ?? 0}
+                coinTier="gold"
+                isReady={Boolean(playerStats)}
+                deltaClassName="text-amber-300"
+              />{' '}
+              <span className="text-xs font-bold text-amber-100/80">IOIS</span>
             </div>
-            <span className="text-[9.5px] font-black text-amber-200 leading-tight break-words">IOIS Gold</span>
-          </div>
-          <div className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl bg-slate-950/70 border border-sky-400/40">
-            <div className="flex items-center gap-1">
-              <IoisCoin3D variant="diamond" size={18} />
-              <span className="text-xs font-black text-cyan-300 tabular-nums">
-                <AnimatedCounterTicker
-                  value={playerStats?.diamondCoins ?? 0}
-                  coinTier="diamond"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-cyan-300"
-                />
-              </span>
-            </div>
-            <span className="text-[9.5px] font-black text-cyan-200 leading-tight break-words">IOIS Diamond</span>
           </div>
         </div>
+        <span className="text-[11px] font-bold text-emerald-300">
+          Official UPI: <strong className="font-mono">{OFFICIAL_UPI_RECEIVER.upiId}</strong>
+        </span>
       </div>
 
       {/* First Recharge Benefits Banner */}
@@ -445,21 +415,21 @@ export const GoldRechargeSection: React.FC<GoldRechargeSectionProps> = ({
               First Recharge Benefits
             </div>
             <div className="text-xs font-bold text-cyan-50">
-              Gold Gifts, Silver Giftcards &amp; Diamond VIP — Admin Verified on {OFFICIAL_UPI_RECEIVER.upiId}
+              Gifts, Shop, VIP, Family &amp; Games — एक ही IOIS Coins वॉलेट ({OFFICIAL_UPI_RECEIVER.upiId})
             </div>
             <div className="inline-block px-2.5 py-0.5 rounded-full bg-white/25 text-[10px] font-black">
               {playerStats?.firstRechargeClaimed
                 ? '✓ First Recharge Bonus Claimed'
-                : 'Recharge 600 IOIS Gold or more to unlock +600 Bonus!'}
+                : 'Recharge 600 IOIS Coins or more to unlock +600 Bonus!'}
             </div>
           </div>
           <div className="shrink-0">
-            <IoisCoin3D variant="diamond" size={44} />
+            <IoisCoin3D variant="gold" size={44} />
           </div>
         </div>
       </div>
 
-      {/* 9-Pack 3D IOIS Coins Grid (Silver -> Gold -> Diamond) */}
+      {/* Unified 3D IOIS Coins Pack Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {GOLD_RECHARGE_PACKS.map((pack, idx) => {
           const style = getPackCardStyle(pack.tier);
@@ -499,7 +469,7 @@ export const GoldRechargeSection: React.FC<GoldRechargeSectionProps> = ({
       <div className="p-3 rounded-2xl bg-slate-900/70 border border-slate-800 text-[10.5px] text-slate-400 space-y-1 leading-relaxed">
         <p>1. केवल आधिकारिक UPI ({OFFICIAL_UPI_RECEIVER.upiId} · {OFFICIAL_UPI_RECEIVER.payeeName}) पर भुगतान करें और Screenshot + UTR सबमिट करें।</p>
         <p>2. Admin Verification के तुरंत बाद Coins आपके वॉलेट में ट्रांसफर हो जाते हैं।</p>
-        <p>3. Gold (Gifts), Silver (Family/Giftcards) व Diamond (VIP/Mounts) अलग-अलग कार्य करते हैं।</p>
+        <p>3. पूरे प्लेटफॉर्म (Gifts, Shop, VIP, Family, Games व Giftcards) पर केवल एक ही करेंसी चलती है: <strong>IOIS Coins</strong>।</p>
       </div>
 
       {/* Confirm Recharge Popup with Mandatory UTR + Screenshot Upload */}

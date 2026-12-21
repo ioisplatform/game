@@ -39,7 +39,7 @@ export function lazyWithRetry<T extends ComponentType<any>>(
       } catch (err) {
         lastError = err;
         if (attempt < retries) {
-          await wait(300 * (attempt + 1));
+          await wait(150 * (attempt + 1));
         }
       }
     }

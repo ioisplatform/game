@@ -18,6 +18,7 @@ import {
 } from '../services/userService';
 import { GamerShowcaseProfile } from './GamerShowcaseProfile';
 import { GamerEditProfileModal, EditProfileSubView } from './play/GamerEditProfileModal';
+import { AvatarFramePreviewModal } from './play/AvatarFramePreviewModal';
 import { IoisCoin3D } from './play/IoisCoin3D';
 import { AnimatedCounterTicker } from './play/AnimatedCounterTicker';
 import { GamerProgressClient, MomentPostItem, RelationshipTag } from '../types/playHub';
@@ -171,9 +172,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   // 3D Live Profile Frame State
   const [activeFrameId, setActiveFrameId] = useState<string>(() => {
     try {
-      return localStorage.getItem(`iois_user_frame_${user.userId}`) || user.profileFrameId || 'iois-spinning-orbit-rainbow';
+      return localStorage.getItem(`iois_user_frame_${user.userId}`) || user.profileFrameId || 'quantum-16d-hypercube';
     } catch {
-      return user.profileFrameId || 'iois-spinning-orbit-rainbow';
+      return user.profileFrameId || 'quantum-16d-hypercube';
     }
   });
 
@@ -648,6 +649,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         return (
           <div className="max-w-lg mx-auto">
             <GamerShowcaseProfile
+              embeddedInPage
               user={user}
               gamerStats={liveGamerProgress || gamerStats}
               moments={liveMoments}
@@ -706,7 +708,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </button>
               </div>
             </div>
-            <ProfileEditSection user={user} onUserUpdated={onUserUpdated} />
+            <ProfileEditSection
+              user={user}
+              onUserUpdated={onUserUpdated}
+              onOpenFrameStudio={() => setIsFrameModalOpen(true)}
+            />
           </div>
         );
       case 'support':
@@ -1216,6 +1222,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       {activeDashboardTab === 'profile_card' ? (
         <div role="tabpanel" aria-labelledby="dashboard-tab-profile-card" className="max-w-lg mx-auto">
           <GamerShowcaseProfile
+            embeddedInPage
             user={user}
             gamerStats={liveGamerProgress || gamerStats}
             moments={liveMoments}
@@ -1297,47 +1304,21 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             <Wallet className="w-4 h-4 text-sky-400" />
           </div>
           <div className="mt-2 space-y-1">
-            <div className="text-lg font-black text-amber-300 font-mono tabular-nums flex items-center gap-1.5">
-              <IoisCoin3D variant="gold" size={20} />
+            <div className="text-xl font-black text-amber-300 font-mono tabular-nums flex items-center gap-1.5">
+              <IoisCoin3D variant="gold" size={22} />
               <AnimatedCounterTicker
                 value={gamerStats.coins || 0}
                 coinTier="gold"
                 deltaClassName="text-amber-300"
               />
-              <span className="text-sm">Gold Coins</span>
+              <span className="text-sm">IOIS Coins</span>
             </div>
-            <div className="text-[11px] text-slate-300 font-mono tabular-nums flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1">
-                <IoisCoin3D variant="silver" size={14} />
-                <AnimatedCounterTicker
-                  value={gamerStats.silverCoins || 0}
-                  coinTier="silver"
-                  deltaClassName="text-slate-200"
-                />
-                <span>Silver</span>
-              </span>
-              <span className="text-slate-500">•</span>
-              <span className="inline-flex items-center gap-1 text-cyan-300">
-                <IoisCoin3D variant="diamond" size={14} />
-                <AnimatedCounterTicker
-                  value={gamerStats.diamondCoins || 0}
-                  coinTier="diamond"
-                  deltaClassName="text-cyan-300"
-                />
-                <span>Diamond</span>
-              </span>
-            </div>
+            <p className="text-[11px] text-slate-300">
+              Gifts, Shop, VIP, Family & Games — एक ही IOIS Coins वॉलेट
+            </p>
           </div>
           <div className="mt-2 pt-2 border-t border-sky-500/20 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400 inline-flex items-center gap-1 tabular-nums">
-              <IoisCoin3D variant="family" size={14} />
-              <span>Family:</span>
-              <AnimatedCounterTicker
-                value={gamerStats.familyCoins || 0}
-                coinTier="family"
-                deltaClassName="text-emerald-300"
-              />
-            </span>
+            <span className="text-slate-400">Unified Currency</span>
             {onOpenGamingClub && (
               <button
                 type="button"
@@ -1878,193 +1859,26 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         )}
 
       {/* ========================================================================= */}
-      {/* PORTAL 5: 3D LIVE PROFILE FRAME PICKER POPUP                              */}
+      {/* PORTAL 5: INTERACTIVE 4D & 16D LIVE PROFILE FRAME PREVIEW MODAL           */}
       {/* ========================================================================= */}
-      {isFrameModalOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[1180] flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md animate-fadeIn"
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setIsFrameModalOpen(false)}
-          >
-            <div
-              className="relative w-full max-w-4xl max-h-[90dvh] bg-slate-950 border-2 border-amber-500/60 rounded-3xl shadow-[0_25px_80px_rgba(0,0,0,0.95)] flex flex-col overflow-hidden text-white"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="p-4 sm:p-5 border-b border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-slate-900 to-amber-500/10 flex items-center justify-between shrink-0">
-                <div className="space-y-1 min-w-0">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-black uppercase tracking-wider border border-amber-500/40">
-                    <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" />
-                    <span>{PROFILE_FRAMES.length} LIVE 3D • 4D • 8D • 16D GLOW & SHAPE FRAMES</span>
-                  </div>
-                  <h3 className="text-base sm:text-xl font-black text-white">
-                    अपनी प्रोफाइल के लिए 3D / 4D / 8D / 16D शेप व ज़ूम फ्रेम चुनें
-                  </h3>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsFrameModalOpen(false)}
-                  className="w-9 h-9 rounded-full bg-slate-900 hover:bg-red-600 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="px-4 py-2.5 bg-slate-900/80 border-b border-slate-800 flex items-center gap-2 overflow-x-auto shrink-0 custom-scrollbar">
-                {[
-                  { id: 'all', label: `सभी (${PROFILE_FRAMES.length})` },
-                  { id: '16d', label: '🌌 16D क्वांटम' },
-                  { id: '8d', label: '⚡ 8D होलो' },
-                  { id: '4d', label: '🌀 4D ग्लो ज़ूम' },
-                  { id: '3d', label: '✨ 3D क्लासिक' },
-                  { id: 'shapes', label: '🔷 अलग शेप्स (Shapes)' },
-                  { id: 'circles', label: '⭕ गोल ग्लो सर्कल' },
-                  { id: 'symbols', label: '🔱 सिंबल / प्रतीक' },
-                  { id: 'plan', label: '👑 7 मास्टर प्लान' },
-                  { id: 'festive', label: '🪔 त्योहार स्पेशल' },
-                  { id: 'gemstone', label: '💎 जेमस्टोन VIP' },
-                ].map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setFrameCategoryFilter(cat.id as typeof frameCategoryFilter)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer shrink-0 ${
-                      frameCategoryFilter === cat.id
-                        ? 'bg-amber-400 text-slate-950 font-black shadow-md'
-                        : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="p-4 sm:p-5 overflow-y-auto flex-1 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 custom-scrollbar">
-                {PROFILE_FRAMES.filter((f) => {
-                  if (frameCategoryFilter === 'all') return true;
-                  if (frameCategoryFilter === '16d') return f.dimension === '16D';
-                  if (frameCategoryFilter === '8d') return f.dimension === '8D';
-                  if (frameCategoryFilter === '4d') return f.dimension === '4D';
-                  if (frameCategoryFilter === '3d') return f.dimension === '3D';
-                  if (frameCategoryFilter === 'shapes') return f.shape !== 'circle';
-                  if (frameCategoryFilter === 'circles') return f.shape === 'circle';
-                  if (frameCategoryFilter === 'symbols')
-                    return (
-                      f.id.startsWith('symbol-') ||
-                      ['quantum-16d-mahakal-trishul', 'quantum-16d-om-brahmand', 'quantum-16d-vishwakarma-chakra', 'quantum-16d-shakti-peacock', 'quantum-16d-phoenix-sovereign', 'holo-8d-eid-chand-mubarak', 'holo-8d-kalash-swastik', 'lion-national-emblem', 'dharma-chakra-spin', 'ashok-chakra-shine'].includes(f.id)
-                    );
-                  if (frameCategoryFilter === 'plan') return f.id.includes('plan-');
-                  if (frameCategoryFilter === 'festive') return f.tier === 'festive';
-                  if (frameCategoryFilter === 'gemstone')
-                    return ['sapphire', 'emerald', 'ruby', 'amethyst', 'diamond', 'obsidian', 'kohinoor', 'cyberpunk', 'prism'].some((k) =>
-                      f.id.includes(k) || f.tier === k
-                    );
-                  return true;
-                }).map((frame) => {
-                  const isSelected = activeFrameId === frame.id;
-                  const shapeInfo = SHAPE_LABELS[frame.shape];
-                  return (
-                    <div
-                      key={frame.id}
-                      onClick={() => handleSelectFrame(frame.id)}
-                      className={`relative p-3 rounded-2xl border-2 transition cursor-pointer flex flex-col items-center text-center justify-between gap-2.5 group ${
-                        isSelected
-                          ? 'bg-amber-500/15 border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.35)] ring-2 ring-amber-400/40'
-                          : 'bg-slate-900/60 hover:bg-slate-900 border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      <span
-                        className={`absolute top-2 left-2 text-[9px] font-black px-1.5 py-0.5 rounded-full border z-20 ${
-                          frame.dimension === '16D'
-                            ? 'bg-gradient-to-r from-fuchsia-500 via-amber-400 to-cyan-400 text-slate-950 border-white shadow'
-                            : frame.dimension === '8D'
-                            ? 'bg-cyan-400/90 text-slate-950 border-cyan-200'
-                            : frame.dimension === '4D'
-                            ? 'bg-amber-400/90 text-slate-950 border-amber-200'
-                            : 'bg-slate-800 text-slate-300 border-slate-700'
-                        }`}
-                      >
-                        {frame.dimension}
-                      </span>
-
-                      {isSelected && (
-                        <span className="absolute top-2 right-2 bg-amber-400 text-slate-950 text-[9px] font-black px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow z-20">
-                          <Check className="w-2.5 h-2.5" />
-                          <span>सक्रिय</span>
-                        </span>
-                      )}
-
-                      <div className="pt-5 pb-1">
-                        <div className={`relative p-2 rounded-full flex items-center justify-center ${frame.cssClass || frame.effectClass}`}>
-                          <div className="relative z-10 w-14 h-14 rounded-full overflow-hidden border-2 border-slate-950 bg-slate-950 shadow-inner">
-                            <img
-                              src={avatarImgSrc}
-                              alt={frame.name}
-                              onError={(e) => {
-                                e.currentTarget.src = FALLBACK_AVATAR;
-                              }}
-                              className="w-full h-full object-cover object-top"
-                            />
-                          </div>
-                          {frame.badgeIcon && (
-                            <span className="absolute -bottom-1 -right-1 z-20 w-5 h-5 rounded-full bg-slate-950 border border-amber-400 text-[10px] flex items-center justify-center shadow">
-                              {frame.badgeIcon}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="w-full space-y-0.5">
-                        <h4 className="text-xs font-black text-white truncate">{frame.name}</h4>
-                        <p className="text-[10px] text-amber-300 font-bold truncate">{frame.nameHi}</p>
-                        <div className="flex items-center justify-center gap-1 pt-1 flex-wrap">
-                          <span className="inline-block text-[8.5px] bg-slate-950 px-1.5 py-0.5 rounded-full border border-slate-800 text-cyan-300 font-bold">
-                            {shapeInfo.icon} {shapeInfo.hi}
-                          </span>
-                          {frame.zoomEffect && (
-                            <span className="inline-block text-[8.5px] bg-emerald-500/15 px-1.5 py-0.5 rounded-full border border-emerald-500/30 text-emerald-300 font-bold">
-                              🔍 Zoom
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleSelectFrame(frame.id);
-                        }}
-                        className={`w-full py-1.5 rounded-xl text-[11px] font-black transition cursor-pointer ${
-                          isSelected
-                            ? 'bg-amber-400 text-slate-950 shadow-sm'
-                            : 'bg-slate-950 hover:bg-amber-500/20 text-slate-200 border border-slate-800'
-                        }`}
-                      >
-                        {isSelected ? 'सक्रिय है' : 'फ्रेम लगाएं'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="p-3 sm:p-4 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 shrink-0">
-                <span className="text-[11px]">चुना गया फ्रेम डैशबोर्ड व डिजिटल ID कार्ड दोनों पर तुरंत लागू होगा।</span>
-                <button
-                  type="button"
-                  onClick={() => setIsFrameModalOpen(false)}
-                  className="px-4 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black cursor-pointer shadow"
-                >
-                  पूर्ण हुआ (Done)
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <AvatarFramePreviewModal
+        isOpen={isFrameModalOpen}
+        onClose={() => setIsFrameModalOpen(false)}
+        previewUser={{ ...user, profileFrameId: activeFrameId }}
+        currentUser={{ ...user, profileFrameId: activeFrameId }}
+        initialFilter="4d16d"
+        initialFrameId={activeFrameId}
+        onEquipFrame={(frameId, updatedUser) => {
+          setActiveFrameId(frameId);
+          if (updatedUser) {
+            onUserUpdated(updatedUser);
+          } else {
+            const updated = updateUserProfile({ ...user, profileFrameId: frameId });
+            onUserUpdated(updated);
+          }
+          showTempNotice('success', '✅ नया 4D / 16D लाइव प्रोफाइल फ्रेम लागू हो गया है!');
+        }}
+      />
 
       {/* ========================================================================= */}
       {/* PORTAL 6: 3D NOTIFICATION MODAL                                           */}

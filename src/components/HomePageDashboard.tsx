@@ -8,24 +8,33 @@ import {
   Compass,
   User,
   DoorOpen,
-  Bell,
-  Sun,
-  Moon,
   LayoutGrid,
-  Sparkles,
+  Zap,
 } from 'lucide-react';
-import { IoisOfficialLogo } from './IoisOfficialLogo';
+import { IoisOfficialLogo, IoisBrandWordmark } from './IoisOfficialLogo';
 import { GameCardArtwork } from './play/PlayArtworks';
+import headerRankingIcon3d from '../assets/images/header_icon_ranking_3d_1797671755218.jpg';
+import headerTasksIcon3d from '../assets/images/header_icon_tasks_3d_1797671751701.jpg';
+import headerFriendsIcon3d from '../assets/images/header_icon_friends_3d_1797671755723.jpg';
+import headerVoiceIcon3d from '../assets/images/header_icon_voiceroom_3d_1797671754360.jpg';
 import { IoisCoin3D } from './play/IoisCoin3D';
+import { LiveAnimatedAvatar } from './play/LiveAnimatedAvatar';
 import { AnimatedCounterTicker } from './play/AnimatedCounterTicker';
+import { DailyStreakMissionsCard } from './play/DailyStreakMissionsCard';
 import { emitStatsRewardDiff } from '../utils/celebrationBus';
-import { getSafeAvatarUrl } from '../utils/defaultAvatar';
 import { getAuthHeaders } from '../services/userService';
-import { GamerProgressClient, LeaderboardEntryClient } from '../types/playHub';
+import {
+  GamerProgressClient,
+  LeaderboardEntryClient,
+  QuickJoinRoomSummary,
+  StarterMissionItem,
+} from '../types/playHub';
 import { EcosystemBootstrapResponse, fetchEcosystemBootstrap } from '../services/ecosystemClient';
 import { HELP_FAQ_ARTICLES, INVITE_REWARD_TIERS } from '../data/ioisEcosystemCatalog';
 import { DiscoverHubPanel, MeAccountHub } from './play/MeAccountAndSupportSuite';
 import { EcosystemModalsHost, EcosystemModalKind } from './play/EcosystemModalsHost';
+import { getProfileFrameById } from '../data/profileFramesData';
+import { DEFAULT_AVATAR_SVG, getSafeAvatarUrl } from '../utils/defaultAvatar';
 
 interface HomePageDashboardProps {
   currentUser?: UserProfile | null;
@@ -218,13 +227,34 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
     totalLivePlayers: number;
     totalRooms: number;
     activeByGame: Record<string, { activePlayers: number; liveRooms: number }>;
-  }>({ totalLivePlayers: 0, totalRooms: 7, activeByGame: {} });
+    quickJoinRooms: QuickJoinRoomSummary[];
+  }>({ totalLivePlayers: 0, totalRooms: 7, activeByGame: {}, quickJoinRooms: [] });
   const [serverRecentIds, setServerRecentIds] = useState<string[] | null>(null);
   const [explorePlayers, setExplorePlayers] = useState<LeaderboardEntryClient[]>([]);
   const [homePlayerStats, setHomePlayerStats] = useState<GamerProgressClient | null>(null);
+  const [starterMissions, setStarterMissions] = useState<StarterMissionItem[]>([]);
+  const [canDailyCheckIn, setCanDailyCheckIn] = useState(false);
   const [ecoBootstrap, setEcoBootstrap] = useState<EcosystemBootstrapResponse | null>(null);
   const [ecoModal, setEcoModal] = useState<EcosystemModalKind>(null);
+  const [failedQuickIcons, setFailedQuickIcons] = useState<Record<string, boolean>>({});
+  const [frameSyncTick, setFrameSyncTick] = useState(0);
   const walletPillRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const onFrameUpdated = () => setFrameSyncTick((t) => t + 1);
+    window.addEventListener('iois_user_frame_updated', onFrameUpdated);
+    return () => window.removeEventListener('iois_user_frame_updated', onFrameUpdated);
+  }, []);
+
+  const headerEquippedFrame = React.useMemo(() => {
+    let cached: string | null = null;
+    try {
+      cached = currentUser?.userId
+        ? localStorage.getItem(`iois_user_frame_${currentUser.userId}`)
+        : null;
+    } catch {}
+    return getProfileFrameById(cached || currentUser?.profileFrameId || 'quantum-16d-hypercube');
+  }, [currentUser?.userId, currentUser?.profileFrameId, frameSyncTick]);
 
   useEffect(() => {
     let active = true;
@@ -242,6 +272,7 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
             totalLivePlayers: Number(data.totalLivePlayers || 0),
             totalRooms: Number(data.totalRooms || 7),
             activeByGame: data.activeByGame || {},
+            quickJoinRooms: Array.isArray(data.quickJoinRooms) ? data.quickJoinRooms : [],
           });
         }
         if (rankRes && rankRes.ok) {
@@ -256,11 +287,20 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
     };
 
     syncLiveHomeCatalog();
-    const timer = window.setInterval(syncLiveHomeCatalog, 15000);
+    const timer = window.setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        void syncLiveHomeCatalog();
+      }
+    }, 30000);
+    const onVis = () => {
+      if (!document.hidden) void syncLiveHomeCatalog();
+    };
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       active = false;
       controller.abort();
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
     };
   }, []);
 
@@ -273,20 +313,26 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
     let active = true;
     const controller = new AbortController();
     Promise.all([
-      fetch(`/api/gaming/bootstrap?userId=${encodeURIComponent(currentUser.userId)}`, {
+      fetch(`/api/gaming/bootstrap?userId=${encodeURIComponent(currentUser.userId)}&lite=1`, {
         signal: controller.signal,
         headers: { ...getAuthHeaders(false) },
         credentials: 'include',
       })
         .then((r) => r.json())
         .catch(() => null),
-      fetchEcosystemBootstrap(currentUser.userId).catch(() => null),
+      fetchEcosystemBootstrap(currentUser.userId, { lite: true }).catch(() => null),
     ]).then(([data, eco]) => {
       if (!active) return;
       if (data?.success && data.playerStats) {
         setHomePlayerStats(data.playerStats);
         if (Array.isArray(data.playerStats.recentlyPlayed)) {
           setServerRecentIds(data.playerStats.recentlyPlayed);
+        }
+        if (Array.isArray(data.starterMissions)) {
+          setStarterMissions(data.starterMissions);
+        }
+        if (typeof data.canDailyCheckIn === 'boolean') {
+          setCanDailyCheckIn(data.canDailyCheckIn);
         }
       }
       if (eco?.success) {
@@ -421,6 +467,72 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
     });
   };
 
+  const handleHomeCheckIn = async () => {
+    if (!currentUser?.userId) {
+      onOpenLogin();
+      return;
+    }
+    const res = await fetch('/api/gaming/daily-checkin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+      credentials: 'include',
+      body: JSON.stringify({ userId: currentUser.userId, fullName: currentUser.fullName }),
+    });
+    const data = await res.json();
+    if (data?.success && data.progress) {
+      emitStatsRewardDiff(
+        homePlayerStats ?? currentUser.gamerStats,
+        data.progress,
+        `Day ${data.streakDays || 1} Streak Bonus!`
+      );
+      setHomePlayerStats(data.progress);
+      setCanDailyCheckIn(false);
+      if (Array.isArray(data.starterMissions)) setStarterMissions(data.starterMissions);
+      if (onUserUpdated) {
+        onUserUpdated({
+          ...currentUser,
+          gamerStats: { ...(currentUser.gamerStats || {}), ...data.progress },
+        });
+      }
+    }
+  };
+
+  const handleClaimStarterMission = async (missionId: string) => {
+    if (!currentUser?.userId) return;
+    const res = await fetch('/api/gaming/starter-missions/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+      credentials: 'include',
+      body: JSON.stringify({ userId: currentUser.userId, missionId }),
+    });
+    const data = await res.json();
+    if (data?.success && data.progress) {
+      emitStatsRewardDiff(
+        homePlayerStats ?? currentUser.gamerStats,
+        data.progress,
+        'Starter Mission Reward!'
+      );
+      setHomePlayerStats(data.progress);
+      if (Array.isArray(data.starterMissions)) setStarterMissions(data.starterMissions);
+      if (onUserUpdated) {
+        onUserUpdated({
+          ...currentUser,
+          gamerStats: { ...(currentUser.gamerStats || {}), ...data.progress },
+        });
+      }
+    }
+  };
+
+  const handleQuickJoinRoom = (room?: QuickJoinRoomSummary) => {
+    const target = room || liveCatalog.quickJoinRooms[0];
+    if (!target) {
+      handleOpenGameRooms();
+      return;
+    }
+    const gid = (target.activeGame || 'party_club') as PartyGameId | 'party_club';
+    handleOpenGame(gid, target.name, target.roomId);
+  };
+
   const liveRecentSource =
     serverRecentIds && serverRecentIds.length > 0
       ? serverRecentIds
@@ -459,16 +571,33 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => (onOpenPublicProfile ? onOpenPublicProfile(currentUser) : onOpenDashboard?.())}
-                className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-orange-500 to-rose-500 shrink-0 cursor-pointer shadow"
-                title="मेरी प्रोफाइल देखें"
+                className="relative shrink-0 mb-1 cursor-pointer transition-transform hover:scale-105 active:scale-95"
+                title={`${currentUser.fullName} • ${headerEquippedFrame.name} (${headerEquippedFrame.dimension})`}
               >
-                <img
-                  src={getSafeAvatarUrl(currentUser.photoUrl)}
-                  alt={currentUser.fullName}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full rounded-full object-cover border border-white dark:border-slate-900"
-                />
-                <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-orange-500 text-[8px] font-black text-white">
+                <div
+                  className={`relative p-[2.5px] flex items-center justify-center frame-bezel-tight ${
+                    headerEquippedFrame.shape === 'circle' ? 'rounded-full' : ''
+                  } ${headerEquippedFrame.cssClass || headerEquippedFrame.effectClass}`}
+                >
+                  <div
+                    className={`relative z-10 w-[34px] h-[34px] overflow-hidden bg-slate-950 ${
+                      headerEquippedFrame.shape === 'circle' ? 'rounded-full' : ''
+                    }`}
+                  >
+                    <img
+                      src={getSafeAvatarUrl(currentUser.photoUrl, DEFAULT_AVATAR_SVG)}
+                      alt={currentUser.fullName}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== DEFAULT_AVATAR_SVG) {
+                          e.currentTarget.src = DEFAULT_AVATAR_SVG;
+                        }
+                      }}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </div>
+                </div>
+                <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-30 px-1.5 py-[2px] rounded-full bg-gradient-to-r from-orange-500 to-amber-500 text-[8.5px] font-black leading-none text-white whitespace-nowrap shadow-sm ring-1 ring-white/90 dark:ring-slate-900 tabular-nums">
                   Lv.{currentUser.gamerStats?.level || 1}
                 </span>
               </button>
@@ -478,9 +607,7 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
                 type="button"
                 onClick={handleOpenGoldShop}
                 className="group inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-400/50 text-[11px] sm:text-xs font-black text-amber-800 dark:text-amber-300 cursor-pointer hover:brightness-105 shrink-0 transition"
-                title={`Gold: ${homePlayerStats?.coins ?? currentUser.gamerStats?.coins ?? 0} · Silver: ${
-                  homePlayerStats?.silverCoins ?? currentUser.gamerStats?.silverCoins ?? 0
-                } · Diamond: ${homePlayerStats?.diamondCoins ?? currentUser.gamerStats?.diamondCoins ?? 0} — Buy / Sell Coins`}
+                title={`IOIS Coins: ${(homePlayerStats?.coins ?? currentUser.gamerStats?.coins ?? 0).toLocaleString()} — Buy / Sell IOIS Coins`}
               >
                 <IoisCoin3D variant="gold" size={18} />
                 <AnimatedCounterTicker
@@ -490,30 +617,11 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
                   className="font-mono"
                   deltaClassName="text-amber-600 dark:text-amber-300"
                 />
-                <span className="hidden sm:inline-flex items-center gap-1 pl-1.5 ml-0.5 border-l border-amber-400/40 text-[10px] font-black text-slate-700 dark:text-slate-200 tabular-nums">
-                  <IoisCoin3D variant="silver" size={14} />
-                  <AnimatedCounterTicker
-                    value={homePlayerStats?.silverCoins ?? currentUser.gamerStats?.silverCoins ?? 0}
-                    coinTier="silver"
-                    burstAnchorRef={walletPillRef}
-                    deltaClassName="text-slate-600 dark:text-slate-200"
-                  />
-                  <IoisCoin3D variant="diamond" size={14} />
-                  <AnimatedCounterTicker
-                    value={homePlayerStats?.diamondCoins ?? currentUser.gamerStats?.diamondCoins ?? 0}
-                    coinTier="diamond"
-                    burstAnchorRef={walletPillRef}
-                    deltaClassName="text-cyan-600 dark:text-cyan-300"
-                  />
-                </span>
-                <span className="inline sm:hidden text-[10px] font-black text-amber-700 dark:text-amber-200">
-                  IOIS
-                </span>
                 <span
                   aria-label="Recharge IOIS Coins"
                   className="relative inline-flex items-center justify-center w-[18px] h-[18px] shrink-0 rounded-full transition-transform duration-150 group-hover:scale-110 group-active:scale-95"
                 >
-                  <svg viewBox="0 0 24 24" className="w-full h-full drop-shadow-[0_2px_4px_rgba(180,83,9,0.45)]" fill="none">
+                  <svg viewBox="0 0 24 24" className="w-full h-full drop-shadow-[0_2px_4px_rgba(180,83,9,0.45)] iois-svg-live-pulse-glow" fill="none">
                     <defs>
                       <linearGradient id="ioisPlusRim" x1="0%" y1="0%" x2="100%" y2="100%">
                         <stop offset="0%" stopColor="#fef9c3" />
@@ -547,31 +655,31 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
 
               <div className="hidden md:block min-w-0">
                 <div className="text-xs font-black leading-snug break-words">{currentUser.fullName}</div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold leading-snug flex items-center gap-1">
-                  <IoisOfficialLogo size={16} variant="badge" className="shrink-0" />
-                  <span>IOIS GAMING INDIA</span>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold leading-snug flex items-center gap-1.5 mt-0.5">
+                  <IoisOfficialLogo size={20} variant="badge" className="shrink-0" />
+                  <span className="tracking-[0.06em] font-extrabold text-amber-600 dark:text-amber-300">
+                    IOIS GAMING INDIA
+                  </span>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-2 min-w-0">
-              <IoisOfficialLogo size={40} variant="full" className="shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-black tracking-tight text-slate-900 dark:text-white leading-tight break-words">
-                  IOIS GAMING INDIA
-                </div>
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <IoisOfficialLogo size={62} variant="full" className="shrink-0" />
+              <div className="min-w-0 flex flex-col gap-1">
+                <IoisBrandWordmark />
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => onOpenGamingJoin?.('Free Gamer Account', 'register')}
-                    className="px-2 py-0.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 text-white text-[10px] font-black cursor-pointer shadow-sm whitespace-nowrap"
+                    className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:brightness-110 text-white text-[10px] font-black cursor-pointer shadow-sm whitespace-nowrap transition"
                   >
                     Join ₹0 Free
                   </button>
                   <button
                     type="button"
                     onClick={onOpenLogin}
-                    className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-0.5 rounded-full bg-slate-200/90 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[10px] font-bold cursor-pointer whitespace-nowrap transition"
                   >
                     Login
                   </button>
@@ -598,29 +706,35 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
             <button
               type="button"
               onClick={handleOpenEventCenter}
-              className="relative px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl sm:rounded-2xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sky-600 dark:text-sky-300 text-xs font-black flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="relative px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-gradient-to-b from-emerald-400 via-emerald-600 to-teal-900 hover:brightness-110 border border-amber-200/80 border-b-[2.5px] border-b-emerald-950/85 text-amber-50 text-[11px] sm:text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-[0_6px_16px_rgba(16,185,129,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.65)] active:scale-95 transition overflow-hidden"
               title="IOIS Event Center & Special Rewards"
             >
-              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 drop-shadow" fill="none">
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 top-0.5 h-[36%] rounded-full bg-gradient-to-b from-white/40 to-transparent" />
+              <svg viewBox="0 0 28 28" className="relative z-10 w-[17px] h-[17px] shrink-0 drop-shadow-[0_2px_4px_rgba(2,44,34,0.75)] iois-svg-live-twinkle" fill="none">
                 <defs>
-                  <linearGradient id="evStar" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#6ee7b7" />
-                    <stop offset="55%" stopColor="#10b981" />
-                    <stop offset="100%" stopColor="#047857" />
+                  <linearGradient id="evJewelGold" x1="15%" y1="5%" x2="85%" y2="95%">
+                    <stop offset="0%" stopColor="#ffffff" />
+                    <stop offset="30%" stopColor="#fef08a" />
+                    <stop offset="72%" stopColor="#f59e0b" />
+                    <stop offset="100%" stopColor="#92400e" />
                   </linearGradient>
                 </defs>
                 <path
-                  d="M12 2.4L14.9 8.2L21.3 9.1L16.6 13.6L17.8 20L12 16.9L6.2 20L7.4 13.6L2.7 9.1L9.1 8.2L12 2.4Z"
-                  fill="url(#evStar)"
-                  stroke="#fef08a"
-                  strokeWidth="1.4"
+                  d="M14 4.2L17.2 10.6L24.2 11.6L19.1 16.5L20.3 23.5L14 20.1L7.7 23.5L8.9 16.5L3.8 11.6L10.8 10.6L14 4.2Z"
+                  fill="#78350f"
+                />
+                <path
+                  d="M14 2.2L17.2 8.8L24.2 9.8L19.1 14.8L20.3 21.8L14 18.5L7.7 21.8L8.9 14.8L3.8 9.8L10.8 8.8L14 2.2Z"
+                  fill="url(#evJewelGold)"
+                  stroke="#fffbeb"
+                  strokeWidth="1.2"
                   strokeLinejoin="round"
                 />
-                <circle cx="10" cy="9.5" r="1.4" fill="#ffffff" fillOpacity="0.85" />
+                <path d="M14 3.6V12.4L6.2 10.3L11.4 9.4L14 3.6Z" fill="#ffffff" fillOpacity="0.65" />
               </svg>
-              <span className="hidden sm:inline">Events</span>
+              <span className="relative z-10 hidden sm:inline drop-shadow-sm">Events</span>
               {hasUnclaimedWeekly && (
-                <span className="w-2 h-2 rounded-full bg-rose-500" />
+                <span className="relative z-10 w-2 h-2 rounded-full bg-rose-400 ring-1 ring-white shadow-[0_0_8px_rgba(251,113,133,0.95)]" />
               )}
             </button>
 
@@ -629,11 +743,31 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
                 type="button"
                 onClick={onOpenNotifications}
                 aria-label="Notifications"
-                className="relative w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                className="relative w-8 h-8 sm:w-[34px] sm:h-[34px] rounded-full bg-gradient-to-b from-amber-300 via-orange-500 to-rose-700 hover:brightness-110 border border-amber-100/85 border-b-[2.5px] border-b-rose-950/85 flex items-center justify-center cursor-pointer shrink-0 shadow-[0_6px_16px_rgba(244,63,94,0.42),inset_0_1.5px_1px_rgba(255,255,255,0.7)] active:scale-95 transition overflow-visible"
               >
-                <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 top-0.5 h-[36%] rounded-full bg-gradient-to-b from-white/50 to-transparent" />
+                <svg viewBox="0 0 28 28" className="relative z-10 w-[18px] h-[18px] sm:w-[19px] sm:h-[19px] drop-shadow-[0_2px_4px_rgba(120,20,20,0.65)] iois-svg-live-bell" fill="none">
+                  <defs>
+                    <linearGradient id="bellJewel3d" x1="15%" y1="5%" x2="88%" y2="95%">
+                      <stop offset="0%" stopColor="#ffffff" />
+                      <stop offset="35%" stopColor="#fef08a" />
+                      <stop offset="78%" stopColor="#f59e0b" />
+                      <stop offset="100%" stopColor="#92400e" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="14" cy="4.8" r="2.1" fill="#fef08a" stroke="#78350f" strokeWidth="1.2" />
+                  <circle cx="14" cy="22.4" r="2.8" fill="#fef9c3" stroke="#92400e" strokeWidth="1.1" />
+                  <path
+                    d="M14 6.2C9.4 6.2 6.8 9.6 6.8 14.3V17.4L4.7 19.6H23.3L21.2 17.4V14.3C21.2 9.6 18.6 6.2 14 6.2Z"
+                    fill="url(#bellJewel3d)"
+                    stroke="#78350f"
+                    strokeWidth="1.25"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M10.4 9.2C9.2 10.6 8.8 12.6 8.8 15" stroke="#ffffff" strokeOpacity="0.88" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center shadow-[0_2px_8px_rgba(225,29,72,0.8)] ring-2 ring-white dark:ring-slate-900">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 )}
@@ -646,9 +780,34 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
                 onClick={onOpenThemeModal}
                 aria-label="Theme Selector"
                 title="प्लेटफॉर्म थीम (Starry Castle, Neon Heart, Royal Hall, Starry Pier)"
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/40 flex items-center justify-center text-violet-600 dark:text-violet-300 cursor-pointer shrink-0 transition"
+                className="relative w-8 h-8 sm:w-[34px] sm:h-[34px] rounded-full bg-gradient-to-b from-fuchsia-400 via-violet-600 to-indigo-950 hover:brightness-110 border border-fuchsia-100/85 border-b-[2.5px] border-b-indigo-950/90 flex items-center justify-center cursor-pointer shrink-0 shadow-[0_6px_16px_rgba(168,85,247,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.72)] active:scale-95 transition overflow-hidden"
               >
-                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 top-0.5 h-[36%] rounded-full bg-gradient-to-b from-white/50 to-transparent" />
+                <svg viewBox="0 0 28 28" className="relative z-10 w-[18px] h-[18px] sm:w-[19px] sm:h-[19px] drop-shadow-[0_2px_6px_rgba(56,189,248,0.65)] iois-svg-live-twinkle" fill="none">
+                  <defs>
+                    <linearGradient id="spJewelMain" x1="10%" y1="0%" x2="90%" y2="100%">
+                      <stop offset="0%" stopColor="#ffffff" />
+                      <stop offset="45%" stopColor="#f5d0fe" />
+                      <stop offset="100%" stopColor="#67e8f9" />
+                    </linearGradient>
+                    <linearGradient id="spJewelGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#ffffff" />
+                      <stop offset="100%" stopColor="#fde047" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M12.2 3.2L14.8 10.6L22.2 13.2L14.8 15.8L12.2 23.2L9.6 15.8L2.2 13.2L9.6 10.6L12.2 3.2Z"
+                    fill="url(#spJewelMain)"
+                    stroke="#ffffff"
+                    strokeWidth="0.9"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M21.4 3.4L22.5 6.3L25.4 7.4L22.5 8.5L21.4 11.4L20.3 8.5L17.4 7.4L20.3 6.3L21.4 3.4Z"
+                    fill="url(#spJewelGold)"
+                  />
+                  <circle cx="21.2" cy="20.8" r="1.8" fill="#67e8f9" />
+                </svg>
               </button>
             )}
 
@@ -658,9 +817,39 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
                 onClick={onToggleMode}
                 aria-label="Toggle Theme"
                 title={currentMode === 'light' ? 'डार्क मोड' : 'लाइट मोड'}
-                className="flex w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 items-center justify-center text-slate-700 dark:text-amber-300 cursor-pointer shrink-0"
+                className={`relative flex w-8 h-8 sm:w-[34px] sm:h-[34px] rounded-full hover:brightness-110 border border-b-[2.5px] items-center justify-center cursor-pointer shrink-0 active:scale-95 transition overflow-hidden ${
+                  currentMode === 'light'
+                    ? 'bg-gradient-to-b from-sky-400 via-indigo-600 to-slate-950 border-sky-100/80 border-b-slate-950/90 shadow-[0_6px_16px_rgba(79,70,229,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.65)]'
+                    : 'bg-gradient-to-b from-amber-200 via-amber-400 to-orange-700 border-amber-50/90 border-b-orange-950/85 shadow-[0_6px_16px_rgba(251,191,36,0.52),inset_0_1.5px_1px_rgba(255,255,255,0.85)]'
+                }`}
               >
-                {currentMode === 'light' ? <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+                <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 top-0.5 h-[36%] rounded-full bg-gradient-to-b from-white/50 to-transparent" />
+                {currentMode === 'light' ? (
+                  <svg viewBox="0 0 28 28" className="relative z-10 w-[18px] h-[18px] sm:w-[19px] sm:h-[19px] drop-shadow-[0_2px_4px_rgba(15,23,42,0.65)] iois-svg-live-float" fill="none">
+                    <path
+                      d="M19.8 18.2A8.6 8.6 0 0 1 9.8 8.2A8.6 8.6 0 0 1 11.4 3.4A9.8 9.8 0 1 0 24.6 16.6A8.6 8.6 0 0 1 19.8 18.2Z"
+                      fill="#fef9c3"
+                      stroke="#bae6fd"
+                      strokeWidth="1"
+                      strokeLinejoin="round"
+                    />
+                    <path d="M20.2 5.2L21 7.2L23 8L21 8.8L20.2 10.8L19.4 8.8L17.4 8L19.4 7.2L20.2 5.2Z" fill="#fde047" className="iois-svg-live-twinkle" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 28 28" className="relative z-10 w-[18px] h-[18px] sm:w-[19px] sm:h-[19px] drop-shadow-[0_2px_4px_rgba(120,53,15,0.5)] iois-svg-live-spin-slow" fill="none">
+                    <g stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round">
+                      <line x1="14" y1="2.8" x2="14" y2="5.4" />
+                      <line x1="14" y1="22.6" x2="14" y2="25.2" />
+                      <line x1="2.8" y1="14" x2="5.4" y2="14" />
+                      <line x1="22.6" y1="14" x2="25.2" y2="14" />
+                      <line x1="6.1" y1="6.1" x2="7.9" y2="7.9" />
+                      <line x1="20.1" y1="20.1" x2="21.9" y2="21.9" />
+                      <line x1="6.1" y1="21.9" x2="7.9" y2="20.1" />
+                      <line x1="20.1" y1="7.9" x2="21.9" y2="6.1" />
+                    </g>
+                    <circle cx="14" cy="14" r="6" fill="#fffbeb" stroke="#f59e0b" strokeWidth="1.2" />
+                  </svg>
+                )}
               </button>
             )}
 
@@ -678,90 +867,143 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
           </div>
         </div>
 
-        {/* 4 Quick Action Circles inside Locked Header: Ranking, Tasks, Friends, Voice Room */}
-        <div className="grid grid-cols-4 gap-1.5 sm:gap-2 pt-2 mt-2 border-t border-slate-200/70 dark:border-slate-800">
+        {/* 4 Premium 3D Quick Action Emblems inside Locked Header: Ranking, Tasks, Friends, Voice Room */}
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5 pt-2.5 mt-2 border-t border-amber-400/20 dark:border-white/10">
           <button
             type="button"
             onClick={handleOpenRanking}
-            className="group flex flex-col items-center gap-0.5 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition cursor-pointer"
+            className="group flex flex-col items-center gap-1 py-1 rounded-2xl hover:bg-violet-500/10 dark:hover:bg-violet-400/10 transition cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-600 via-violet-600 to-fuchsia-600 flex items-center justify-center shadow-[0_6px_14px_rgba(147,51,234,0.38)] border-2 border-amber-300 group-hover:scale-105 transition-transform">
-              <svg viewBox="0 0 28 28" className="w-6 h-6 drop-shadow" fill="none">
-                <defs>
-                  <linearGradient id="rankCup" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#fef9c3" />
-                    <stop offset="50%" stopColor="#fbbf24" />
-                    <stop offset="100%" stopColor="#b45309" />
-                  </linearGradient>
-                </defs>
-                <path d="M7.5 6.5H20.5V12.2C20.5 15.9 17.6 18.8 14 18.8C10.4 18.8 7.5 15.9 7.5 12.2V6.5Z" fill="url(#rankCup)" stroke="#78350f" strokeWidth="1.2" />
-                <path d="M7.5 8H4.8C4.8 11.2 5.9 13 7.5 13.5M20.5 8H23.2C23.2 11.2 22.1 13 20.5 13.5" stroke="#fde047" strokeWidth="1.6" strokeLinecap="round" />
-                <path d="M14 18.8V22M10 22.5H18" stroke="#fef08a" strokeWidth="2.1" strokeLinecap="round" />
-                <path d="M14 9.2L15 11.2L17.2 11.5L15.6 13L16 15.2L14 14.1L12 15.2L12.4 13L10.8 11.5L13 11.2L14 9.2Z" fill="#fffbeb" />
-              </svg>
+            <div className="relative w-11 h-11 sm:w-12 sm:h-12 p-[2px] rounded-[16px] bg-gradient-to-br from-amber-200 via-amber-400 to-purple-600 shadow-[0_8px_18px_rgba(124,58,237,0.36)] group-hover:-translate-y-0.5 group-hover:scale-105 group-active:scale-95 transition-all duration-200">
+              <div className="relative w-full h-full rounded-[14px] overflow-hidden bg-gradient-to-br from-purple-700 to-indigo-950 flex items-center justify-center">
+                {!failedQuickIcons.ranking ? (
+                  <img
+                    src={headerRankingIcon3d}
+                    alt="Ranking"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedQuickIcons((prev) => ({ ...prev, ranking: true }))}
+                    className="w-full h-full object-cover object-center scale-[1.18] contrast-[1.08] saturate-[1.12]"
+                  />
+                ) : (
+                  <svg viewBox="0 0 28 28" className="w-6 h-6 drop-shadow iois-svg-live-float" fill="none">
+                    <path d="M7.5 6.5H20.5V12.2C20.5 15.9 17.6 18.8 14 18.8C10.4 18.8 7.5 15.9 7.5 12.2V6.5Z" fill="#fbbf24" stroke="#78350f" strokeWidth="1.2" />
+                    <path d="M14 18.8V22M10 22.5H18" stroke="#fef08a" strokeWidth="2.1" strokeLinecap="round" />
+                  </svg>
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[30%] bg-gradient-to-b from-white/25 to-transparent"
+                />
+              </div>
             </div>
-            <span className="text-[10.5px] font-bold whitespace-nowrap">Ranking</span>
+            <span className="text-[11px] font-extrabold tracking-tight text-slate-800 dark:text-slate-100 whitespace-nowrap">
+              Ranking
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenTasksOrEvents}
-            className="group flex flex-col items-center gap-0.5 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition cursor-pointer"
+            className="group flex flex-col items-center gap-1 py-1 rounded-2xl hover:bg-sky-500/10 dark:hover:bg-sky-400/10 transition cursor-pointer"
           >
-            <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 via-blue-500 to-cyan-500 flex items-center justify-center shadow-[0_6px_14px_rgba(14,165,233,0.38)] border-2 border-white/85 group-hover:scale-105 transition-transform">
-              <svg viewBox="0 0 28 28" className="w-6 h-6 drop-shadow" fill="none">
-                <rect x="7" y="6" width="14" height="17" rx="3" fill="#ffffff" stroke="#0369a1" strokeWidth="1.2" />
-                <rect x="10.2" y="4.2" width="7.6" height="3.2" rx="1.4" fill="#fbbf24" stroke="#92400e" strokeWidth="1" />
-                <path d="M10.2 14.2L13 17L18.2 11.2" stroke="#ef4444" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+            <div className="relative w-11 h-11 sm:w-12 sm:h-12 p-[2px] rounded-[16px] bg-gradient-to-br from-sky-100 via-cyan-400 to-blue-700 shadow-[0_8px_18px_rgba(14,165,233,0.36)] group-hover:-translate-y-0.5 group-hover:scale-105 group-active:scale-95 transition-all duration-200">
+              <div className="relative w-full h-full rounded-[14px] overflow-hidden bg-gradient-to-br from-sky-600 to-blue-950 flex items-center justify-center">
+                {!failedQuickIcons.tasks ? (
+                  <img
+                    src={headerTasksIcon3d}
+                    alt="Tasks"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedQuickIcons((prev) => ({ ...prev, tasks: true }))}
+                    className="w-full h-full object-cover object-center scale-[1.18] contrast-[1.08] saturate-[1.12]"
+                  />
+                ) : (
+                  <svg viewBox="0 0 28 28" className="w-6 h-6 drop-shadow iois-svg-live-float" fill="none">
+                    <rect x="7" y="6" width="14" height="17" rx="3" fill="#ffffff" stroke="#0369a1" strokeWidth="1.2" />
+                    <path d="M10.2 14.2L13 17L18.2 11.2" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[30%] bg-gradient-to-b from-white/25 to-transparent"
+                />
+              </div>
               {hasUnclaimedWeekly && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />
+                <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900 shadow" />
               )}
             </div>
-            <span className="text-[10.5px] font-bold whitespace-nowrap">Tasks</span>
+            <span className="text-[11px] font-extrabold tracking-tight text-slate-800 dark:text-slate-100 whitespace-nowrap">
+              Tasks
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenFriendsOrChats}
-            className="group flex flex-col items-center gap-0.5 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition cursor-pointer"
+            className="group flex flex-col items-center gap-1 py-1 rounded-2xl hover:bg-emerald-500/10 dark:hover:bg-emerald-400/10 transition cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-700 flex items-center justify-center shadow-[0_6px_14px_rgba(16,185,129,0.38)] border-2 border-emerald-300 group-hover:scale-105 transition-transform">
-              <svg viewBox="0 0 28 28" className="w-6 h-6 drop-shadow" fill="none">
-                <circle cx="11" cy="10.5" r="3.4" fill="#fef3c7" stroke="#065f46" strokeWidth="1.1" />
-                <path d="M5.5 21C5.5 17.6 8 15.5 11 15.5C14 15.5 16.5 17.6 16.5 21" fill="#38bdf8" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" />
-                <circle cx="18.2" cy="11.5" r="2.7" fill="#fde68a" stroke="#065f46" strokeWidth="1.1" />
-                <path d="M16 20.8C16.3 18.2 17.9 16.6 20 16.6C21.8 16.6 23 18.1 23 20.8" fill="#f472b6" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
-              </svg>
+            <div className="relative w-11 h-11 sm:w-12 sm:h-12 p-[2px] rounded-[16px] bg-gradient-to-br from-emerald-100 via-teal-400 to-emerald-800 shadow-[0_8px_18px_rgba(16,185,129,0.34)] group-hover:-translate-y-0.5 group-hover:scale-105 group-active:scale-95 transition-all duration-200">
+              <div className="relative w-full h-full rounded-[14px] overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-950 flex items-center justify-center">
+                {!failedQuickIcons.friends ? (
+                  <img
+                    src={headerFriendsIcon3d}
+                    alt="Friends"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedQuickIcons((prev) => ({ ...prev, friends: true }))}
+                    className="w-full h-full object-cover object-center scale-[1.28] contrast-[1.08] saturate-[1.1]"
+                  />
+                ) : (
+                  <svg viewBox="0 0 28 28" className="w-6 h-6 drop-shadow iois-svg-live-float" fill="none">
+                    <circle cx="11" cy="10.5" r="3.4" fill="#fef3c7" stroke="#065f46" strokeWidth="1.1" />
+                    <path d="M5.5 21C5.5 17.6 8 15.5 11 15.5C14 15.5 16.5 17.6 16.5 21" fill="#38bdf8" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" />
+                  </svg>
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[30%] bg-gradient-to-b from-white/25 to-transparent"
+                />
+              </div>
             </div>
-            <span className="text-[10.5px] font-bold whitespace-nowrap">Friends</span>
+            <span className="text-[11px] font-extrabold tracking-tight text-slate-800 dark:text-slate-100 whitespace-nowrap">
+              Friends
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenVoice}
-            className="group flex flex-col items-center gap-0.5 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition cursor-pointer"
+            className="group flex flex-col items-center gap-1 py-1 rounded-2xl hover:bg-fuchsia-500/10 dark:hover:bg-fuchsia-400/10 transition cursor-pointer"
           >
-            <div
-              className="w-10 h-10 rounded-full flex items-center justify-center shadow-[0_6px_14px_rgba(236,72,153,0.4)] border-2 border-pink-300 group-hover:scale-105 transition-transform"
-              style={{
-                background: 'linear-gradient(135deg, #4338ca 0%, #9333ea 55%, #ec4899 100%)',
-              }}
-            >
-              <svg viewBox="0 0 28 28" className="w-6 h-6 drop-shadow" fill="none">
-                <rect x="10.5" y="5" width="7" height="11" rx="3.5" fill="#fef08a" stroke="#ffffff" strokeWidth="1.2" />
-                <path d="M10.5 9.5H17.5M10.5 12H17.5" stroke="#b45309" strokeWidth="1.1" />
-                <path d="M7.5 12.8C7.5 16.4 10.4 19.2 14 19.2C17.6 19.2 20.5 16.4 20.5 12.8" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M14 19.2V22.5M10.8 22.8H17.2" stroke="#fbcfe8" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
+            <div className="relative w-11 h-11 sm:w-12 sm:h-12 p-[2px] rounded-[16px] bg-gradient-to-br from-pink-200 via-fuchsia-400 to-indigo-700 shadow-[0_8px_18px_rgba(217,70,239,0.38)] group-hover:-translate-y-0.5 group-hover:scale-105 group-active:scale-95 transition-all duration-200">
+              <div className="relative w-full h-full rounded-[14px] overflow-hidden bg-gradient-to-br from-indigo-900 to-purple-950 flex items-center justify-center">
+                {!failedQuickIcons.voice ? (
+                  <img
+                    src={headerVoiceIcon3d}
+                    alt="Voice Room"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedQuickIcons((prev) => ({ ...prev, voice: true }))}
+                    className="w-full h-full object-cover object-center scale-[1.18] contrast-[1.08] saturate-[1.14]"
+                  />
+                ) : (
+                  <svg viewBox="0 0 28 28" className="w-6 h-6 drop-shadow iois-svg-live-float" fill="none">
+                    <rect x="10.5" y="5" width="7" height="11" rx="3.5" fill="#fef08a" stroke="#ffffff" strokeWidth="1.2" />
+                    <path d="M7.5 12.8C7.5 16.4 10.4 19.2 14 19.2C17.6 19.2 20.5 16.4 20.5 12.8" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
+                  </svg>
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[30%] bg-gradient-to-b from-white/25 to-transparent"
+                />
+              </div>
             </div>
-            <span className="text-[10.5px] font-bold whitespace-nowrap">Voice Room</span>
+            <span className="text-[11px] font-extrabold tracking-tight text-slate-800 dark:text-slate-100 whitespace-nowrap">
+              Voice Room
+            </span>
           </button>
         </div>
       </header>
 
       {/* ==================== 2. INDEPENDENTLY SCROLLABLE MIDDLE SECTION ==================== */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-3 space-y-3 custom-scrollbar">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-3 sm:px-5 py-3.5 space-y-3.5 custom-scrollbar">
         {activeBottomTab === 'discover' ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -856,27 +1098,57 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
         ) : (
           <>
 
-        {/* Games Title + Live API Room Count + Game Room Button */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        {/* Games Title + Live API Room Count + One-Tap Quick Join */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <h2 className="text-lg sm:text-xl font-black tracking-tight">Games</h2>
-            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-black text-emerald-600 dark:text-emerald-300 tabular-nums">
+            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-black text-emerald-600 dark:text-emerald-300 tabular-nums whitespace-nowrap">
               {liveCatalog.totalRooms} Live Rooms
               {liveCatalog.totalLivePlayers > 0 ? ` · ${liveCatalog.totalLivePlayers} Playing` : ''}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={handleOpenGameRooms}
-            className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-violet-400/35 bg-slate-100 dark:bg-white/10 hover:border-sky-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition shrink-0"
-          >
-            <DoorOpen className="w-3.5 h-3.5 text-sky-400" />
-            <span>Game Room</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleQuickJoinRoom()}
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-white text-xs font-black flex items-center gap-1 cursor-pointer transition active:scale-95 shadow-[0_4px_12px_rgba(16,185,129,0.32)] whitespace-nowrap"
+            >
+              <Zap className="w-3.5 h-3.5 fill-white" />
+              <span>Quick Join</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenGameRooms}
+              className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-violet-400/35 bg-slate-100 dark:bg-white/10 hover:border-sky-400 text-xs font-bold flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
+            >
+              <DoorOpen className="w-3.5 h-3.5 text-sky-400" />
+              <span className="hidden xs:inline">Rooms</span>
+            </button>
+          </div>
         </div>
 
+        {/* One-Tap Active Rooms Strip */}
+        {liveCatalog.quickJoinRooms.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto touch-pan-x pb-0.5 custom-scrollbar">
+            {liveCatalog.quickJoinRooms.map((rm) => (
+              <button
+                key={rm.roomId}
+                type="button"
+                onClick={() => handleQuickJoinRoom(rm)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-bold text-emerald-900 dark:text-emerald-100 shrink-0 cursor-pointer transition active:scale-95"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                <span className="max-w-[130px] truncate">{rm.name}</span>
+                <span className="px-1.5 py-[1px] rounded-full bg-emerald-500/20 text-[9.5px] font-black tabular-nums">
+                  {rm.participantsCount}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Recently Played Quick Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+        <div className="flex items-center gap-2 overflow-x-auto touch-pan-x pb-0.5 custom-scrollbar">
           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
             Recently played:
           </span>
@@ -910,18 +1182,14 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
           >
             <div className="pointer-events-none absolute -right-6 -top-8 w-36 h-36 rounded-full bg-white/15 blur-2xl" />
             <div className="space-y-1.5 z-10 min-w-0 flex-1">
-              <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider">
-                LIVE MULTIPLAYER
-                {(liveCatalog.activeByGame?.whos_spy?.activePlayers || 0) > 0
-                  ? ` · ${liveCatalog.activeByGame.whos_spy.activePlayers} PLAYING`
-                  : ''}
-              </span>
+              {(liveCatalog.activeByGame?.whos_spy?.activePlayers || 0) > 0 && (
+                <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider tabular-nums">
+                  {liveCatalog.activeByGame.whos_spy.activePlayers} Playing
+                </span>
+              )}
               <h3 className="text-lg sm:text-2xl font-black tracking-tight leading-snug drop-shadow break-words">
                 Who&apos;s the Spy
               </h3>
-              <p className="text-[11px] sm:text-xs text-sky-50 font-semibold leading-snug break-words">
-                Secret Words, Clues &amp; Catch the Undercover Spy
-              </p>
             </div>
             <div className="shrink-0 z-10 group-hover:scale-105 group-hover:-rotate-2 transition duration-300">
               <GameCardArtwork gameId="whos_spy" className="!w-20 !h-20 sm:!w-24 sm:!h-24" />
@@ -935,18 +1203,14 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
           >
             <div className="pointer-events-none absolute -right-6 -top-8 w-36 h-36 rounded-full bg-amber-300/20 blur-2xl" />
             <div className="space-y-1.5 z-10 min-w-0 flex-1">
-              <span className="inline-block px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black uppercase tracking-wider">
-                3D VOICE STUDIO · LIVE GK API
-                {(liveCatalog.activeByGame?.kbc_crorepati?.activePlayers || 0) > 0
-                  ? ` · ${liveCatalog.activeByGame.kbc_crorepati.activePlayers} LIVE`
-                  : ''}
-              </span>
+              {(liveCatalog.activeByGame?.kbc_crorepati?.activePlayers || 0) > 0 && (
+                <span className="inline-block px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black uppercase tracking-wider tabular-nums">
+                  {liveCatalog.activeByGame.kbc_crorepati.activePlayers} Live
+                </span>
+              )}
               <h3 className="text-base sm:text-xl font-black tracking-tight leading-snug text-amber-200 drop-shadow break-words">
                 कौन बनेगा IOIS COINS WINNER 🏆
               </h3>
-              <p className="text-[11px] sm:text-xs text-indigo-100 font-semibold leading-snug break-words">
-                कंप्यूटर महाशय, 3D Seat Grab व Live IOIS Coins Q&amp;A
-              </p>
             </div>
             <div className="shrink-0 z-10 group-hover:scale-105 group-hover:rotate-2 transition duration-300">
               <GameCardArtwork gameId="kbc_crorepati" className="!w-20 !h-20 sm:!w-24 sm:!h-24" />
@@ -963,14 +1227,22 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
                 key={g.id}
                 type="button"
                 onClick={() => handleOpenGame(g.gameId, g.title, g.roomId)}
-                className={`group relative overflow-hidden rounded-2xl p-3 sm:p-4 bg-gradient-to-br ${g.gradient} text-white text-left shadow-[0_12px_26px_rgba(2,6,23,0.34),inset_0_1px_1px_rgba(255,255,255,0.45)] hover:-translate-y-0.5 active:scale-95 transition duration-300 cursor-pointer flex items-center justify-between gap-2.5 min-h-[96px] sm:min-h-[106px] border border-amber-200/70`}
+                className={`group relative overflow-hidden rounded-2xl p-3 sm:p-4 bg-gradient-to-br ${g.gradient} text-white text-left shadow-[0_14px_28px_rgba(2,6,23,0.42),inset_0_1.5px_1px_rgba(255,255,255,0.58),inset_0_-3px_8px_rgba(2,6,23,0.28)] hover:shadow-[0_18px_34px_rgba(2,6,23,0.52),inset_0_1.5px_1.5px_rgba(255,255,255,0.72)] hover:-translate-y-1 active:translate-y-0 active:scale-[0.98] transition-all duration-300 cursor-pointer flex items-center justify-between gap-2.5 min-h-[96px] sm:min-h-[106px] border border-amber-200/75 border-b-[3px] border-b-black/35`}
               >
-                <div className="pointer-events-none absolute -right-4 -bottom-4 w-20 h-20 rounded-full bg-white/15 blur-xl" />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_84%_24%,rgba(255,255,255,0.26)_0%,transparent_48%),linear-gradient(160deg,rgba(255,255,255,0.2)_0%,transparent_38%,rgba(2,6,23,0.26)_100%)]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-3 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/80 to-transparent"
+                />
+                <div className="pointer-events-none absolute -right-4 -bottom-4 w-24 h-24 rounded-full bg-white/18 blur-xl" />
                 <div className="min-w-0 flex-1 z-10">
-                  <h4 className="text-xs sm:text-base font-black leading-snug drop-shadow break-words">
+                  <h4 className="text-xs sm:text-base font-black leading-snug drop-shadow-[0_2px_4px_rgba(2,6,23,0.45)] break-words">
                     {g.title}
                   </h4>
-                  <p className="text-[10px] sm:text-[11px] text-white/95 font-semibold leading-snug break-words mt-0.5">
+                  <p className="text-[10px] sm:text-[11px] text-white/95 font-semibold leading-snug break-words mt-0.5 drop-shadow-[0_1px_2px_rgba(2,6,23,0.35)]">
                     {liveCount > 0 ? `${liveCount} Live · ${g.subtitle}` : g.subtitle}
                   </p>
                 </div>
@@ -997,6 +1269,27 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
           ))}
         </div>
 
+        {/* Daily Check-In Streak & Starter Missions (Logged-in Users) */}
+        {currentUser && (
+          <DailyStreakMissionsCard
+            streakDays={homePlayerStats?.streakDays ?? currentUser.gamerStats?.streakDays ?? 0}
+            checkedInToday={!canDailyCheckIn && Boolean(homePlayerStats?.lastCheckInDate)}
+            starterMissions={starterMissions}
+            onCheckIn={handleHomeCheckIn}
+            onClaimStarterMission={handleClaimStarterMission}
+            onMissionAction={(actionType) => {
+              if (actionType === 'checkin') void handleHomeCheckIn();
+              else if (actionType === 'profile' || actionType === 'bff') {
+                onOpenPublicProfile?.(currentUser);
+              } else if (actionType === 'play') {
+                handleQuickJoinRoom();
+              } else if (actionType === 'gift') {
+                setEcoModal('gift_send');
+              }
+            }}
+          />
+        )}
+
         {/* Explore Live Friends & Players Feed */}
         {explorePlayers.length > 0 && (
           <section className="space-y-2 pt-1">
@@ -1018,6 +1311,13 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
               {explorePlayers.slice(0, 8).map((pl) => {
                 const isFem = (pl.gender || '').toLowerCase() === 'female';
+                const isLive = Boolean(pl.online || pl.isCompanion);
+                const cardTint = isLive
+                  ? 'bg-gradient-to-br from-emerald-50 via-white to-teal-50/90 dark:from-emerald-950/55 dark:via-slate-900/95 dark:to-slate-950 border-emerald-300/70 dark:border-emerald-400/35 border-b-emerald-600/45 dark:border-b-black/75 hover:border-emerald-400 shadow-[0_8px_20px_rgba(16,185,129,0.14),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_10px_24px_rgba(2,6,23,0.58),inset_0_1px_0_rgba(110,231,183,0.18)]'
+                  : isFem
+                    ? 'bg-gradient-to-br from-rose-50 via-white to-fuchsia-50/90 dark:from-fuchsia-950/45 dark:via-slate-900/95 dark:to-slate-950 border-rose-300/65 dark:border-pink-400/30 border-b-rose-500/40 dark:border-b-black/75 hover:border-pink-400 shadow-[0_8px_20px_rgba(244,114,182,0.14),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_10px_24px_rgba(2,6,23,0.58),inset_0_1px_0_rgba(249,168,212,0.18)]'
+                    : 'bg-gradient-to-br from-sky-50 via-white to-indigo-50/90 dark:from-indigo-950/55 dark:via-slate-900/95 dark:to-slate-950 border-sky-300/65 dark:border-sky-400/30 border-b-sky-600/40 dark:border-b-black/75 hover:border-sky-400 shadow-[0_8px_20px_rgba(56,189,248,0.14),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:shadow-[0_10px_24px_rgba(2,6,23,0.58),inset_0_1px_0_rgba(125,211,252,0.18)]';
+                const glowDot = isLive ? 'bg-emerald-400/20' : isFem ? 'bg-pink-400/20' : 'bg-sky-400/20';
                 return (
                   <button
                     key={pl.userId}
@@ -1029,33 +1329,56 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
                         requireGamerAccess(pl.fullName, 'modal:ranking', () => handleOpenRanking());
                       }
                     }}
-                    className="p-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/75 hover:border-sky-400 text-left flex items-center justify-between gap-2 cursor-pointer transition"
+                    className={`group relative overflow-hidden p-2.5 rounded-[18px] border border-b-[3px] hover:-translate-y-0.5 active:translate-y-0 text-left flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 ${cardTint}`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <img
-                        src={getSafeAvatarUrl(pl.photoUrl)}
-                        alt={pl.fullName}
-                        referrerPolicy="no-referrer"
-                        className="w-9 h-9 rounded-full object-cover border border-sky-400/50 shrink-0"
-                      />
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute -left-5 -top-5 w-16 h-16 rounded-full blur-xl ${glowDot}`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-3 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/80 to-transparent"
+                    />
+                    <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+                      <div className="shrink-0 group-hover:scale-105 transition-transform duration-200">
+                        <LiveAnimatedAvatar
+                          src={pl.photoUrl}
+                          alt={pl.fullName}
+                          seed={pl.userId || pl.fullName}
+                          size={46}
+                          isLive={isLive}
+                          isFemale={isFem}
+                          level={pl.level}
+                          rank={pl.rank}
+                          showLiveDot
+                        />
+                      </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1 min-w-0 flex-wrap">
-                          <span className="text-xs font-black leading-snug break-words">{pl.fullName}</span>
+                          <span className="text-xs font-black leading-snug break-words text-slate-900 dark:text-white">{pl.fullName}</span>
                           <span
-                            className={`w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[8px] font-black text-white shrink-0 ${
-                              isFem ? 'bg-pink-500' : 'bg-sky-500'
+                            className={`w-4 h-4 rounded-full inline-flex items-center justify-center text-[8.5px] font-black text-white shrink-0 shadow-[0_2px_6px_rgba(2,6,23,0.3)] ring-1 ring-white/70 ${
+                              isFem
+                                ? 'bg-gradient-to-br from-pink-400 via-rose-500 to-fuchsia-700'
+                                : 'bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-700'
                             }`}
                           >
                             {isFem ? '♀' : '♂'}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug break-words mt-0.5">
+                        <div className="text-[10px] font-medium text-slate-600 dark:text-slate-300/85 leading-snug break-words mt-0.5">
                           {pl.signature || pl.bio || `Lv.${pl.level} · ✨ ${pl.charms ?? 0}`}
                         </div>
                       </div>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 text-[9.5px] font-black shrink-0">
-                      {pl.online || pl.isCompanion ? 'Online' : `Lv.${pl.level}`}
+                    <span
+                      className={`relative z-10 px-2.5 py-0.5 rounded-full text-[9.5px] font-black shrink-0 border-b shadow-sm ${
+                        isLive
+                          ? 'bg-gradient-to-b from-emerald-400 to-teal-600 border-teal-800/70 text-white shadow-[0_3px_10px_rgba(16,185,129,0.38)]'
+                          : 'bg-gradient-to-b from-amber-300 to-amber-500 border-amber-700/60 text-slate-950 shadow-[0_3px_10px_rgba(245,158,11,0.32)]'
+                      }`}
+                    >
+                      {isLive ? 'Online' : `Lv.${pl.level}`}
                     </span>
                   </button>
                 );
@@ -1071,7 +1394,7 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
       {/* ==================== 3. PERMANENTLY LOCKED BOTTOM 5-TAB FOOTER (NEVER SCROLLS) ==================== */}
       <nav
         aria-label="IOIS Gaming Navigation"
-        className="shrink-0 border-t px-1.5 sm:px-3 py-1.5 grid grid-cols-5 gap-1 text-center z-20 backdrop-blur-xl transition-colors duration-300"
+        className="shrink-0 border-t px-1.5 sm:px-3 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 text-center z-20 backdrop-blur-xl transition-colors duration-300"
         style={{
           backgroundColor: 'var(--surface-bg)',
           borderColor: 'var(--border-color)',
@@ -1141,7 +1464,11 @@ export const HomePageDashboard: React.FC<HomePageDashboardProps> = ({
           type="button"
           onClick={() => {
             requireGamerAccess('My IOIS Account', 'profile', () => {
-              setActiveBottomTab('me');
+              if (currentUser && onOpenPublicProfile) {
+                onOpenPublicProfile(currentUser);
+              } else {
+                setActiveBottomTab('me');
+              }
             });
           }}
           className={`min-h-[44px] py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-black cursor-pointer transition whitespace-nowrap ${

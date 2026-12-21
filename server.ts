@@ -158,8 +158,9 @@ function hashPassword(plain: string): string {
   const clean = String(plain || "").trim();
   if (!clean) return "";
   if (isHashedPassword(clean)) return clean;
+  const bounded = clean.slice(0, 128);
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(clean, salt, 64).toString("hex");
+  const derived = crypto.scryptSync(bounded, salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 
@@ -167,14 +168,16 @@ async function hashPasswordAsync(plain: string): Promise<string> {
   const clean = String(plain || "").trim();
   if (!clean) return "";
   if (isHashedPassword(clean)) return clean;
+  const bounded = clean.slice(0, 128);
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = (await scryptAsync(clean, salt, 64)).toString("hex");
+  const derived = (await scryptAsync(bounded, salt, 64)).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 
 function verifyPassword(plain: string, stored?: string | null): boolean {
-  if (!stored || !String(stored).trim()) return true;
-  const candidate = String(plain || "");
+  if (!stored || !String(stored).trim()) return false;
+  if (typeof plain !== "string" || plain.length === 0 || plain.length > 128) return false;
+  const candidate = plain;
   const cleanCandidate = candidate.trim();
   const s = String(stored);
 
@@ -205,8 +208,9 @@ function verifyPassword(plain: string, stored?: string | null): boolean {
 }
 
 async function verifyPasswordAsync(plain: string, stored?: string | null): Promise<boolean> {
-  if (!stored || !String(stored).trim()) return true;
-  const candidate = String(plain || "");
+  if (!stored || !String(stored).trim()) return false;
+  if (typeof plain !== "string" || plain.length === 0 || plain.length > 128) return false;
+  const candidate = plain;
   const cleanCandidate = candidate.trim();
   const s = String(stored);
 
@@ -321,14 +325,20 @@ function isSelfOrAdminAuthorized(req: Request, targetUserId: string, matchedUser
 
   const auth = getAuthenticatedMember(req);
   if (auth && auth.role === "member" && String(auth.userId || "").toUpperCase() === cleanTarget) {
-    if (matchedUser?.activeSessionToken && auth.sessionToken && matchedUser.activeSessionToken !== auth.sessionToken) {
-      return false;
+    if (matchedUser?.activeSessionToken) {
+      if (!auth.sessionToken || !timingSafeStringEqual(String(matchedUser.activeSessionToken), String(auth.sessionToken))) {
+        return false;
+      }
     }
     return true;
   }
 
   const sessionHeader = String(req.headers["x-session-token"] || "").trim();
-  if (sessionHeader && matchedUser?.activeSessionToken && sessionHeader === matchedUser.activeSessionToken) {
+  if (
+    sessionHeader &&
+    matchedUser?.activeSessionToken &&
+    timingSafeStringEqual(sessionHeader, String(matchedUser.activeSessionToken))
+  ) {
     return true;
   }
   return false;
@@ -347,27 +357,57 @@ function getClientIp(req: Request): string {
   return xff || req.ip || req.socket?.remoteAddress || "unknown";
 }
 
-function isRateLimited(req: Request, bucketKey: string, maxRequests: number, windowMs: number, recordAttempt = true): boolean {
-  const ip = getClientIp(req);
-  const key = `${bucketKey}:${ip}`;
+function pruneRateLimitBuckets(now: number, windowMs: number): void {
+  if (rateLimitBuckets.size <= 3000) return;
+  for (const [k, arr] of rateLimitBuckets.entries()) {
+    if (!arr.length || now - arr[arr.length - 1] > windowMs) {
+      rateLimitBuckets.delete(k);
+    }
+  }
+}
+
+function getRateLimitStatus(
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+  recordAttempt = true
+): { limited: boolean; retryAfterSec: number; remaining: number; resetEpochSec: number } {
   const now = Date.now();
   const recent = (rateLimitBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
   if (recent.length >= maxRequests) {
     rateLimitBuckets.set(key, recent);
-    return true;
+    const oldestMs = recent[0] || now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldestMs + windowMs - now) / 1000));
+    return {
+      limited: true,
+      retryAfterSec,
+      remaining: 0,
+      resetEpochSec: Math.ceil((oldestMs + windowMs) / 1000),
+    };
   }
   if (recordAttempt) {
     recent.push(now);
     rateLimitBuckets.set(key, recent);
   }
-  if (rateLimitBuckets.size > 5000) {
-    for (const [k, arr] of rateLimitBuckets.entries()) {
-      if (!arr.length || now - arr[arr.length - 1] > windowMs) {
-        rateLimitBuckets.delete(k);
-      }
-    }
-  }
-  return false;
+  pruneRateLimitBuckets(now, windowMs);
+  const oldestMs = recent[0] || now;
+  return {
+    limited: false,
+    retryAfterSec: 0,
+    remaining: Math.max(0, maxRequests - recent.length),
+    resetEpochSec: Math.ceil((oldestMs + windowMs) / 1000),
+  };
+}
+
+function isRateLimited(req: Request, bucketKey: string, maxRequests: number, windowMs: number, recordAttempt = true): boolean {
+  const ip = getClientIp(req);
+  return getRateLimitStatus(`${bucketKey}:${ip}`, maxRequests, windowMs, recordAttempt).limited;
+}
+
+function isKeyRateLimited(bucketKey: string, identifierKey: string, maxRequests: number, windowMs: number, recordAttempt = true): boolean {
+  const cleanKey = String(identifierKey || "").trim().toLowerCase().slice(0, 120);
+  if (!cleanKey) return false;
+  return getRateLimitStatus(`${bucketKey}:k:${cleanKey}`, maxRequests, windowMs, recordAttempt).limited;
 }
 
 function recordRateLimitHit(req: Request, bucketKey: string, windowMs: number): void {
@@ -377,11 +417,59 @@ function recordRateLimitHit(req: Request, bucketKey: string, windowMs: number): 
   const recent = (rateLimitBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
   recent.push(now);
   rateLimitBuckets.set(key, recent);
+  pruneRateLimitBuckets(now, windowMs);
+}
+
+function recordKeyRateLimitHit(bucketKey: string, identifierKey: string, windowMs: number): void {
+  const cleanKey = String(identifierKey || "").trim().toLowerCase().slice(0, 120);
+  if (!cleanKey) return;
+  const key = `${bucketKey}:k:${cleanKey}`;
+  const now = Date.now();
+  const recent = (rateLimitBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
+  recent.push(now);
+  rateLimitBuckets.set(key, recent);
+  pruneRateLimitBuckets(now, windowMs);
 }
 
 function clearRateLimitHits(req: Request, bucketKey: string): void {
   const ip = getClientIp(req);
   rateLimitBuckets.delete(`${bucketKey}:${ip}`);
+}
+
+function clearKeyRateLimitHits(bucketKey: string, identifierKey: string): void {
+  const cleanKey = String(identifierKey || "").trim().toLowerCase().slice(0, 120);
+  if (!cleanKey) return;
+  rateLimitBuckets.delete(`${bucketKey}:k:${cleanKey}`);
+}
+
+function enforceRateLimit(
+  req: Request,
+  res: Response,
+  bucketKey: string,
+  maxRequests: number,
+  windowMs: number,
+  message: string,
+  options: { recordAttempt?: boolean; keySuffix?: string } = {}
+): boolean {
+  const ip = getClientIp(req);
+  const fullKey = options.keySuffix
+    ? `${bucketKey}:k:${String(options.keySuffix).trim().toLowerCase().slice(0, 120)}`
+    : `${bucketKey}:${ip}`;
+  const status = getRateLimitStatus(fullKey, maxRequests, windowMs, options.recordAttempt !== false);
+  res.setHeader("X-RateLimit-Limit", String(maxRequests));
+  res.setHeader("X-RateLimit-Remaining", String(status.remaining));
+  res.setHeader("X-RateLimit-Reset", String(status.resetEpochSec));
+  if (status.limited) {
+    res.setHeader("Retry-After", String(status.retryAfterSec));
+    res.status(429).json({
+      success: false,
+      rateLimited: true,
+      retryAfterSeconds: status.retryAfterSec,
+      error: message,
+    });
+    return true;
+  }
+  return false;
 }
 
 const jsonArrayCache = new Map<string, any[]>();
@@ -777,10 +865,24 @@ function compactUserForPublicDirectory(u: any, opts: { lite?: boolean } = {}): a
     planMasked: !showPlan,
     accountType: u.accountType || (u.selectedPlanId === 0 ? "free_gamer" : "member"),
     gamerStats: u.gamerStats
-      ? (() => {
-          const { coins: _omitCoins, ...restStats } = u.gamerStats;
-          return restStats;
-        })()
+      ? opts.lite
+        ? {
+            xp: Number(u.gamerStats.xp || 0),
+            level: Number(u.gamerStats.level || 1),
+            rankTitle: u.gamerStats.rankTitle,
+            wins: Number(u.gamerStats.wins || 0),
+            gamesPlayed: Number(u.gamerStats.gamesPlayed || 0),
+            charms: Number(u.gamerStats.charms || 0),
+            voiceMinutes: Number(u.gamerStats.voiceMinutes || 0),
+            streakDays: Number(u.gamerStats.streakDays || 0),
+            giftWallStars: Number(u.gamerStats.giftWallStars || 0),
+            badges: Array.isArray(u.gamerStats.badges) ? u.gamerStats.badges.slice(0, 8) : [],
+            updatedAt: u.gamerStats.updatedAt,
+          }
+        : (() => {
+            const { coins: _omitCoins, ...restStats } = u.gamerStats;
+            return restStats;
+          })()
       : undefined,
     role: showPlan ? u.role : "Verified Member",
     paymentStatus: showPlan ? u.paymentStatus : "approved",
@@ -882,22 +984,9 @@ function sanitizeDocForFirestore(obj: any): any {
   return clean;
 }
 
-function sendJsonCompressed(req: Request, res: Response, payload: any): Response | void {
-  try {
-    const jsonStr = JSON.stringify(payload);
-    const acceptEnc = String(req.headers["accept-encoding"] || "");
-    if (jsonStr.length > 4096 && /\bgzip\b/i.test(acceptEnc)) {
-      const gz = zlib.gzipSync(Buffer.from(jsonStr, "utf-8"));
-      res.setHeader("Content-Type", "application/json; charset=utf-8");
-      res.setHeader("Content-Encoding", "gzip");
-      res.setHeader("Vary", "Accept-Encoding");
-      return res.send(gz);
-    }
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
-    return res.send(jsonStr);
-  } catch (err) {
-    return res.json(payload);
-  }
+function sendJsonCompressed(_req: Request, res: Response, payload: any): Response | void {
+  // Delegate compression to Express's non-blocking async compression middleware
+  return res.json(payload);
 }
 
 function stripUserMediaForMetadata(u: any): any {
@@ -2070,24 +2159,27 @@ function saveUsersToDisk(users: any[], options: { allowShrink?: boolean } = {}):
         );
 
     cachedUsersMemory = nextList;
-    // Write primary file atomically ONCE synchronously (compact JSON for ~40% smaller & faster I/O)
-    writeJsonAtomic(USERS_FILE, nextList, true);
-
     if (nextList.length > 0) {
       lastBackupAtIso = new Date().toISOString();
-      const now = Date.now();
-      const shouldWriteSnapshot = now - lastSnapshotTimestamp > 10 * 60 * 1000 || nextList.length > existing.length;
-      if (shouldWriteSnapshot) {
-        lastSnapshotTimestamp = now;
-      }
-      const listToBackup = nextList;
-      // Queue secondary backup & rolling snapshot writes asynchronously so HTTP responses never block
-      userBackupWriteChain = userBackupWriteChain
-        .then(async () => {
-          await writeJsonAtomicAsync(USERS_BACKUP_FILE, listToBackup, true);
+    }
+    const now = Date.now();
+    const shouldWriteSnapshot =
+      nextList.length > 0 &&
+      (now - lastSnapshotTimestamp > 10 * 60 * 1000 || nextList.length > existing.length);
+    if (shouldWriteSnapshot) {
+      lastSnapshotTimestamp = now;
+    }
+    const listToPersist = nextList;
+    // Persist primary, backup, and rolling snapshot asynchronously via atomic tmp+rename
+    // so HTTP routes (login, register, profile update) return immediately without blocking the event loop
+    userBackupWriteChain = userBackupWriteChain
+      .then(async () => {
+        await writeJsonAtomicAsync(USERS_FILE, listToPersist, true);
+        if (listToPersist.length > 0) {
+          await writeJsonAtomicAsync(USERS_BACKUP_FILE, listToPersist, true);
           if (shouldWriteSnapshot) {
             const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-            await writeJsonAtomicAsync(path.join(BACKUPS_DIR, `users-${stamp}.json`), listToBackup, true);
+            await writeJsonAtomicAsync(path.join(BACKUPS_DIR, `users-${stamp}.json`), listToPersist, true);
             try {
               const snaps = (await fs.promises.readdir(BACKUPS_DIR))
                 .filter((f) => f.startsWith("users-") && f.endsWith(".json"))
@@ -2098,10 +2190,12 @@ function saveUsersToDisk(users: any[], options: { allowShrink?: boolean } = {}):
               }
             } catch {}
           }
-        })
-        .catch((err) => {
-          console.warn("[Async Backup Queue Note]:", err?.message || err);
-        });
+        }
+      })
+      .catch((err) => {
+        console.warn("[Async Users Write Queue Note]:", err?.message || err);
+      });
+    if (nextList.length > 0) {
       scheduleSnapshotSyncToFirestore();
     }
   } catch (err) {
@@ -2880,8 +2974,28 @@ const kbcVoiceCache = new Map<string, Buffer>();
 
 async function startServer() {
   const app = express();
+  app.disable("x-powered-by");
   const httpServer = http.createServer(app);
   const PORT = 3000;
+
+  // Baseline iframe-compatible security headers & no-store on auth/admin API responses
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
+    if (
+      req.path.startsWith("/api/users/login") ||
+      req.path.startsWith("/api/users/register") ||
+      req.path.startsWith("/api/users/session-check") ||
+      req.path.startsWith("/api/users/force-password-update") ||
+      req.path.startsWith("/api/users/reset-password") ||
+      req.path.startsWith("/api/admin/")
+    ) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+      res.setHeader("Pragma", "no-cache");
+    }
+    next();
+  });
 
   // Enable gzip/brotli compression across Vite dev modules, API routes, and prod assets
   app.use(compression({ threshold: 1024 }));
@@ -3937,11 +4051,18 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Secure Admin Portal Login (Rate-limited + Timing-Safe + Cloud scrypt Fallback + Signed 12h HMAC Token)
   app.post("/api/admin/login", async (req: Request, res: Response) => {
     try {
-      if (isRateLimited(req, "admin-login-fail", 6, 15 * 60 * 1000, false)) {
-        return res.status(429).json({
-          success: false,
-          error: "बहुत अधिक गलत एडमिन लॉगिन प्रयास! सुरक्षा हेतु कृपया 15 मिनट बाद पुनः प्रयास करें।",
-        });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "admin-login-fail",
+          6,
+          15 * 60 * 1000,
+          "बहुत अधिक गलत एडमिन लॉगिन प्रयास! सुरक्षा हेतु कृपया 15 मिनट बाद पुनः प्रयास करें।",
+          { recordAttempt: false }
+        )
+      ) {
+        return;
       }
 
       const { adminPin } = req.body || {};
@@ -4238,6 +4359,18 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Bulk User Sync (Authenticated only + Privilege-Escalation Hardening)
   app.post("/api/users/sync", (req: Request, res: Response) => {
     try {
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "users-sync",
+          30,
+          5 * 60 * 1000,
+          "बहुत अधिक सिंक अनुरोध। कृपया कुछ समय बाद पुनः प्रयास करें।"
+        )
+      ) {
+        return;
+      }
       const incomingUsers = req.body.users;
       if (!Array.isArray(incomingUsers)) {
         return res.status(400).json({ success: false, error: "Invalid users array" });
@@ -4267,9 +4400,6 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
             };
           });
       } else {
-        const authMember = getAuthenticatedMember(req);
-        const sessionHeader = String(req.headers["x-session-token"] || "").trim();
-
         authorizedIncoming = incomingUsers
           .filter((u: any) => {
             if (!u || !u.userId || u.isArchived || isDemoUserId(u.userId)) return false;
@@ -4277,9 +4407,7 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
             if (archivedIds.has(cleanUid)) return false;
             const existing = existingUsers.find((ex) => String(ex.userId).toUpperCase() === cleanUid);
             if (!existing) return false; // Unprivileged sync cannot invent arbitrary new accounts
-            if (authMember && String(authMember.userId).toUpperCase() === cleanUid) return true;
-            if (sessionHeader && existing.activeSessionToken && sessionHeader === existing.activeSessionToken) return true;
-            return false;
+            return isSelfOrAdminAuthorized(req, cleanUid, existing);
           })
           .map((u: any) => {
             // Strip privileged billing/role/password fields from non-admin sync
@@ -4378,6 +4506,18 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Check if Mobile Number or Email already exists (Masked info only to prevent privacy leaks)
   app.get("/api/users/check-duplicate", (req: Request, res: Response) => {
     try {
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "check-duplicate",
+          20,
+          10 * 60 * 1000,
+          "बहुत अधिक जांच प्रयास। कृपया थोड़ी देर बाद पुनः प्रयास करें।"
+        )
+      ) {
+        return;
+      }
       const mobile = typeof req.query.mobile === "string" ? req.query.mobile.trim() : "";
       const email = typeof req.query.email === "string" ? req.query.email.trim().toLowerCase() : "";
       const excludeUserId = typeof req.query.excludeUserId === "string" ? req.query.excludeUserId.trim().toUpperCase() : "";
@@ -4414,6 +4554,18 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Validate Sponsor ID or Username
   app.get("/api/users/validate-sponsor", async (req: Request, res: Response) => {
     try {
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "validate-sponsor",
+          30,
+          10 * 60 * 1000,
+          "बहुत अधिक स्पॉन्सर जांच प्रयास। कृपया थोड़ी देर बाद पुनः प्रयास करें।"
+        )
+      ) {
+        return;
+      }
       await ensureServerHydratedIfSparse();
       const { sponsorId } = req.query;
       if (!sponsorId || typeof sponsorId !== "string" || !sponsorId.trim()) {
@@ -4497,6 +4649,18 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Check Username Availability (Strictly Unique Across Active + Archived Members)
   app.get("/api/users/check-username", (req: Request, res: Response) => {
     try {
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "check-username",
+          45,
+          5 * 60 * 1000,
+          "बहुत अधिक यूजरनेम जांच प्रयास। कृपया थोड़ी देर बाद पुनः प्रयास करें।"
+        )
+      ) {
+        return;
+      }
       const { username, excludeUserId } = req.query;
       if (!username || typeof username !== "string" || !username.trim()) {
         return res.status(400).json({ available: false, error: "कृपया यूजरनेम दर्ज करें।" });
@@ -4532,11 +4696,17 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: User Registration (Rate-limited + scrypt Password Hashing + Signed Session Token)
   app.post("/api/users/register", async (req: Request, res: Response) => {
     try {
-      if (isRateLimited(req, "user-register", 15, 10 * 60 * 1000, true)) {
-        return res.status(429).json({
-          success: false,
-          error: "बहुत अधिक रजिस्ट्रेशन प्रयास। कृपया 10 मिनट बाद पुनः प्रयास करें।",
-        });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "user-register",
+          15,
+          10 * 60 * 1000,
+          "बहुत अधिक रजिस्ट्रेशन प्रयास। कृपया 10 मिनट बाद पुनः प्रयास करें।"
+        )
+      ) {
+        return;
       }
       const {
         fullName,
@@ -4693,9 +4863,32 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
         });
       }
 
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "user-register-mobile",
+          5,
+          10 * 60 * 1000,
+          "इस मोबाइल नंबर से बहुत अधिक रजिस्ट्रेशन प्रयास हुए हैं। कृपया 10 मिनट बाद प्रयास करें।",
+          { keySuffix: cleanDigits.slice(-10) }
+        )
+      ) {
+        return;
+      }
+
+      if (typeof password !== "string" || password.trim().length < 4) {
+        return res.status(400).json({
+          success: false,
+          error: "कृपया कम से कम 4 अक्षरों का वैध पासवर्ड दर्ज करें।",
+        });
+      }
+
       // Generate strictly unique User ID
-      let userId = req.body.userId && typeof req.body.userId === "string" && req.body.userId.trim().length > 3
-        ? req.body.userId.trim().toUpperCase()
+      const requestedUserId =
+        typeof req.body.userId === "string" ? req.body.userId.trim().toUpperCase() : "";
+      let userId = /^[A-Z0-9_-]{4,24}$/.test(requestedUserId)
+        ? requestedUserId
         : generateUserIdHelper(fullName, planPrice, users);
 
       // Verify userId uniqueness against any collision (including archived archive IDs!)
@@ -4733,17 +4926,24 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
         finalUsername = generateUniqueUsernameForUser(fullName, userId, usedSet);
       }
 
-      const rawPassword = String(password || "1234").trim();
+      const rawPassword = typeof password === "string" ? password.trim() : "";
+      if (rawPassword.length < 4 || rawPassword.length > 128) {
+        return res.status(400).json({
+          success: false,
+          error: "पासवर्ड 4 से 128 अक्षरों के बीच होना अनिवार्य है।",
+        });
+      }
       const hashedPassword = await hashPasswordAsync(rawPassword);
       const passwordVaultEnc = encryptPasswordForVault(rawPassword);
-      const sessionToken = `sess_${Date.now()}_${crypto.randomBytes(8).toString("hex")}`;
+      const sessionToken = `sess_${Date.now()}_${crypto.randomBytes(24).toString("base64url")}`;
       const nowIso = new Date().toISOString();
 
       const initialGamerStats = {
-        xp: isFreeGamer ? 50 : 25,
+        xp: 0,
         level: 1,
         rankTitle: "Rookie Gamer",
         coins: 0,
+        charms: 0,
         wins: 0,
         gamesPlayed: 0,
         voiceMinutes: 0,
@@ -4841,20 +5041,46 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: User Login (scrypt + Lazy Auto-Migration + Rate Limit + HMAC Token)
   app.post("/api/users/login", async (req: Request, res: Response) => {
     try {
-      if (isRateLimited(req, "user-login", 20, 10 * 60 * 1000, false)) {
-        return res.status(429).json({
-          success: false,
-          error: "बहुत अधिक गलत लॉगिन प्रयास! कृपया 10 मिनट बाद पुनः प्रयास करें।",
-        });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "user-login",
+          20,
+          10 * 60 * 1000,
+          "बहुत अधिक गलत लॉगिन प्रयास! कृपया 10 मिनट बाद पुनः प्रयास करें।",
+          { recordAttempt: false }
+        )
+      ) {
+        return;
       }
 
-      const { identifier, password, deviceInfo } = req.body;
+      const { identifier, password, deviceInfo } = req.body || {};
 
       if (!identifier || typeof identifier !== "string") {
         return res.status(400).json({ success: false, error: "कृपया User ID, @Username, मोबाइल नंबर या ईमेल दर्ज करें।" });
       }
+      if (password !== undefined && (typeof password !== "string" || password.length > 128)) {
+        return res.status(400).json({ success: false, error: "अमान्य पासवर्ड प्रारूप।" });
+      }
 
       const cleanInput = identifier.trim().toLowerCase().replace(/^@/, "");
+      if (!cleanInput) {
+        return res.status(400).json({ success: false, error: "कृपया User ID, @Username, मोबाइल नंबर या ईमेल दर्ज करें।" });
+      }
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "user-login-acct",
+          10,
+          15 * 60 * 1000,
+          "इस खाते पर बहुत अधिक गलत लॉगिन प्रयास हुए हैं! सुरक्षा हेतु कृपया 15 मिनट बाद पुनः प्रयास करें।",
+          { recordAttempt: false, keySuffix: cleanInput }
+        )
+      ) {
+        return;
+      }
       const inputDigits = cleanInput.replace(/\D/g, "");
 
       const findMatchIndex = (list: any[]) =>
@@ -4870,14 +5096,17 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
       let userIndex = findMatchIndex(users);
 
       if (userIndex === -1) {
-        await findSingleUserInFirestoreByIdentifier(identifier);
+        await Promise.race([
+          findSingleUserInFirestoreByIdentifier(identifier),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1800)),
+        ]);
         users = loadUsersFromDisk();
         userIndex = findMatchIndex(users);
 
         if (userIndex === -1 && users.length <= 1) {
           await Promise.race([
             hydrateServerFromFirestoreOnce(false),
-            new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+            new Promise<void>((resolve) => setTimeout(resolve, 1800)),
           ]);
           users = loadUsersFromDisk();
           userIndex = findMatchIndex(users);
@@ -4886,6 +5115,7 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
 
       if (userIndex === -1) {
         recordRateLimitHit(req, "user-login", 10 * 60 * 1000);
+        recordKeyRateLimitHit("user-login-acct", cleanInput, 15 * 60 * 1000);
         return res.status(404).json({
           success: false,
           error: "यह User ID, @Username या मोबाइल नंबर पंजीकृत नहीं है। कृपया सही विवरण दर्ज करें या नया रजिस्ट्रेशन करें।",
@@ -4894,8 +5124,9 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
 
       const user = users[userIndex];
 
-      if (user.password && (!password || !(await verifyPasswordAsync(String(password), user.password)))) {
+      if (!user.password || !password || !(await verifyPasswordAsync(password, user.password))) {
         recordRateLimitHit(req, "user-login", 10 * 60 * 1000);
+        recordKeyRateLimitHit("user-login-acct", cleanInput, 15 * 60 * 1000);
         return res.status(401).json({
           success: false,
           error: "दर्ज किया गया पासवर्ड गलत है। यदि पासवर्ड भूल गए हैं तो 'पासवर्ड रीसेट' का उपयोग करें।",
@@ -4903,6 +5134,7 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
       }
 
       clearRateLimitHits(req, "user-login");
+      clearKeyRateLimitHits("user-login-acct", cleanInput);
 
       // Auto-migrate legacy plaintext password into salted scrypt hash seamlessly on login
       const upgradedPassword =
@@ -4915,30 +5147,30 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
           ? encryptPasswordForVault(plainLoginPassword)
           : undefined;
 
-      const sessionToken = `sess_${Date.now()}_${crypto.randomBytes(8).toString("hex")}`;
+      const sessionToken = `sess_${Date.now()}_${crypto.randomBytes(24).toString("base64url")}`;
       const nowIso = new Date().toISOString();
       const loginDevice = typeof deviceInfo === "string" && deviceInfo.trim() ? deviceInfo.trim() : "नया डिवाइस / ब्राउज़र";
 
-      const allWithdrawals = loadJsonArray(WITHDRAWALS_FILE).filter(
-        (w: any) => w && String(w.userId || "").toUpperCase() === String(user.userId).toUpperCase()
-      );
+      const withdrawalsRaw = loadJsonArray(WITHDRAWALS_FILE);
+      const userWithdrawals =
+        withdrawalsRaw.length > 0
+          ? withdrawalsRaw.filter(
+              (w: any) => w && String(w.userId || "").toUpperCase() === String(user.userId).toUpperCase()
+            )
+          : [];
 
-      users[userIndex] = mergeUsersNonDestructive([user], [
-        {
-          userId: user.userId,
-          password: upgradedPassword,
-          ...(capturedVaultEnc ? { passwordVaultEnc: capturedVaultEnc } : {}),
-          activeSessionToken: sessionToken,
-          lastLoginDevice: loginDevice,
-          lastLoginAt: nowIso,
-          ...(allWithdrawals.length > 0 ? { withdrawals: allWithdrawals } : {}),
-        },
-      ])[0];
-      if (upgradedPassword && isHashedPassword(upgradedPassword)) {
-        users[userIndex].password = upgradedPassword;
-      }
+      const updatedUser = {
+        ...user,
+        password: upgradedPassword && isHashedPassword(upgradedPassword) ? upgradedPassword : user.password,
+        ...(capturedVaultEnc ? { passwordVaultEnc: capturedVaultEnc } : {}),
+        activeSessionToken: sessionToken,
+        lastLoginDevice: loginDevice,
+        lastLoginAt: nowIso,
+        ...(userWithdrawals.length > 0 ? { withdrawals: userWithdrawals } : {}),
+      };
+      users[userIndex] = updatedUser;
       saveUsersToDisk(users);
-      void syncSingleUserToFirestore(users[userIndex]);
+      void syncSingleUserToFirestore(updatedUser);
 
       const authToken = signAuthToken({ role: "member", userId: users[userIndex].userId, sessionToken });
 
@@ -4958,17 +5190,65 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Single-Active-Device Session Validation
   app.post("/api/users/session-check", (req: Request, res: Response) => {
     try {
-      const { userId, sessionToken, clientLastLoginAt } = req.body;
-      if (!userId || !sessionToken) {
-        return res.json({ valid: true });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "session-check",
+          60,
+          5 * 60 * 1000,
+          "बहुत अधिक सत्र जांच अनुरोध। कृपया कुछ समय बाद प्रयास करें।"
+        )
+      ) {
+        return;
       }
-      const cleanId = String(userId).trim().toUpperCase();
+      const { userId, sessionToken, clientLastLoginAt } = req.body || {};
+      if (
+        typeof userId !== "string" ||
+        !userId.trim() ||
+        typeof sessionToken !== "string" ||
+        !sessionToken.trim()
+      ) {
+        return res.status(400).json({
+          valid: false,
+          reason: "missing_session",
+          error: "User ID और session token अनिवार्य हैं।",
+        });
+      }
+      const cleanId = userId.trim().toUpperCase();
+      const cleanSession = sessionToken.trim();
+
+      // If caller also provides a signed Bearer token, verify its signature, expiry, and matching claims
+      const bearer = extractBearerToken(req);
+      if (bearer) {
+        const decoded = verifyAuthToken(bearer);
+        if (
+          !decoded ||
+          (decoded.role === "member" &&
+            (String(decoded.userId || "").toUpperCase() !== cleanId ||
+              (decoded.sessionToken && !timingSafeStringEqual(String(decoded.sessionToken), cleanSession))))
+        ) {
+          return res.status(401).json({
+            valid: false,
+            reason: "session_expired",
+            error: "सत्र टोकन अमान्य या समाप्त हो चुका है।",
+          });
+        }
+      }
+
       const users = loadUsersFromDisk();
       const user = users.find((u) => u && u.userId && u.userId.toUpperCase() === cleanId);
-      if (!user || !user.activeSessionToken) {
+      if (!user) {
+        return res.status(401).json({
+          valid: false,
+          reason: "account_not_found",
+          error: "खाता नहीं मिला या निष्क्रिय है।",
+        });
+      }
+      if (!user.activeSessionToken) {
         return res.json({ valid: true });
       }
-      if (user.activeSessionToken !== sessionToken) {
+      if (!timingSafeStringEqual(String(user.activeSessionToken), cleanSession)) {
         const serverLoginMs = user.lastLoginAt ? new Date(user.lastLoginAt).getTime() : 0;
         const clientLoginMs = clientLastLoginAt ? new Date(String(clientLastLoginAt)).getTime() : 0;
         // If server record is older than client's login timestamp, never falsely kick the client
@@ -4977,21 +5257,31 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
         }
         return res.json({
           valid: false,
+          reason: "session_replaced",
           newDevice: user.lastLoginDevice || "नया डिवाइस",
           newLoginAt: user.lastLoginAt || new Date().toISOString(),
         });
       }
       return res.json({ valid: true });
     } catch {
-      return res.json({ valid: true });
+      return res.status(500).json({ valid: false, reason: "server_error", error: "सत्र जांच में त्रुटि आई।" });
     }
   });
 
   // API Route: Sponsor-Assisted Member Joining (Requires Sponsor Auth + scrypt Hashing)
   app.post("/api/users/sponsor-register", async (req: Request, res: Response) => {
     try {
-      if (isRateLimited(req, "sponsor-register", 20, 10 * 60 * 1000, true)) {
-        return res.status(429).json({ success: false, error: "बहुत अधिक प्रयास। कृपया थोड़ी देर बाद प्रयास करें।" });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "sponsor-register",
+          20,
+          10 * 60 * 1000,
+          "बहुत अधिक प्रयास। कृपया थोड़ी देर बाद प्रयास करें।"
+        )
+      ) {
+        return;
       }
       const {
         fullName,
@@ -5011,27 +5301,40 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
         photoUrl,
         googleDrivePhotoLink,
         telegramUsername,
-      } = req.body;
+      } = req.body || {};
 
-      if (!fullName || !mobileNumber || !sponsorId || selectedPlanId === undefined || selectedPlanId === null || !password) {
-        return res.status(400).json({ success: false, error: "नए सदस्य का नाम, मोबाइल नंबर, स्पॉन्सर ID, प्लान और अस्थायी पासवर्ड अनिवार्य हैं।" });
+      if (
+        typeof fullName !== "string" ||
+        fullName.trim().length < 3 ||
+        typeof mobileNumber !== "string" ||
+        typeof sponsorId !== "string" ||
+        !sponsorId.trim() ||
+        selectedPlanId === undefined ||
+        selectedPlanId === null ||
+        typeof password !== "string" ||
+        password.trim().length < 4
+      ) {
+        return res.status(400).json({ success: false, error: "नए सदस्य का नाम, मोबाइल नंबर, स्पॉन्सर ID, प्लान और कम से कम 4 अक्षरों का अस्थायी पासवर्ड अनिवार्य हैं।" });
       }
 
       await ensureServerHydratedIfSparse();
       const users = loadUsersFromDisk();
-      const cleanSponsor = String(sponsorId).trim().toUpperCase();
+      const cleanSponsor = sponsorId.trim().toUpperCase();
       const sponsorRecord = users.find((u) => u && String(u.userId).toUpperCase() === cleanSponsor);
       if (!isSelfOrAdminAuthorized(req, cleanSponsor, sponsorRecord)) {
         return res.status(401).json({ success: false, error: "अनधिकृत स्पॉन्सर अनुरोध। कृपया अपने खाते में लॉगिन करें।" });
       }
 
-      const cleanDigits = String(mobileNumber).replace(/\D/g, "");
-      const cleanEmail = email ? String(email).trim().toLowerCase() : "";
+      const cleanDigits = mobileNumber.replace(/\D/g, "");
+      const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
       const rawUsernameInput = typeof username === "string" ? username.trim() : "";
       const cleanUsername = normalizeUsernameInput(rawUsernameInput);
 
-      if (cleanDigits.length < 10) {
-        return res.status(400).json({ success: false, error: "कृपया वैध 10 अंकों का मोबाइल नंबर दर्ज करें।" });
+      if (cleanDigits.length !== 10 || !/^[6-9]\d{9}$/.test(cleanDigits)) {
+        return res.status(400).json({ success: false, error: "कृपया वैध 10 अंकों का भारतीय मोबाइल नंबर दर्ज करें।" });
+      }
+      if (cleanEmail && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,15}$/.test(cleanEmail)) {
+        return res.status(400).json({ success: false, error: "कृपया एक वैध ईमेल आईडी दर्ज करें।" });
       }
 
       if (rawUsernameInput) {
@@ -5122,10 +5425,11 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
         profileViews: 0,
         profileLikes: [],
         gamerStats: {
-          xp: isFreeGamer ? 50 : 25,
+          xp: 0,
           level: 1,
           rankTitle: "Rookie Gamer",
           coins: 0,
+          charms: 0,
           wins: 0,
           gamesPlayed: 0,
           voiceMinutes: 0,
@@ -5163,12 +5467,47 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Mandatory Password Update (Hashes password + rotates session & auth token)
   app.post("/api/users/force-password-update", async (req: Request, res: Response) => {
     try {
-      const { userId, currentPassword, newPassword, deviceInfo } = req.body;
-      if (!userId || !newPassword || String(newPassword).trim().length < 4) {
-        return res.status(400).json({ success: false, error: "नया पासवर्ड कम से कम 4 अक्षरों का होना अनिवार्य है।" });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "force-pwd-update",
+          10,
+          15 * 60 * 1000,
+          "बहुत अधिक पासवर्ड बदलाव प्रयास। कृपया 15 मिनट बाद पुनः प्रयास करें।",
+          { recordAttempt: false }
+        )
+      ) {
+        return;
+      }
+      const { userId, currentPassword, newPassword, deviceInfo } = req.body || {};
+      if (
+        typeof userId !== "string" ||
+        !userId.trim() ||
+        typeof newPassword !== "string" ||
+        newPassword.trim().length < 4 ||
+        newPassword.trim().length > 128
+      ) {
+        return res.status(400).json({ success: false, error: "नया पासवर्ड 4 से 128 अक्षरों के बीच होना अनिवार्य है।" });
+      }
+      if (currentPassword !== undefined && (typeof currentPassword !== "string" || currentPassword.length > 128)) {
+        return res.status(400).json({ success: false, error: "अमान्य वर्तमान पासवर्ड प्रारूप।" });
       }
 
-      const cleanId = String(userId).trim().toUpperCase();
+      const cleanId = userId.trim().toUpperCase();
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "force-pwd-acct",
+          8,
+          15 * 60 * 1000,
+          "इस खाते पर बहुत अधिक पासवर्ड प्रयास हुए हैं। कृपया 15 मिनट बाद पुनः प्रयास करें।",
+          { recordAttempt: false, keySuffix: cleanId }
+        )
+      ) {
+        return;
+      }
       let users = loadUsersFromDisk();
       let index = users.findIndex((u) => u && u.userId && u.userId.toUpperCase() === cleanId);
 
@@ -5179,25 +5518,34 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
       }
 
       if (index === -1) {
+        recordRateLimitHit(req, "force-pwd-update", 15 * 60 * 1000);
         return res.status(404).json({ success: false, error: "उपयोगकर्ता खाता नहीं मिला।" });
       }
 
       const target = users[index];
+      const isAdmin = isAdminAuthorized(req);
       const hasSessionAuth = isSelfOrAdminAuthorized(req, cleanId, target);
       if (target.password) {
-        if (currentPassword && !(await verifyPasswordAsync(String(currentPassword), target.password))) {
-          return res.status(401).json({ success: false, error: "वर्तमान/अस्थायी पासवर्ड सही नहीं है।" });
-        }
-        if (!currentPassword && !hasSessionAuth) {
-          return res.status(401).json({ success: false, error: "प्रमाणीकरण आवश्यक है। कृपया दोबारा लॉगिन करें।" });
+        if (currentPassword) {
+          if (!(await verifyPasswordAsync(currentPassword, target.password))) {
+            recordRateLimitHit(req, "force-pwd-update", 15 * 60 * 1000);
+            recordKeyRateLimitHit("force-pwd-acct", cleanId, 15 * 60 * 1000);
+            return res.status(401).json({ success: false, error: "वर्तमान/अस्थायी पासवर्ड सही नहीं है।" });
+          }
+        } else if (!isAdmin && !(hasSessionAuth && target.mustChangePassword === true)) {
+          recordRateLimitHit(req, "force-pwd-update", 15 * 60 * 1000);
+          return res.status(401).json({ success: false, error: "वर्तमान पासवर्ड और सक्रिय लॉगिन सत्र अनिवार्य हैं।" });
         }
       }
 
-      if (target.password && (await verifyPasswordAsync(String(newPassword).trim(), target.password))) {
+      if (target.password && (await verifyPasswordAsync(newPassword.trim(), target.password))) {
         return res.status(400).json({ success: false, error: "नया पासवर्ड पुराने अस्थायी पासवर्ड से अलग होना चाहिए।" });
       }
 
-      const newSessionToken = `sess_${Date.now()}_${crypto.randomBytes(8).toString("hex")}`;
+      clearRateLimitHits(req, "force-pwd-update");
+      clearKeyRateLimitHits("force-pwd-acct", cleanId);
+
+      const newSessionToken = `sess_${Date.now()}_${crypto.randomBytes(24).toString("base64url")}`;
       const loginDevice = typeof deviceInfo === "string" && deviceInfo.trim() ? deviceInfo.trim() : "वर्तमान सुरक्षित डिवाइस";
 
       const cleanNewPwd = String(newPassword).trim();
@@ -5232,8 +5580,17 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Secure Recover User ID (Rate-limited + requires Mobile AND Email)
   app.post("/api/users/recover-id", async (req: Request, res: Response) => {
     try {
-      if (isRateLimited(req, "user-recovery", 15, 10 * 60 * 1000, true)) {
-        return res.status(429).json({ success: false, error: "बहुत अधिक प्रयास! कृपया 10 मिनट बाद पुनः प्रयास करें।" });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "recover-id",
+          8,
+          15 * 60 * 1000,
+          "बहुत अधिक प्रयास! कृपया 15 मिनट बाद पुनः प्रयास करें।"
+        )
+      ) {
+        return;
       }
       const { mobile, email, fullName } = req.body;
       if (!mobile || !email) {
@@ -5287,8 +5644,17 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Verify Real Identity (Rate-limited + Cryptographic Reset Token)
   app.post("/api/users/verify-identity", async (req: Request, res: Response) => {
     try {
-      if (isRateLimited(req, "user-recovery", 15, 10 * 60 * 1000, true)) {
-        return res.status(429).json({ success: false, error: "बहुत अधिक सत्यापन प्रयास! कृपया 10 मिनट बाद पुनः प्रयास करें।" });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "verify-identity",
+          8,
+          15 * 60 * 1000,
+          "बहुत अधिक सत्यापन प्रयास! कृपया 15 मिनट बाद पुनः प्रयास करें।"
+        )
+      ) {
+        return;
       }
       await ensureServerHydratedIfSparse();
       const { identifier, fullName, email, address, sponsorId } = req.body;
@@ -5378,23 +5744,40 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
   // API Route: Reset Password (Rate-limited + scrypt Hashing)
   app.post("/api/users/reset-password", async (req: Request, res: Response) => {
     try {
-      if (isRateLimited(req, "user-recovery", 15, 10 * 60 * 1000, true)) {
-        return res.status(429).json({ success: false, error: "बहुत अधिक प्रयास! कृपया 10 मिनट बाद पुनः प्रयास करें।" });
+      if (
+        enforceRateLimit(
+          req,
+          res,
+          "reset-password",
+          8,
+          15 * 60 * 1000,
+          "बहुत अधिक प्रयास! कृपया 15 मिनट बाद पुनः प्रयास करें।"
+        )
+      ) {
+        return;
       }
-      const { userId, verificationToken, newPassword, confirmPassword, fallbackIdentity } = req.body;
-      if (!userId || !newPassword) {
-        return res.status(400).json({ success: false, error: "User ID और नया पासवर्ड आवश्यक हैं।" });
+      const { userId, verificationToken, newPassword, confirmPassword } = req.body || {};
+      if (
+        typeof userId !== "string" ||
+        !userId.trim() ||
+        typeof newPassword !== "string" ||
+        newPassword.trim().length < 4
+      ) {
+        return res.status(400).json({ success: false, error: "User ID और कम से कम 4 अक्षरों का नया पासवर्ड आवश्यक हैं।" });
       }
 
-      if (String(newPassword).trim().length < 4) {
-        return res.status(400).json({ success: false, error: "नया पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।" });
-      }
-
-      if (confirmPassword && newPassword !== confirmPassword) {
+      if (confirmPassword !== undefined && newPassword !== confirmPassword) {
         return res.status(400).json({ success: false, error: "दोनों पासवर्ड आपस में मेल नहीं खाते।" });
       }
 
-      const cleanId = String(userId).trim().toUpperCase();
+      if (typeof verificationToken !== "string" || !verificationToken.trim()) {
+        return res.status(403).json({
+          success: false,
+          error: "अवैध या समाप्त सत्यापन सत्र। पासवर्ड बदलने से पहले अपनी वास्तविक पहचान सत्यापित करना अनिवार्य है।",
+        });
+      }
+
+      const cleanId = userId.trim().toUpperCase();
       let users = loadUsersFromDisk();
       let userIndex = users.findIndex((u) => u.userId.toUpperCase() === cleanId);
 
@@ -5408,27 +5791,12 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
         return res.status(404).json({ success: false, error: "उपयोगकर्ता खाता नहीं मिला।" });
       }
 
-      const targetUser = users[userIndex];
-
-      let isAuthorized = false;
-      if (verificationToken) {
-        const tokenData = passwordResetTokens.get(verificationToken);
-        if (tokenData && tokenData.expiresAt > Date.now() && tokenData.userId.toUpperCase() === cleanId) {
-          isAuthorized = true;
-          passwordResetTokens.delete(verificationToken);
-        }
-      }
-
-      if (!isAuthorized && fallbackIdentity) {
-        const fName = String(fallbackIdentity.fullName || "").trim().toLowerCase();
-        const fEmail = String(fallbackIdentity.email || "").trim().toLowerCase();
-        const uName = (targetUser.fullName || "").trim().toLowerCase();
-        const uEmail = (targetUser.email || "").trim().toLowerCase();
-
-        if (fName && fEmail && (uName === fName || uName.includes(fName)) && uEmail === fEmail) {
-          isAuthorized = true;
-        }
-      }
+      const cleanToken = verificationToken.trim();
+      const tokenData = passwordResetTokens.get(cleanToken);
+      const isAuthorized =
+        Boolean(tokenData) &&
+        tokenData!.expiresAt > Date.now() &&
+        tokenData!.userId.toUpperCase() === cleanId;
 
       if (!isAuthorized) {
         return res.status(403).json({
@@ -5436,17 +5804,26 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
           error: "अवैध या समाप्त सत्यापन सत्र। पासवर्ड बदलने से पहले अपनी वास्तविक पहचान सत्यापित करना अनिवार्य है।",
         });
       }
+      passwordResetTokens.delete(cleanToken);
 
-      const cleanResetPwd = String(newPassword).trim();
-      users[userIndex].password = await hashPasswordAsync(cleanResetPwd);
-      users[userIndex].passwordVaultEnc = encryptPasswordForVault(cleanResetPwd);
+      const cleanResetPwd = newPassword.trim();
+      const rotatedSessionToken = `sess_${Date.now()}_${crypto.randomBytes(8).toString("hex")}`;
+      users[userIndex] = {
+        ...users[userIndex],
+        password: await hashPasswordAsync(cleanResetPwd),
+        passwordVaultEnc: encryptPasswordForVault(cleanResetPwd),
+        mustChangePassword: false,
+        activeSessionToken: rotatedSessionToken,
+        lastLoginDevice: "पासवर्ड रीसेट (सभी पुराने सत्र लॉगआउट)",
+        lastLoginAt: new Date().toISOString(),
+      };
       saveUsersToDisk(users);
       void syncSingleUserToFirestore(users[userIndex]);
       void pushUsersToAppsScriptWebhook([users[userIndex]]);
 
       return res.json({
         success: true,
-        message: "पासवर्ड सफलतापूर्वक सुरक्षित रूप से बदल दिया गया है! अब आप नए पासवर्ड से लॉगिन कर सकते हैं।",
+        message: "पासवर्ड सफलतापूर्वक सुरक्षित रूप से बदल दिया गया है! सुरक्षा हेतु सभी पुराने लॉगिन सत्र लॉगआउट कर दिए गए हैं।",
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: "पासवर्ड रीसेट में त्रुटि आई।" });
@@ -8401,6 +8778,8 @@ IOIS में स्मार्ट इंस्टेंट पेआउट �
         setHeaders: (res, filePath) => {
           if (filePath.endsWith(".html")) {
             res.setHeader("Cache-Control", "no-cache");
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
           }
         },
       })

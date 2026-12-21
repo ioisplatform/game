@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRightLeft,
   Banknote,
   Camera,
   Check,
@@ -29,8 +28,6 @@ import {
 } from '../../data/playCountries';
 import {
   buyIoisGiftCardApi,
-  convertDiamondToGoldApi,
-  convertSilverToFamilyApi,
   fetchMyCoinsOrdersApi,
   redeemIoisGiftCardApi,
   submitCoinBuyOrderApi,
@@ -78,9 +75,9 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
   onOpenGiftWall,
 }) => {
   const [tab, setTab] = useState<CoinsMarketTab>(initialTab);
-  const [buyTier, setBuyTier] = useState<CoinTierType>('gold');
+  const [buyTier] = useState<CoinTierType>('gold');
   const [selectedPack, setSelectedPack] = useState<CoinRechargePackItem | null>(
-    GOLD_RECHARGE_PACKS.find((p) => p.tier === 'gold') || GOLD_RECHARGE_PACKS[3]
+    GOLD_RECHARGE_PACKS[1] || GOLD_RECHARGE_PACKS[0]
   );
   const [useCustomBuy, setUseCustomBuy] = useState(false);
   const [customBuyInr, setCustomBuyInr] = useState<string>('100');
@@ -93,14 +90,12 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
   const [previewShotUrl, setPreviewShotUrl] = useState<string | null>(null);
 
   // Sell State
-  const [sellTier, setSellTier] = useState<CoinTierType>('gold');
+  const [sellTier] = useState<CoinTierType>('gold');
   const [sellCoinsInput, setSellCoinsInput] = useState<string>('500');
   const [sellUpiId, setSellUpiId] = useState('');
   const [sellHolderName, setSellHolderName] = useState(playerStats?.fullName || '');
 
   // Utilities State
-  const [silverToFamInput, setSilverToFamInput] = useState<string>('100');
-  const [diamondToGoldInput, setDiamondToGoldInput] = useState<string>('20');
   const [giftCardNote, setGiftCardNote] = useState('');
   const [redeemCodeInput, setRedeemCodeInput] = useState('');
 
@@ -142,36 +137,23 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
     }
   }, [open, userId]);
 
-  const tierPacks = useMemo(
-    () => GOLD_RECHARGE_PACKS.filter((p) => p.tier === buyTier),
-    [buyTier]
-  );
-
-  useEffect(() => {
-    const first = tierPacks[0];
-    if (first && (!selectedPack || selectedPack.tier !== buyTier)) {
-      setSelectedPack(first);
-    }
-  }, [buyTier, tierPacks, selectedPack]);
+  const tierPacks = useMemo(() => GOLD_RECHARGE_PACKS, []);
 
   if (!open) return null;
 
   const goldBal = Number(playerStats?.coins || 0);
-  const silverBal = Number(playerStats?.silverCoins ?? 0);
-  const diamondBal = Number(playerStats?.diamondCoins ?? 0);
-  const familyBal = Number(playerStats?.familyCoins ?? 0);
 
   const activeBuyInr = useCustomBuy
     ? Math.max(0, Math.floor(Number(customBuyInr) || 0))
     : selectedPack?.inr || 0;
   const activeBuyCoins = useCustomBuy
-    ? Math.round(activeBuyInr * COIN_TIER_META[buyTier].buyCoinsPerInr)
+    ? Math.round(activeBuyInr * COIN_TIER_META.gold.buyCoinsPerInr)
     : selectedPack?.gold || 0;
 
   const upiDeepLink = `upi://pay?pa=${encodeURIComponent(OFFICIAL_UPI_RECEIVER.upiId)}&pn=${encodeURIComponent(
     OFFICIAL_UPI_RECEIVER.payeeName
   )}&am=${activeBuyInr > 0 ? activeBuyInr : 49}&cu=INR&tn=${encodeURIComponent(
-    `IOIS ${buyTier.toUpperCase()} Coins ${userId}`
+    `IOIS Coins ${userId}`
   )}`;
 
   const handleCopyUpi = async () => {
@@ -308,30 +290,6 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
     }
   };
 
-  const handleConvertSilverFamily = async () => {
-    if (!userId || busy) return;
-    const amt = Math.floor(Number(silverToFamInput) || 0);
-    setBusy(true);
-    setNotice(null);
-    try {
-      const res = await convertSilverToFamilyApi(userId, amt);
-      if (res.success && res.progress) {
-        soundFx.win();
-        emitStatsRewardDiff(playerStats, res.progress, 'Silver Converted to Family Coins!', {
-          variant: 'transfer',
-          playSound: false,
-        });
-        onStatsUpdated(res.progress);
-        setNotice({ text: res.message || 'Family Coins प्राप्त हुए!', ok: true });
-        void loadMyOrders();
-      } else {
-        setNotice({ text: res.error || 'कन्वर्जन विफल रहा।', ok: false });
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleBuyGiftCard = async (cardPackId: string) => {
     if (!userId || busy) return;
     setBusy(true);
@@ -383,30 +341,6 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
     }
   };
 
-  const handleConvertDiamondGold = async () => {
-    if (!userId || busy) return;
-    const amt = Math.floor(Number(diamondToGoldInput) || 0);
-    setBusy(true);
-    setNotice(null);
-    try {
-      const res = await convertDiamondToGoldApi(userId, amt);
-      if (res.success && res.progress) {
-        soundFx.win();
-        emitStatsRewardDiff(playerStats, res.progress, 'Diamond Swapped to IOIS Gold!', {
-          variant: 'transfer',
-          playSound: false,
-        });
-        onStatsUpdated(res.progress);
-        setNotice({ text: res.message || 'Gold Coins प्राप्त हुए!', ok: true });
-        void loadMyOrders();
-      } else {
-        setNotice({ text: res.error || 'एक्सचेंज विफल।', ok: false });
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const pendingBuyCount = buyOrders.filter((o) => o.status === 'pending_verification').length;
   const pendingSellCount = sellOrders.filter((o) => o.status === 'pending_payout').length;
 
@@ -421,16 +355,16 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
         {/* Header */}
         <div className="px-4 sm:px-6 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <IoisCoinStack3D tier="diamond" packLevel={5} size={46} className="shrink-0" />
+            <IoisCoinStack3D tier="gold" packLevel={5} size={46} className="shrink-0" />
             <div>
               <h2 className="text-base sm:text-lg font-black tracking-tight flex items-center gap-2">
-                IOIS Coins Exchange &amp; 3D Wallet
+                IOIS Coins Wallet
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                   Admin Verified UPI
                 </span>
               </h2>
               <p className="text-[11px] text-slate-300">
-                Buy / Sell Gold, Silver &amp; Diamond Coins · Official UPI:{' '}
+                Single Currency · Buy &amp; Sell IOIS Coins · Official UPI:{' '}
                 <strong className="text-amber-300 font-mono">{OFFICIAL_UPI_RECEIVER.upiId}</strong>
               </p>
             </div>
@@ -446,73 +380,38 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
           </button>
         </div>
 
-        {/* 4-Coin Live Balance Strip */}
-        <div className="px-4 py-2.5 bg-slate-900/90 border-b border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/35 flex items-center gap-2">
-            <IoisCoin3D variant="gold" size={24} />
-            <div className="min-w-0">
-              <div className="text-[9.5px] font-bold text-amber-300 uppercase">IOIS Gold</div>
-              <div className="text-sm font-black text-white tabular-nums">
+        {/* Single Unified IOIS Coins Balance Strip */}
+        <div className="px-4 py-3 bg-slate-900/90 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <IoisCoin3D variant="gold" size={34} />
+            <div>
+              <div className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
+                Available Balance · IOIS Coins
+              </div>
+              <div className="text-xl font-black text-white tabular-nums flex items-baseline gap-1.5">
                 <AnimatedCounterTicker
                   value={goldBal}
                   coinTier="gold"
                   isReady={Boolean(playerStats)}
                   deltaClassName="text-amber-300"
                 />
+                <span className="text-xs font-extrabold text-amber-300">IOIS Coins</span>
               </div>
             </div>
           </div>
-          <div className="px-3 py-2 rounded-xl bg-slate-400/10 border border-slate-300/35 flex items-center gap-2">
-            <IoisCoin3D variant="silver" size={24} />
-            <div className="min-w-0">
-              <div className="text-[9.5px] font-bold text-slate-200 uppercase">IOIS Silver</div>
-              <div className="text-sm font-black text-white tabular-nums">
-                <AnimatedCounterTicker
-                  value={silverBal}
-                  coinTier="silver"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-slate-200"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-400/35 flex items-center gap-2">
-            <IoisCoin3D variant="diamond" size={24} />
-            <div className="min-w-0">
-              <div className="text-[9.5px] font-bold text-cyan-300 uppercase">IOIS Diamond</div>
-              <div className="text-sm font-black text-white tabular-nums">
-                <AnimatedCounterTicker
-                  value={diamondBal}
-                  coinTier="diamond"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-cyan-300"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/35 flex items-center gap-2">
-            <IoisCoin3D variant="family" size={24} />
-            <div className="min-w-0">
-              <div className="text-[9.5px] font-bold text-emerald-300 uppercase">Family Coins</div>
-              <div className="text-sm font-black text-white tabular-nums">
-                <AnimatedCounterTicker
-                  value={familyBal}
-                  coinTier="family"
-                  isReady={Boolean(playerStats)}
-                  deltaClassName="text-emerald-300"
-                />
-              </div>
-            </div>
+          <div className="text-[11px] text-slate-300 font-semibold">
+            Buy: <strong className="text-emerald-300">₹1 = {COIN_TIER_META.gold.buyCoinsPerInr} Coins</strong> · Sell:{' '}
+            <strong className="text-amber-300">₹{COIN_TIER_META.gold.sellInrPerCoin}/Coin</strong>
           </div>
         </div>
 
         {/* Tab Navigation */}
         <div className="px-4 py-2 bg-slate-950 border-b border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {[
-            { id: 'overview' as const, label: '3 Coin Roles', icon: <Coins className="w-3.5 h-3.5" /> },
+            { id: 'overview' as const, label: 'IOIS Coins', icon: <Coins className="w-3.5 h-3.5" /> },
             { id: 'buy' as const, label: 'Buy Coins (UPI)', icon: <Upload className="w-3.5 h-3.5" /> },
             { id: 'sell' as const, label: 'Sell Coins (₹)', icon: <Banknote className="w-3.5 h-3.5" /> },
-            { id: 'utilities' as const, label: 'Giftcard & Swap', icon: <Ticket className="w-3.5 h-3.5" /> },
+            { id: 'utilities' as const, label: 'IOIS Giftcards', icon: <Ticket className="w-3.5 h-3.5" /> },
             {
               id: 'orders' as const,
               label: `Orders${pendingBuyCount + pendingSellCount > 0 ? ` (${pendingBuyCount + pendingSellCount})` : ''}`,
@@ -557,179 +456,138 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {tab === 'overview' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                {(['gold', 'silver', 'diamond'] as CoinTierType[]).map((tKey) => {
-                  const meta = COIN_TIER_META[tKey];
-                  const bal = tKey === 'gold' ? goldBal : tKey === 'silver' ? silverBal : diamondBal;
-                  return (
-                    <div
-                      key={tKey}
-                      className="rounded-2xl bg-slate-900 border border-white/10 overflow-hidden flex flex-col justify-between"
-                    >
-                      <div className={`p-4 bg-gradient-to-br ${meta.accentGradient} text-white`}>
-                        <div className="flex items-center justify-between gap-2">
-                          <IoisCoin3D variant={tKey} size={46} />
-                          <div className="text-right">
-                            <div className="text-[10px] font-black uppercase tracking-wider opacity-85">
-                              Balance
-                            </div>
-                            <div className="text-2xl font-black tabular-nums">
-                              <AnimatedCounterTicker
-                                value={bal}
-                                coinTier={tKey}
-                                isReady={Boolean(playerStats)}
-                                deltaClassName="text-white"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                        <h3 className="mt-2.5 text-base font-black">{meta.title}</h3>
-                        <p className="text-[11px] font-bold opacity-90">{meta.roleTitleHi}</p>
-                      </div>
-
-                      <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
-                        <div className="space-y-1.5">
-                          <p className="text-[11px] text-slate-300 leading-relaxed">{meta.roleDescHi}</p>
-                          <div className="space-y-1 pt-1">
-                            {meta.useCases.map((u) => (
-                              <div
-                                key={u}
-                                className="text-[11px] font-semibold text-slate-200 bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-white/5"
-                              >
-                                {u}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBuyTier(tKey);
-                              setTab('buy');
-                            }}
-                            className="flex-1 py-2 px-2.5 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer hover:brightness-105"
-                          >
-                            Buy {meta.shortName}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSellTier(tKey);
-                              setSellCoinsInput(String(meta.minSellCoins));
-                              setTab('sell');
-                            }}
-                            className="flex-1 py-2 px-2.5 rounded-xl bg-white/10 text-white text-[11px] font-bold cursor-pointer hover:bg-white/20"
-                          >
-                            Sell (₹)
-                          </button>
-                          {tKey === 'gold' && onOpenGiftWall && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onOpenGiftWall();
-                              }}
-                              className="w-full py-2 rounded-xl bg-rose-500/20 text-rose-200 border border-rose-400/30 text-[11px] font-extrabold cursor-pointer"
-                            >
-                              🎁 Send / Receive Gold Gifts
-                            </button>
-                          )}
-                          {tKey === 'silver' && (
-                            <button
-                              type="button"
-                              onClick={() => setTab('utilities')}
-                              className="w-full py-2 px-2 rounded-xl bg-slate-700/70 text-slate-100 border border-slate-500/40 text-[11px] font-extrabold cursor-pointer flex items-center justify-center gap-1.5"
-                            >
-                              <IoisCoin3D variant="family" size={16} />
-                              <span>Family Swap &amp; Buy Giftcard</span>
-                            </button>
-                          )}
-                          {tKey === 'diamond' && onOpenVip && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onOpenVip();
-                              }}
-                              className="w-full py-2 rounded-xl bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 text-[11px] font-extrabold cursor-pointer"
-                            >
-                              👑 Activate Royal VIP 1–11
-                            </button>
-                          )}
-                        </div>
-                      </div>
+              <div className="rounded-2xl bg-slate-900 border border-amber-400/35 overflow-hidden">
+                <div className="p-5 bg-gradient-to-br from-amber-500 via-orange-500 to-rose-600 text-white flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <IoisCoin3D variant="gold" size={56} />
+                    <div>
+                      <h3 className="text-xl font-black">IOIS Coins</h3>
+                      <p className="text-xs font-bold opacity-95">{COIN_TIER_META.gold.roleTitleHi}</p>
                     </div>
-                  );
-                })}
-              </div>
-
-              {onOpenShop && (
-                <div className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-slate-300">
-                    <strong className="text-white">Shop Integration:</strong> Silver Coins से Frames/Bubbles, Diamond से Luxury Mounts और Family Coins से Family Boosts खरीदें।
                   </div>
-                  <div className="flex items-center gap-2">
-                    {onOpenFamily && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenFamily();
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-extrabold cursor-pointer flex items-center gap-1.5"
-                        >
-                          <IoisCoin3D variant="family" size={15} />
-                          <span>Family Hub</span>
-                        </button>
-                    )}
+                  <div className="text-right">
+                    <div className="text-[10px] font-black uppercase tracking-wider opacity-90">
+                      Your Wallet Balance
+                    </div>
+                    <div className="text-3xl font-black tabular-nums">
+                      <AnimatedCounterTicker
+                        value={goldBal}
+                        coinTier="gold"
+                        isReady={Boolean(playerStats)}
+                        deltaClassName="text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-4 sm:p-5 space-y-4">
+                  <p className="text-xs text-slate-200 leading-relaxed">
+                    {COIN_TIER_META.gold.roleDescHi}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {COIN_TIER_META.gold.useCases.map((u) => (
+                      <div
+                        key={u}
+                        className="text-xs font-semibold text-slate-100 bg-slate-950/75 px-3 py-2.5 rounded-xl border border-white/10"
+                      >
+                        {u}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setTab('buy')}
+                      className="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl bg-amber-400 text-slate-950 text-xs font-black cursor-pointer hover:brightness-105"
+                    >
+                      Buy IOIS Coins (UPI)
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
-                        onClose();
-                        onOpenShop();
+                        setSellCoinsInput(String(COIN_TIER_META.gold.minSellCoins));
+                        setTab('sell');
                       }}
-                      className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
+                      className="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl bg-white/10 text-white text-xs font-bold cursor-pointer hover:bg-white/20"
                     >
-                      Open Boutique →
+                      Sell IOIS Coins (₹)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('utilities')}
+                      className="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 text-xs font-extrabold cursor-pointer"
+                    >
+                      🎫 IOIS Giftcards
                     </button>
                   </div>
+                  <div className="flex flex-wrap gap-2">
+                    {onOpenGiftWall && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenGiftWall();
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-rose-500/20 text-rose-200 border border-rose-400/30 text-xs font-extrabold cursor-pointer"
+                      >
+                        🎁 Gift Wall
+                      </button>
+                    )}
+                    {onOpenVip && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenVip();
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 text-xs font-extrabold cursor-pointer"
+                      >
+                        👑 VIP 1–11
+                      </button>
+                    )}
+                    {onOpenFamily && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenFamily();
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-extrabold cursor-pointer"
+                      >
+                        🏰 Family Hub
+                      </button>
+                    )}
+                    {onOpenShop && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenShop();
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-amber-400/20 text-amber-200 border border-amber-400/30 text-xs font-extrabold cursor-pointer"
+                      >
+                        🛍️ Open Shop →
+                      </button>
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           )}
 
           {tab === 'buy' && (
             <form onSubmit={handleSubmitBuy} className="space-y-4">
-              {/* Step 1: Select Coin Tier */}
-              <div className="grid grid-cols-3 gap-2">
-                {(['silver', 'gold', 'diamond'] as CoinTierType[]).map((t) => {
-                  const active = buyTier === t;
-                  const meta = COIN_TIER_META[t];
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => {
-                        setBuyTier(t);
-                        setUseCustomBuy(false);
-                        soundFx.click();
-                      }}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                        active
-                          ? `bg-gradient-to-br ${meta.accentGradient} border-white/50 text-white shadow-lg`
-                          : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      <IoisCoin3D variant={t} size={32} />
-                      <div className="min-w-0">
-                        <div className="text-xs font-black leading-snug break-words">{meta.title}</div>
-                        <div className="text-[10px] opacity-85">₹1 = {meta.buyCoinsPerInr} Coins</div>
-                      </div>
-                    </button>
-                  );
-                })}
+              {/* Unified IOIS Coins rate header */}
+              <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-rose-500/20 border border-amber-400/40 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <IoisCoin3D variant="gold" size={32} />
+                  <div>
+                    <div className="text-xs font-black text-white">IOIS Coins Recharge</div>
+                    <div className="text-[10.5px] text-amber-200">
+                      एक ही करेंसी · पूरे प्लेटफ़ॉर्म के लिए (₹1 = {COIN_TIER_META.gold.buyCoinsPerInr} IOIS Coins)
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* Step 2: Select Pack or Custom Amount */}
@@ -974,36 +832,16 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
 
           {tab === 'sell' && (
             <form onSubmit={handleSubmitSell} className="space-y-4">
-              <div className="grid grid-cols-3 gap-2">
-                {(['gold', 'silver', 'diamond'] as CoinTierType[]).map((t) => {
-                  const active = sellTier === t;
-                  const meta = COIN_TIER_META[t];
-                  const bal = t === 'gold' ? goldBal : t === 'silver' ? silverBal : diamondBal;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => {
-                        setSellTier(t);
-                        setSellCoinsInput(String(meta.minSellCoins));
-                        soundFx.click();
-                      }}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                        active
-                          ? `bg-gradient-to-br ${meta.accentGradient} border-white/50 text-white shadow-lg`
-                          : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      <IoisCoin3D variant={t} size={32} />
-                      <div className="min-w-0">
-                        <div className="text-xs font-black leading-snug break-words">{meta.title}</div>
-                        <div className="text-[10px] opacity-90 tabular-nums">
-                          Bal: <AnimatedCounterTicker value={bal} showDeltaPopup={false} /> · Min {meta.minSellCoins}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
+              <div className="p-3 rounded-2xl bg-slate-900 border border-amber-400/35 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <IoisCoin3D variant="gold" size={32} />
+                  <div>
+                    <div className="text-xs font-black text-white">Sell IOIS Coins for INR Payout</div>
+                    <div className="text-[10.5px] text-amber-200 tabular-nums">
+                      उपलब्ध: <AnimatedCounterTicker value={goldBal} showDeltaPopup={false} /> IOIS Coins · Min {sellMeta.minSellCoins}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="rounded-2xl bg-slate-900 border border-white/10 p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1076,80 +914,12 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
 
           {tab === 'utilities' && (
             <div className="space-y-4">
-              {/* Silver Utility 1: Silver -> Family Coins & Diamond -> Gold */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                <div className="rounded-2xl bg-slate-900 border border-slate-700 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-black text-white flex items-center gap-2">
-                      <IoisCoin3D variant="silver" size={24} />
-                      Silver → Family Coins (1 : 2)
-                    </h3>
-                    <span className="text-[11px] font-bold text-emerald-300 tabular-nums">
-                      Bal: <AnimatedCounterTicker value={silverBal} showDeltaPopup={false} /> Silver
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-300">
-                    IOIS Silver Coins को तुरंत दुगने Family Coins (1 Silver = 2 Family) में बदलें।
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={10}
-                      value={silverToFamInput}
-                      onChange={(e) => setSilverToFamInput(e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-black text-white"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleConvertSilverFamily}
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 text-xs font-black cursor-pointer inline-flex items-center gap-1.5 shrink-0"
-                    >
-                      <span>Get {(Math.max(0, Math.floor(Number(silverToFamInput) || 0)) * 2).toLocaleString()}</span>
-                      <IoisCoin3D variant="family" size={16} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-slate-900 border border-cyan-500/35 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-black text-cyan-200 flex items-center gap-2">
-                      <IoisCoin3D variant="diamond" size={24} />
-                      Diamond → Gold Coins (1 : 10)
-                    </h3>
-                    <span className="text-[11px] font-bold text-cyan-300 tabular-nums">
-                      Bal: <AnimatedCounterTicker value={diamondBal} showDeltaPopup={false} /> 💎
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-300">
-                    1 IOIS Diamond Coin को 10 IOIS Gold Coins में तुरंत एक्सचेंज करें।
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={1}
-                      value={diamondToGoldInput}
-                      onChange={(e) => setDiamondToGoldInput(e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-black text-white"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleConvertDiamondGold}
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 text-xs font-black cursor-pointer"
-                    >
-                      Get {(Math.max(0, Math.floor(Number(diamondToGoldInput) || 0)) * 10).toLocaleString()} Gold
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Silver Utility 2: Buy & Redeem IOIS Giftcards */}
+              {/* Buy & Redeem IOIS Giftcards with IOIS Coins */}
               <div className="rounded-2xl bg-slate-900 border border-white/10 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-black text-white flex items-center gap-2">
                     <Gift className="w-4 h-4 text-amber-300" />
-                    IOIS Silver Giftcards (Buy &amp; Share / Redeem)
+                    IOIS Coins Giftcards (Buy &amp; Share / Redeem)
                   </h3>
                   <div className="flex items-center gap-1.5">
                     <input
@@ -1192,11 +962,7 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
                         <div className="mt-1 text-[11px] text-white/90 space-y-1">
                           <div className="flex items-center gap-1.5">
                             <IoisCoin3D variant="gold" size={15} />
-                            <span>+{gc.rewardGoldCoins} IOIS Gold</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <IoisCoin3D variant="family" size={15} />
-                            <span>+{gc.rewardFamilyCoins} Family Coins</span>
+                            <span>+{gc.rewardGoldCoins.toLocaleString()} IOIS Coins</span>
                           </div>
                         </div>
                       </div>
@@ -1206,8 +972,8 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
                         onClick={() => void handleBuyGiftCard(gc.id)}
                         className="w-full py-2 rounded-xl bg-white text-slate-950 text-xs font-black flex items-center justify-center gap-1 cursor-pointer hover:brightness-95"
                       >
-                        <IoisCoin3D variant="silver" size={16} />
-                        <span>Buy · {gc.costSilverCoins} Silver</span>
+                        <IoisCoin3D variant="gold" size={16} />
+                        <span>Buy · {gc.costSilverCoins.toLocaleString()} IOIS</span>
                       </button>
                     </div>
                   ))}
@@ -1302,7 +1068,7 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
                       >
                         <div>
                           <div className="text-xs font-black text-white">
-                            {s.coinsAmount.toLocaleString()} IOIS {s.coinTier.toUpperCase()} → ₹{s.inrPayout} ({s.userUpiId})
+                            {s.coinsAmount.toLocaleString()} IOIS Coins → ₹{s.inrPayout} ({s.userUpiId})
                           </div>
                           <div className="text-[10.5px] text-slate-400">
                             {s.payoutUtr ? `Payout UTR: ${s.payoutUtr} · ` : ''}
@@ -1343,7 +1109,7 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
                         <div className="min-w-0">
                           <div className="text-xs font-black font-mono text-amber-300">{gc.code}</div>
                           <div className="text-[10.5px] text-slate-300">
-                            {gc.title} · +{gc.rewardGoldCoins} Gold, +{gc.rewardFamilyCoins} Fam
+                            {gc.title} · +{(gc.rewardGoldCoins + (gc.rewardFamilyCoins || 0)).toLocaleString()} IOIS Coins
                           </div>
                           <div className="text-[10px] text-slate-400">
                             Status: {gc.status === 'redeemed' ? `Redeemed by ${gc.redeemedByName}` : 'Active'}
@@ -1375,7 +1141,7 @@ export const CoinsMarketModal: React.FC<CoinsMarketModalProps> = ({
                         <div className="min-w-0">
                           <div className="font-bold text-slate-200 leading-snug break-words">{l.note}</div>
                           <div className="text-[10px] text-slate-400">
-                            {l.coinType.toUpperCase()} · {new Date(l.createdAt).toLocaleString()}
+                            IOIS COINS · {new Date(l.createdAt).toLocaleString()}
                           </div>
                         </div>
                         <div

@@ -18,6 +18,7 @@ import {
 } from '../../data/ioisEcosystemCatalog';
 import { equipTitleApi, GuardRankingEntry, protectGuardApi } from '../../services/ecosystemClient';
 import { GamerProgressClient, LeaderboardEntryClient } from '../../types/playHub';
+import { LiveAnimatedAvatar } from './LiveAnimatedAvatar';
 import { soundFx } from '../../utils/soundFx';
 
 interface TitlesAndBadgesModalProps {
@@ -337,13 +338,16 @@ export const TitlesAndBadgesModal: React.FC<TitlesAndBadgesModalProps> = ({
                     >
                       #{idx + 1}
                     </div>
-                    <div className="w-10 h-10 rounded-full bg-slate-700 overflow-hidden shrink-0 flex items-center justify-center font-bold">
-                      {entry.photoUrl ? (
-                        <img src={entry.photoUrl} alt={entry.fullName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                      ) : (
-                        entry.fullName.slice(0, 1)
-                      )}
-                    </div>
+                    <LiveAnimatedAvatar
+                      src={entry.photoUrl}
+                      alt={entry.fullName}
+                      seed={entry.userId || entry.fullName}
+                      size={44}
+                      isLive
+                      level={entry.level}
+                      rank={idx + 1}
+                      showLiveDot
+                    />
                     <div className="min-w-0">
                       <div className="text-sm font-bold leading-snug break-words">{entry.fullName}</div>
                       <div className="text-[11px] text-slate-400">Lv.{entry.level}</div>

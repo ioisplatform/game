@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { IoisMintCrestMark } from './IoisMintCrestMark';
 
 export type IoisCoinTier = 'gold' | 'silver' | 'diamond' | 'family';
 
@@ -8,94 +9,32 @@ interface IoisCoin3DProps {
   className?: string;
 }
 
-const COIN_PALETTES: Record<
-  IoisCoinTier,
-  {
-    rimLight: string;
-    rimMid: string;
-    rimDark: string;
-    faceTop: string;
-    faceMid: string;
-    faceBot: string;
-    edgeStroke: string;
-    bevelLight: string;
-    bevelDark: string;
-    textFill: string;
-    textShadow: string;
-    textStroke: string;
-    gemFill: string;
-    gemAccent: string;
-    glow: string;
-  }
-> = {
-  gold: {
-    rimLight: '#ffffff',
-    rimMid: '#fbbf24',
-    rimDark: '#78350f',
-    faceTop: '#fef08a',
-    faceMid: '#f59e0b',
-    faceBot: '#92400e',
-    edgeStroke: '#451a03',
-    bevelLight: '#fef9c3',
-    bevelDark: '#b45309',
-    textFill: '#fffbeb',
-    textShadow: '#451a03',
-    textStroke: '#78350f',
-    gemFill: '#fffbeb',
-    gemAccent: '#ef4444',
-    glow: 'drop-shadow(0 5px 12px rgba(245, 158, 11, 0.58))',
-  },
-  silver: {
-    rimLight: '#ffffff',
-    rimMid: '#cbd5e1',
-    rimDark: '#334155',
-    faceTop: '#ffffff',
-    faceMid: '#94a3b8',
-    faceBot: '#475569',
-    edgeStroke: '#0f172a',
-    bevelLight: '#f8fafc',
-    bevelDark: '#64748b',
-    textFill: '#ffffff',
-    textShadow: '#0f172a',
-    textStroke: '#1e293b',
-    gemFill: '#f8fafc',
-    gemAccent: '#38bdf8',
-    glow: 'drop-shadow(0 5px 12px rgba(148, 163, 184, 0.6))',
-  },
-  diamond: {
-    rimLight: '#f0f9ff',
-    rimMid: '#38bdf8',
-    rimDark: '#1e3a8a',
-    faceTop: '#e0f2fe',
-    faceMid: '#0ea5e9',
-    faceBot: '#1d4ed8',
-    edgeStroke: '#082f49',
-    bevelLight: '#e0f2fe',
-    bevelDark: '#0369a1',
-    textFill: '#ffffff',
-    textShadow: '#082f49',
-    textStroke: '#0c4a6e',
-    gemFill: '#ffffff',
-    gemAccent: '#7dd3fc',
-    glow: 'drop-shadow(0 5px 14px rgba(56, 189, 248, 0.7))',
-  },
-  family: {
-    rimLight: '#fef9c3',
-    rimMid: '#34d399',
-    rimDark: '#064e3b',
-    faceTop: '#a7f3d0',
-    faceMid: '#10b981',
-    faceBot: '#065f46',
-    edgeStroke: '#022c22',
-    bevelLight: '#d1fae5',
-    bevelDark: '#047857',
-    textFill: '#fffbeb',
-    textShadow: '#022c22',
-    textStroke: '#064e3b',
-    gemFill: '#fef08a',
-    gemAccent: '#fbbf24',
-    glow: 'drop-shadow(0 5px 13px rgba(16, 185, 129, 0.6))',
-  },
+const UNIFIED_IOIS_COIN_PALETTE = {
+  rimLight: '#ffffff',
+  rimMid: '#fbbf24',
+  rimDark: '#78350f',
+  faceTop: '#fef08a',
+  faceMid: '#f59e0b',
+  faceBot: '#92400e',
+  edgeStroke: '#451a03',
+  bevelLight: '#fef9c3',
+  bevelDark: '#b45309',
+  shieldDish: '#78350f',
+  metalLight: '#fffbeb',
+  metalMid: '#fbbf24',
+  gemHighlight: '#e0f2fe',
+  gemCore: '#2563eb',
+  gemDeep: '#0f172a',
+  tierLabel: 'IOIS',
+  textFill: '#fef9c3',
+  glow: 'drop-shadow(0 5px 12px rgba(245, 158, 11, 0.58))',
+};
+
+const COIN_PALETTES: Record<IoisCoinTier, typeof UNIFIED_IOIS_COIN_PALETTE> = {
+  gold: UNIFIED_IOIS_COIN_PALETTE,
+  silver: UNIFIED_IOIS_COIN_PALETTE,
+  diamond: UNIFIED_IOIS_COIN_PALETTE,
+  family: UNIFIED_IOIS_COIN_PALETTE,
 };
 
 export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
@@ -104,7 +43,7 @@ export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
-  const p = COIN_PALETTES[variant];
+  const p = COIN_PALETTES[variant] || UNIFIED_IOIS_COIN_PALETTE;
 
   return (
     <svg
@@ -112,8 +51,8 @@ export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
       height={size}
       viewBox="0 0 100 100"
       fill="none"
-      aria-label={`IOIS ${variant} coin`}
-      className={`inline-block shrink-0 select-none ${className}`}
+      aria-label="IOIS Coin"
+      className={`inline-block shrink-0 select-none iois-svg-live-coin ${className}`}
       style={{ filter: p.glow }}
     >
       <defs>
@@ -136,7 +75,7 @@ export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
 
         {/* Inner Stepped Ring Groove */}
         <linearGradient id={`groove_${uid}`} x1="85%" y1="90%" x2="15%" y2="10%">
-          <stop offset="0%" stopColor={p.rimLight} stopOpacity="0.88" />
+          <stop offset="0%" stopColor={p.rimLight} stopOpacity="0.9" />
           <stop offset="50%" stopColor={p.bevelDark} />
           <stop offset="100%" stopColor={p.edgeStroke} />
         </linearGradient>
@@ -150,8 +89,8 @@ export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
 
         {/* Diagonal Specular Glass/Metal Sheen */}
         <linearGradient id={`sheen_${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.76" />
-          <stop offset="45%" stopColor="#ffffff" stopOpacity="0.18" />
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.72" />
+          <stop offset="45%" stopColor="#ffffff" stopOpacity="0.16" />
           <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
 
@@ -191,7 +130,7 @@ export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
             x2={50 + dx}
             y2={54.5 + yOff * 0.97}
             stroke={dx < 0 ? p.bevelLight : p.edgeStroke}
-            strokeOpacity={dx < 0 ? 0.58 : 0.68}
+            strokeOpacity={dx < 0 ? 0.62 : 0.68}
             strokeWidth="1.5"
             strokeLinecap="round"
           />
@@ -209,28 +148,28 @@ export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
       />
 
       {/* Stepped Bevel Groove */}
-      <circle cx="50" cy="46.5" r="37" fill={`url(#groove_${uid})`} />
+      <circle cx="50" cy="46.5" r="38.2" fill={`url(#groove_${uid})`} />
 
       {/* Recessed Inner Coin Dish */}
       <circle
         cx="50"
         cy="46.5"
-        r="34.5"
+        r="35.8"
         fill={`url(#face_${uid})`}
         stroke={p.bevelLight}
-        strokeOpacity="0.5"
+        strokeOpacity="0.55"
         strokeWidth="1.1"
       />
 
-      {/* Bullion Sunburst Radial Etching */}
-      <g opacity="0.18" stroke={p.bevelLight} strokeWidth="1.4" clipPath={`url(#clipFace_${uid})`}>
-        {[0, 30, 60, 90, 120, 150].map((deg) => (
+      {/* Fine Royal Mint Sunburst Radial Etching */}
+      <g opacity="0.22" stroke={p.bevelLight} strokeWidth="1.15" clipPath={`url(#clipFace_${uid})`}>
+        {[0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165].map((deg) => (
           <line
             key={deg}
             x1="50"
-            y1="10"
+            y1="8"
             x2="50"
-            y2="83"
+            y2="85"
             transform={`rotate(${deg} 50 46.5)`}
           />
         ))}
@@ -240,150 +179,67 @@ export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
       <circle
         cx="50"
         cy="46.5"
-        r="31.2"
+        r="33.2"
         fill="none"
         stroke={p.bevelLight}
         strokeOpacity="0.78"
-        strokeWidth="1.5"
-        strokeDasharray={variant === 'diamond' ? '2.5 2.5' : '1.4 3.2'}
+        strokeWidth="1.35"
+        strokeDasharray={variant === 'diamond' ? '2.4 2.4' : '1.4 3'}
         strokeLinecap="round"
+        className="iois-svg-live-dash"
       />
 
-      {/* Prismatic Crystal Facets for Diamond Coin */}
+      {/* Prismatic Crystal Facets behind Shield on Diamond Coin */}
       {variant === 'diamond' && (
-        <g opacity="0.34">
-          <polygon points="50,14 78,46.5 50,79 22,46.5" fill="#ffffff" />
-          <polygon points="50,14 68,28 50,46.5 32,28" fill="#bae6fd" />
-          <polygon points="50,79 68,65 50,46.5 32,65" fill="#0369a1" />
-          <polygon points="22,46.5 32,28 50,46.5 32,65" fill="#7dd3fc" />
+        <g opacity="0.26" clipPath={`url(#clipFace_${uid})`}>
+          <polygon points="50,12 80,46.5 50,81 20,46.5" fill="#ffffff" />
+          <polygon points="50,12 69,28 50,46.5 31,28" fill="#bae6fd" />
+          <polygon points="50,81 69,65 50,46.5 31,65" fill="#0369a1" />
         </g>
       )}
 
-      {/* Top Tier Crest Icon */}
-      {variant === 'gold' && (
-        <g>
-          <path
-            d="M38 32.5 L40.5 21.5 L50 27.5 L59.5 21.5 L62 32.5 Z"
-            fill={p.gemFill}
-            stroke={p.textStroke}
-            strokeWidth="1.4"
-            strokeLinejoin="round"
-          />
-          <circle cx="40.5" cy="21" r="1.7" fill={p.bevelLight} stroke={p.textStroke} strokeWidth="0.8" />
-          <circle cx="50" cy="26.2" r="2" fill={p.gemAccent} stroke={p.textStroke} strokeWidth="0.8" />
-          <circle cx="59.5" cy="21" r="1.7" fill={p.bevelLight} stroke={p.textStroke} strokeWidth="0.8" />
-        </g>
-      )}
-      {variant === 'silver' && (
-        <g>
-          <path
-            d="M50 19.5 L52.8 25.8 L59.6 26.2 L54.3 30.5 L56 37 L50 33.4 L44 37 L45.7 30.5 L40.4 26.2 L47.2 25.8 Z"
-            fill={p.gemFill}
-            stroke={p.textStroke}
-            strokeWidth="1.3"
-            strokeLinejoin="round"
-          />
-          <circle cx="50" cy="29" r="2.2" fill={p.gemAccent} />
-        </g>
-      )}
-      {variant === 'diamond' && (
-        <g>
-          <polygon
-            points="41.5,22 58.5,22 64,28.5 50,38 36,28.5"
-            fill={p.gemFill}
-            stroke={p.textStroke}
-            strokeWidth="1.3"
-            strokeLinejoin="round"
-          />
-          <polyline points="36,28.5 64,28.5" stroke={p.bevelDark} strokeWidth="1.1" />
-          <polyline
-            points="43.5,22 45.5,28.5 50,38 54.5,28.5 56.5,22"
-            fill="none"
-            stroke={p.bevelDark}
-            strokeWidth="1"
-          />
-        </g>
-      )}
-      {variant === 'family' && (
-        <g>
-          {/* Imperial Family Castle Shield Crest */}
-          <path
-            d="M39 22 H43 V25 H47.5 V20.5 H52.5 V25 H57 V22 H61 V33.5 C61 36 55.5 38.5 50 39.5 C44.5 38.5 39 36 39 33.5 Z"
-            fill={p.gemFill}
-            stroke={p.textStroke}
-            strokeWidth="1.3"
-            strokeLinejoin="round"
-          />
-          <circle cx="50" cy="30.5" r="2.4" fill={p.bevelDark} />
-        </g>
-      )}
+      {/* OFFICIAL IOIS BRAND LOGO CREST STAMPED ON EVERY COIN */}
+      <g transform="translate(50 44) scale(0.92) translate(-50 -50)">
+        <IoisMintCrestMark
+          idPrefix={`c_${uid}`}
+          metalLight={p.metalLight}
+          metalMid={p.metalMid}
+          strokeDark={p.edgeStroke}
+          gemHighlight={p.gemHighlight}
+          gemCore={p.gemCore}
+          gemDeep={p.gemDeep}
+          dishFill={p.shieldDish}
+        />
+      </g>
 
-      {/* 3D Embossed Drop-Shadow under "IOIS" */}
+      {/* Micro-engraved Tier Stamp neatly beneath shield point */}
       <text
         x="50"
-        y="57.4"
-        textAnchor="middle"
-        fill={p.textShadow}
-        fillOpacity="0.7"
-        fontSize="19.8"
-        fontWeight="900"
-        letterSpacing="1.2"
-        fontFamily="system-ui, -apple-system, sans-serif"
-      >
-        IOIS
-      </text>
-
-      {/* Embossed Center "IOIS" Brand Typography */}
-      <text
-        x="50"
-        y="55.6"
+        y="76.5"
         textAnchor="middle"
         fill={p.textFill}
-        stroke={p.textStroke}
-        strokeWidth="2.4"
+        stroke={p.edgeStroke}
+        strokeWidth="1.6"
         paintOrder="stroke"
-        fontSize="19.8"
+        fontSize="6.8"
         fontWeight="900"
-        letterSpacing="1.2"
+        letterSpacing="1.15"
         fontFamily="system-ui, -apple-system, sans-serif"
       >
-        IOIS
-      </text>
-
-      {/* Bottom Sub-label */}
-      <text
-        x="50"
-        y="69.8"
-        textAnchor="middle"
-        fill={p.textFill}
-        stroke={p.textStroke}
-        strokeWidth="1.4"
-        paintOrder="stroke"
-        fontSize="8.2"
-        fontWeight="900"
-        letterSpacing="1.1"
-        fontFamily="system-ui, -apple-system, sans-serif"
-      >
-        {variant === 'gold'
-          ? 'GOLD'
-          : variant === 'silver'
-          ? 'SILVER'
-          : variant === 'diamond'
-          ? 'DIAMOND'
-          : 'FAMILY'}
+        {p.tierLabel}
       </text>
 
       {/* Top-Left Specular Glass/Metal Sheen Overlay */}
       <g clipPath={`url(#clipFace_${uid})`}>
         <ellipse
           cx="34"
-          cy="28"
+          cy="26"
           rx="27"
-          ry="15"
-          transform="rotate(-24 34 28)"
+          ry="13.5"
+          transform="rotate(-24 34 26)"
           fill={`url(#sheen_${uid})`}
         />
-        <path d="M15 62 L66 11 L74 16 L22 68 Z" fill="#ffffff" fillOpacity="0.18" />
+        <path d="M16 62 L66 11 L73 16 L22 68 Z" fill="#ffffff" fillOpacity="0.16" />
       </g>
 
       {/* Crisp Corner Gleam Sparkle */}
@@ -391,12 +247,15 @@ export const IoisCoin3D: React.FC<IoisCoin3DProps> = ({
         d="M78 18 L79.8 22.8 L84.8 24.5 L79.8 26.2 L78 31 L76.2 26.2 L71.2 24.5 L76.2 22.8 Z"
         fill="#ffffff"
         opacity="0.96"
+        className="iois-svg-live-twinkle"
       />
       {(variant === 'diamond' || variant === 'family') && (
         <path
-          d="M21 66 L22.2 69.2 L25.5 70.4 L22.2 71.6 L21 74.8 L19.8 71.6 L16.5 70.4 L19.8 69.2 Z"
+          d="M20 65 L21.2 68.2 L24.5 69.4 L21.2 70.6 L20 73.8 L18.8 70.6 L15.5 69.4 L18.8 68.2 Z"
           fill={variant === 'diamond' ? '#e0f2fe' : '#fef08a'}
           opacity="0.92"
+          className="iois-svg-live-twinkle"
+          style={{ animationDelay: '-1.1s' }}
         />
       )}
     </svg>
@@ -492,16 +351,13 @@ export const IoisCoinStack3D: React.FC<IoisCoinStack3DProps> = ({
         ].map((c, i) => (
           <g key={i}>
             <circle cx={c.cx} cy={c.cy} r="9.5" fill={c.fill} stroke={p.edgeStroke} strokeWidth="1.4" />
-            <text
-              x={c.cx}
-              y={c.cy + 2.5}
-              textAnchor="middle"
-              fill={p.edgeStroke}
-              fontSize="5"
-              fontWeight="900"
-            >
-              IOIS
-            </text>
+            <path
+              d={`M${c.cx} ${c.cy - 5.2} L${c.cx + 4.4} ${c.cy - 2.6} L${c.cx + 4.4} ${c.cy + 1.8} C${c.cx + 4.4} ${c.cy + 3.8} ${c.cx + 2} ${c.cy + 5} ${c.cx} ${c.cy + 5.8} C${c.cx - 2} ${c.cy + 5} ${c.cx - 4.4} ${c.cy + 3.8} ${c.cx - 4.4} ${c.cy + 1.8} L${c.cx - 4.4} ${c.cy - 2.6} Z`}
+              fill={p.shieldDish}
+              stroke={p.edgeStroke}
+              strokeWidth="0.7"
+            />
+            <circle cx={c.cx} cy={c.cy + 0.3} r="1.8" fill={p.gemCore} stroke={p.metalLight} strokeWidth="0.55" />
           </g>
         ))}
 
@@ -514,11 +370,13 @@ export const IoisCoinStack3D: React.FC<IoisCoinStack3DProps> = ({
         <rect x="33" y="52" width="5" height="35" fill={`url(#chestGold_${uid})`} />
         <rect x="62" y="52" width="5" height="35" fill={`url(#chestGold_${uid})`} />
         <rect x="16" y="51" width="68" height="6" rx="2" fill={`url(#chestGold_${uid})`} />
-        <rect x="44" y="55" width="12" height="14" rx="3" fill="#fef08a" stroke="#78350f" strokeWidth="1.8" />
-        <circle cx="50" cy="61" r="2.2" fill="#78350f" />
+        {/* Chest lock stamped with the official sapphire-gem shield emblem */}
+        <rect x="43" y="54" width="14" height="16" rx="3.5" fill="#fef08a" stroke="#78350f" strokeWidth="1.6" />
+        <path d="M50 56.8 L54.6 59 V63 C54.6 65.2 52 66.8 50 67.6 C48 66.8 45.4 65.2 45.4 63 V59 Z" fill="#0f172a" stroke="#b45309" strokeWidth="0.8" />
+        <circle cx="50" cy="62" r="2.1" fill={p.gemCore} stroke="#e0f2fe" strokeWidth="0.6" />
 
-        <path d="M22 22 L24 27 L29 29 L24 31 L22 36 L20 31 L15 29 L20 27 Z" fill="#ffffff" />
-        <path d="M78 16 L80 21 L85 23 L80 25 L78 30 L76 25 L71 23 L76 21 Z" fill="#fef08a" />
+        <path d="M22 22 L24 27 L29 29 L24 31 L22 36 L20 31 L15 29 L20 27 Z" fill="#ffffff" className="iois-svg-live-twinkle" />
+        <path d="M78 16 L80 21 L85 23 L80 25 L78 30 L76 25 L71 23 L76 21 Z" fill="#fef08a" className="iois-svg-live-twinkle" style={{ animationDelay: '-1s' }} />
       </svg>
     );
   }

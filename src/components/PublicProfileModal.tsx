@@ -16,9 +16,11 @@ import { X, Eye, Download } from 'lucide-react';
 
 import { GamerShowcaseProfile } from './GamerShowcaseProfile';
 import { GamerEditProfileModal, EditProfileSubView } from './play/GamerEditProfileModal';
+import { AvatarFramePreviewModal } from './play/AvatarFramePreviewModal';
 import { EcosystemModalsHost, EcosystemModalKind } from './play/EcosystemModalsHost';
 import { EcosystemBootstrapResponse, fetchEcosystemBootstrap } from '../services/ecosystemClient';
 import { GamerProgressClient, LeaderboardEntryClient, RelationshipTag } from '../types/playHub';
+import { emitLiveToast } from '../utils/celebrationBus';
 
 const FALLBACK_AVATAR = DEFAULT_AVATAR_SVG;
 
@@ -29,6 +31,7 @@ interface PublicProfileModalProps {
   onClose: () => void;
   onStartChat?: (targetUser: UserProfile) => void;
   onOpenGamingClub?: () => void;
+  onUserUpdated?: (updatedUser: UserProfile) => void;
 }
 
 export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
@@ -38,6 +41,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   onClose,
   onStartChat,
   onOpenGamingClub,
+  onUserUpdated,
 }) => {
   const [targetUser, setTargetUser] = useState<UserProfile | null>(null);
   const [viewsCount, setViewsCount] = useState<number>(0);
@@ -46,12 +50,16 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
   const [actionBusy, setActionBusy] = useState(false);
   const [isPhotoLightboxOpen, setIsPhotoLightboxOpen] = useState(false);
+  const [isFramePreviewOpen, setIsFramePreviewOpen] = useState(false);
   const [isVisitorsPopupOpen, setIsVisitorsPopupOpen] = useState(false);
   const [imgSrc, setImgSrc] = useState<string>(FALLBACK_AVATAR);
   const [moments, setMoments] = useState<MomentPostItem[]>([]);
   const [liveGamerStats, setLiveGamerStats] = useState<Partial<GamerProgressClient> | null>(null);
   const [giftSummary, setGiftSummary] = useState<
     Array<{ giftId: string; giftLabel: string; giftIcon: string; count: number }>
+  >([]);
+  const [topGiftSenders, setTopGiftSenders] = useState<
+    Array<{ userId: string; fullName: string; photoUrl?: string; totalCoins: number; giftCount: number; isSelf?: boolean }>
   >([]);
   const [editModalState, setEditModalState] = useState<{
     isOpen: boolean;
@@ -61,6 +69,8 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   const [ecoModal, setEcoModal] = useState<EcosystemModalKind>(null);
   const [ecoBootstrap, setEcoBootstrap] = useState<EcosystemBootstrapResponse | null>(null);
   const [ecoLeaderboard, setEcoLeaderboard] = useState<LeaderboardEntryClient[]>([]);
+  const ecoFullLoadedRef = React.useRef(false);
+  const ecoFullLoadingRef = React.useRef(false);
 
   useEffect(() => {
     if (!isOpen || !targetUserOrHandle) return;
@@ -119,7 +129,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             headers: { ...getAuthHeaders(false) },
             credentials: 'include',
           }).then((r) => r.json()).catch(() => null),
-          fetchEcosystemBootstrap(currentUser?.userId || targetId).catch(() => null),
+          fetchEcosystemBootstrap(currentUser?.userId || targetId, { lite: true }).catch(() => null),
           fetch('/api/gaming/rankings?category=popularity&limit=20')
             .then((r) => r.json())
             .catch(() => null),
@@ -139,9 +149,16 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           if (Array.isArray(playerCard.giftsSummary)) {
             setGiftSummary(playerCard.giftsSummary);
           }
+          if (Array.isArray(playerCard.topGiftSenders)) {
+            setTopGiftSenders(playerCard.topGiftSenders);
+          }
         }
         if (active && ecoRes?.success) {
-          setEcoBootstrap(ecoRes);
+          setEcoBootstrap((prev) =>
+            prev && ecoFullLoadedRef.current
+              ? { ...prev, playerStats: ecoRes.playerStats || prev.playerStats }
+              : ecoRes
+          );
         }
         if (active && rankRes?.success && Array.isArray(rankRes.rankings)) {
           setEcoLeaderboard(rankRes.rankings);
@@ -175,6 +192,28 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   }, [isOpen, targetUserOrHandle, currentUser?.userId]);
 
   useEffect(() => {
+    if (!isOpen || !ecoModal || ecoFullLoadedRef.current || ecoFullLoadingRef.current) return;
+    const ecoUid = currentUser?.userId || targetUser?.userId;
+    if (!ecoUid) return;
+    let active = true;
+    ecoFullLoadingRef.current = true;
+    fetchEcosystemBootstrap(ecoUid)
+      .then((fullRes) => {
+        if (active && fullRes?.success) {
+          ecoFullLoadedRef.current = true;
+          setEcoBootstrap(fullRes);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        ecoFullLoadingRef.current = false;
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, ecoModal, currentUser?.userId, targetUser?.userId]);
+
+  useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -186,7 +225,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   if (!isOpen || !targetUser) return null;
 
   const isOwnProfile = currentUser?.userId?.toUpperCase() === targetUser.userId.toUpperCase();
-  const frame = getProfileFrameById(targetUser.profileFrameId);
+  const frame = getProfileFrameById(targetUser.profileFrameId || 'quantum-16d-hypercube');
   const likedByMe = currentUser ? likes.includes(currentUser.userId.toUpperCase()) : false;
 
   // Friendship status between currentUser and targetUser
@@ -240,10 +279,79 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       body: JSON.stringify({ userId: currentUser.userId, targetUserId: targetUid, tag }),
     });
     const data = await res.json();
-    if (data?.success && data.targetProgress) {
-      setLiveGamerStats(data.targetProgress);
+    if (data?.success) {
+      if (isOwnProfile && data.progress) {
+        setLiveGamerStats(data.progress);
+        onUserUpdated?.({
+          ...currentUser,
+          gamerStats: { ...(currentUser.gamerStats || {}), ...data.progress },
+        });
+      } else if (!isOwnProfile && data.targetProgress) {
+        setLiveGamerStats(data.targetProgress);
+      }
     }
   };
+
+  const handleInviteBff = async (targetUid: string, tag: RelationshipTag) => {
+    if (!currentUser?.userId) return;
+    const res = await fetch('/api/gaming/bff/invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+      credentials: 'include',
+      body: JSON.stringify({ userId: currentUser.userId, targetUserId: targetUid, tag }),
+    });
+    const data = await res.json();
+    if (data?.success) {
+      if (isOwnProfile && data.progress) {
+        setLiveGamerStats(data.progress);
+        onUserUpdated?.({
+          ...currentUser,
+          gamerStats: { ...(currentUser.gamerStats || {}), ...data.progress },
+        });
+      } else if (!isOwnProfile && data.targetProgress) {
+        setLiveGamerStats(data.targetProgress);
+      }
+      emitLiveToast({
+        kind: 'bff',
+        title: `BFF Invite Sent (${tag})`,
+        message: `Waiting for acceptance to unlock your slot.`,
+      });
+    }
+  };
+
+  const handleRespondBffInvite = async (inviteId: string, action: 'accept' | 'reject' | 'cancel') => {
+    if (!currentUser?.userId) return;
+    const res = await fetch('/api/gaming/bff/respond', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+      credentials: 'include',
+      body: JSON.stringify({ userId: currentUser.userId, inviteId, action }),
+    });
+    const data = await res.json();
+    if (data?.success && data.progress) {
+      setLiveGamerStats(data.progress);
+      if (isOwnProfile) {
+        onUserUpdated?.({
+          ...currentUser,
+          gamerStats: { ...(currentUser.gamerStats || {}), ...data.progress },
+        });
+      }
+      if (action === 'accept') {
+        emitLiveToast({
+          kind: 'bff',
+          title: 'BFF Bond Confirmed!',
+          message: '+25 XP & +10 Charm points earned.',
+        });
+      }
+    }
+  };
+
+  const availablePeers = ecoLeaderboard.map((p) => ({
+    userId: p.userId,
+    fullName: p.fullName,
+    photoUrl: p.photoUrl,
+    level: p.level,
+  }));
 
   const handleAssignGuard = async (guardUid: string | null) => {
     if (!currentUser?.userId) return;
@@ -269,27 +377,36 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[1060] bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[1060] bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden overscroll-contain"
       role="dialog"
       aria-modal="true"
+      onClick={onClose}
     >
-      <div className="w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[93dvh] overflow-y-auto custom-scrollbar flex flex-col">
+      <div
+        className="relative w-full sm:max-w-[430px] h-[100dvh] sm:h-[88dvh] sm:max-h-[820px] rounded-none sm:rounded-[28px] bg-white shadow-2xl overflow-hidden flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
         <GamerShowcaseProfile
           user={targetUser}
           gamerStats={liveGamerStats}
           moments={moments}
           giftSummary={giftSummary}
+          topGiftSenders={topGiftSenders}
+          availablePeers={availablePeers}
           profileViews={viewsCount}
           profileLikes={likes.length}
           likedByMe={likedByMe}
           isPeerOnline={isPeerOnline}
           isOwnProfile={isOwnProfile}
+          currentUserId={currentUser?.userId}
           friendshipState={friendshipState}
           actionBusy={actionBusy}
           onBack={onClose}
           onShareProfile={handleCopyProfileLink}
           onOpenPhotoLightbox={() => setIsPhotoLightboxOpen(true)}
+          onOpenFrameStudio={() => setIsFramePreviewOpen(true)}
           onOpenQrCard={() => setEditModalState({ isOpen: true, subView: 'qr_card' })}
+          onOpenVisitors={isOwnProfile ? () => setIsVisitorsPopupOpen(true) : undefined}
           onEditProfile={
             isOwnProfile ? () => setEditModalState({ isOpen: true, subView: 'menu' }) : undefined
           }
@@ -298,7 +415,9 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           }
           onToggleLike={currentUser ? handleLike : undefined}
           onFriendAction={currentUser && !isOwnProfile ? (act) => handleFriend(act) : undefined}
-          onSetRelationship={currentUser && !isOwnProfile ? handleSetRelationship : undefined}
+          onSetRelationship={currentUser ? handleSetRelationship : undefined}
+          onInviteBff={currentUser ? handleInviteBff : undefined}
+          onRespondBffInvite={currentUser && isOwnProfile ? handleRespondBffInvite : undefined}
           onAssignGuard={currentUser && !isOwnProfile ? handleAssignGuard : undefined}
           onSendGift={() => {
             if (currentUser) setEcoModal('gift_send');
@@ -331,9 +450,28 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             onUpdated={(updatedUser, updatedProgress) => {
               setTargetUser(updatedUser);
               if (updatedProgress) setLiveGamerStats(updatedProgress);
+              onUserUpdated?.(updatedUser);
             }}
           />
         )}
+
+        <AvatarFramePreviewModal
+          isOpen={isFramePreviewOpen}
+          onClose={() => setIsFramePreviewOpen(false)}
+          previewUser={targetUser}
+          currentUser={currentUser}
+          initialFilter="4d16d"
+          onEquipFrame={(frameId, updatedUser) => {
+            if (isOwnProfile) {
+              setTargetUser((prev) =>
+                prev ? { ...(updatedUser || prev), profileFrameId: frameId } : prev
+              );
+            }
+            if (updatedUser) {
+              onUserUpdated?.(updatedUser);
+            }
+          }}
+        />
 
         <EcosystemModalsHost
           activeModal={ecoModal}
@@ -345,33 +483,19 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           onUpdateEcoBootstrap={setEcoBootstrap}
           onStatsUpdated={(nextProg) => {
             setEcoBootstrap((prev) => (prev ? { ...prev, playerStats: nextProg } : prev));
-            if (isOwnProfile) setLiveGamerStats(nextProg);
+            if (isOwnProfile) {
+              setLiveGamerStats(nextProg);
+              if (currentUser) {
+                onUserUpdated?.({
+                  ...currentUser,
+                  gamerStats: { ...(currentUser.gamerStats || {}), ...nextProg },
+                });
+              }
+            }
           }}
           targetUserId={targetUser.userId}
           targetName={targetUser.fullName}
         />
-
-        {isOwnProfile && (
-          <div className="bg-slate-900 border-t border-slate-800 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-white">
-            <div className="min-w-0">
-              <div className="text-xs font-black text-cyan-300 flex items-center gap-1.5">
-                <Eye className="w-3.5 h-3.5 shrink-0" />
-                <span>प्रोफाइल विज़िटर्स ({viewsCount})</span>
-              </div>
-              <p className="text-[10.5px] text-slate-400 truncate">
-                स्पॉन्सर लिंक: <span className="text-cyan-300 select-all">{getShortSponsorUrl(targetUser)}</span>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsVisitorsPopupOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>विज़िटर्स देखें ({recentVisitors.length})</span>
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Complete Full-Size Profile Photo Viewer Lightbox Popup */}
@@ -416,9 +540,19 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
               <div className="px-4 py-3 border-t border-slate-800 bg-slate-900 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-300 truncate">
-                  फ्रेम: <strong className="text-amber-300">{frame.nameHi}</strong>
+                  फ्रेम: <strong className="text-amber-300">{frame.nameHi}</strong> ({frame.dimension})
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPhotoLightboxOpen(false);
+                      setIsFramePreviewOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/35 border border-fuchsia-400/50 text-fuchsia-200 font-black text-xs cursor-pointer"
+                  >
+                    Preview 4D/16D
+                  </button>
                   <a
                     href={imgSrc}
                     download={`${targetUser.userId}-photo.png`}
@@ -463,12 +597,13 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsVisitorsPopupOpen(false)}
-                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-red-600 text-white flex items-center justify-center cursor-pointer"
+                  aria-label="Close visitors"
+                  className="w-9 h-9 rounded-full bg-slate-800 hover:bg-red-600 text-white flex items-center justify-center cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="p-4 overflow-y-auto space-y-2 custom-scrollbar">
+              <div className="p-4 pb-[max(16px,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain space-y-2 custom-scrollbar">
                 {recentVisitors.length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-6">
                     अभी कोई नया विज़िटर दर्ज नहीं है। अपना @username या प्रोफाइल लिंक शेयर करें!

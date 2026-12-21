@@ -28,7 +28,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.838Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -40,7 +40,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10AK01": {
     "userId": "IOIS10AK01",
@@ -71,7 +74,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.859Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -83,7 +86,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10KK03": {
     "userId": "IOIS10KK03",
@@ -114,7 +120,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.859Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -126,7 +132,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10NK05": {
     "userId": "IOIS10NK05",
@@ -157,7 +166,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.859Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -169,7 +178,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10OO02": {
     "userId": "IOIS10OO02",
@@ -200,7 +212,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.860Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -212,7 +224,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10RK04": {
     "userId": "IOIS10RK04",
@@ -243,7 +258,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.860Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -255,7 +270,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS199UH01": {
     "userId": "IOIS199UH01",
@@ -286,7 +304,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.860Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -298,7 +316,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS299AK01": {
     "userId": "IOIS299AK01",
@@ -329,7 +350,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.860Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -341,7 +362,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS499DK02": {
     "userId": "IOIS499DK02",
@@ -372,7 +396,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.860Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -384,7 +408,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS499DR01": {
     "userId": "IOIS499DR01",
@@ -415,7 +442,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.860Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -427,7 +454,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS49HO02": {
     "userId": "IOIS49HO02",
@@ -458,7 +488,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.860Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -470,7 +500,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS999DK04": {
     "userId": "IOIS999DK04",
@@ -501,7 +534,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.861Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -513,7 +546,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS999DK05": {
     "userId": "IOIS999DK05",
@@ -550,7 +586,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-16T09:20:02.274Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -591,7 +627,10 @@
     "charms": 25,
     "claimedEvents": [
       "adventure_7day"
-    ]
+    ],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS999RR02": {
     "userId": "IOIS999RR02",
@@ -622,7 +661,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.861Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -634,7 +673,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS999SK03": {
     "userId": "IOIS999SK03",
@@ -665,7 +707,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.861Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -677,7 +719,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS99AK01": {
     "userId": "IOIS99AK01",
@@ -708,7 +753,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.861Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -720,7 +765,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10MK01": {
     "userId": "IOIS10MK01",
@@ -751,7 +799,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.861Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -763,7 +811,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS999VK05": {
     "userId": "IOIS999VK05",
@@ -794,7 +845,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.862Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -806,7 +857,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS199RN01": {
     "userId": "IOIS199RN01",
@@ -837,7 +891,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:47:25.862Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -849,7 +903,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00RA01": {
     "userId": "IOIS00RA01",
@@ -880,7 +937,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-05T09:54:59.961Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -892,7 +949,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS999VK01": {
     "userId": "IOIS999VK01",
@@ -1077,7 +1137,7 @@
     ],
     "updatedAt": "2026-12-07T10:50:58.151Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1089,7 +1149,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TA02": {
     "userId": "IOIS00TA02",
@@ -1138,7 +1201,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T09:57:37.439Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1154,7 +1217,10 @@
     "gender": "female",
     "ageGroup": "19 yrs",
     "voicePreset": "Zephyr",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TG03": {
     "userId": "IOIS00TG03",
@@ -1211,7 +1277,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:14:18.769Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1227,7 +1293,10 @@
     "gender": "female",
     "ageGroup": "18 yrs",
     "voicePreset": "Kore",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10AG08": {
     "userId": "IOIS10AG08",
@@ -1285,7 +1354,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:26:11.180Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1301,7 +1370,10 @@
     "gender": "female",
     "ageGroup": "18 yrs",
     "voicePreset": "Kore",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10KG09": {
     "userId": "IOIS10KG09",
@@ -1357,7 +1429,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:26:11.432Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1373,7 +1445,10 @@
     "gender": "female",
     "ageGroup": "19 yrs",
     "voicePreset": "Zephyr",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10RG10": {
     "userId": "IOIS10RG10",
@@ -1431,7 +1506,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:27:27.879Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1447,7 +1522,10 @@
     "gender": "female",
     "ageGroup": "20 yrs",
     "voicePreset": "Kore",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10VG11": {
     "userId": "IOIS10VG11",
@@ -1503,7 +1581,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:27:27.957Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1519,7 +1597,10 @@
     "gender": "female",
     "ageGroup": "17 yrs",
     "voicePreset": "Zephyr",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10RG12": {
     "userId": "IOIS10RG12",
@@ -1575,7 +1656,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:28:21.159Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1591,7 +1672,10 @@
     "gender": "female",
     "ageGroup": "21 yrs",
     "voicePreset": "Kore",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10VG13": {
     "userId": "IOIS10VG13",
@@ -1647,7 +1731,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:28:22.339Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1663,7 +1747,10 @@
     "gender": "female",
     "ageGroup": "18 yrs",
     "voicePreset": "Zephyr",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10RG14": {
     "userId": "IOIS10RG14",
@@ -1721,7 +1808,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:31:06.535Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1737,7 +1824,10 @@
     "gender": "female",
     "ageGroup": "19 yrs",
     "voicePreset": "Kore",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10VG15": {
     "userId": "IOIS10VG15",
@@ -1795,7 +1885,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-07T10:31:06.602Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1811,7 +1901,10 @@
     "gender": "female",
     "ageGroup": "20 yrs",
     "voicePreset": "Zephyr",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TA04": {
     "userId": "IOIS00TA04",
@@ -1868,7 +1961,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-08T10:09:04.395Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1884,7 +1977,10 @@
     "gender": "female",
     "ageGroup": "20 yrs",
     "voicePreset": "Zephyr",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TA05": {
     "userId": "IOIS00TA05",
@@ -1940,7 +2036,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-08T10:09:51.304Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -1956,7 +2052,10 @@
     "gender": "female",
     "ageGroup": "19 yrs",
     "voicePreset": "Kore",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TA06": {
     "userId": "IOIS00TA06",
@@ -2013,7 +2112,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-08T10:11:12.831Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2029,7 +2128,10 @@
     "gender": "female",
     "ageGroup": "21 yrs",
     "voicePreset": "Zephyr",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TA07": {
     "userId": "IOIS00TA07",
@@ -2084,7 +2186,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-08T10:12:35.797Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2100,7 +2202,10 @@
     "gender": "female",
     "ageGroup": "18 yrs",
     "voicePreset": "Kore",
-    "isCompanion": true
+    "isCompanion": true,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS88AN01": {
     "userId": "IOIS88AN01",
@@ -2175,7 +2280,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-15T09:04:01.357Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2184,7 +2289,10 @@
       "claimedMilestones": []
     },
     "claimedTasks": [],
-    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fdf2f8%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23f9a8d4%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ec4899%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M74%20148%20C68%2060%2C%20252%2060%2C%20246%20148%20L258%20292%20C230%20308%2C%2090%20308%2C%2062%20292%20Z%22%20fill%3D%22%231e1b2e%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23f7caa8%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23f7caa8%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cg%20fill%3D%22%23fbbf24%22%20stroke%3D%22%23b45309%22%20stroke-width%3D%221.5%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%2296%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M89%20180%20L103%20180%20L99%20170%20L93%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22224%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M217%20180%20L231%20180%20L227%20170%20L221%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23f7caa8%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%231e1b2e%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%231e1b2e%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%231e1b2e%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%231e1b2e%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M88%20142%20C88%2062%2C%20232%2062%2C%20232%20142%20C214%20102%2C%20184%2090%2C%20152%20106%20C126%2094%2C%20102%20104%2C%2088%20142%20Z%22%20fill%3D%22%231e1b2e%22%20%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M122%2076%20L132%2046%20L160%2066%20L188%2046%20L198%2076%20Z%22%20fill%3D%22%23fbbf24%22%20stroke%3D%22%23b45309%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%2264%22%20r%3D%224%22%20fill%3D%22%23e11d48%22%2F%3E%0A%20%20%3C%2Fsvg%3E"
+    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fdf2f8%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23f9a8d4%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ec4899%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M74%20148%20C68%2060%2C%20252%2060%2C%20246%20148%20L258%20292%20C230%20308%2C%2090%20308%2C%2062%20292%20Z%22%20fill%3D%22%231e1b2e%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23f7caa8%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23f7caa8%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cg%20fill%3D%22%23fbbf24%22%20stroke%3D%22%23b45309%22%20stroke-width%3D%221.5%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%2296%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M89%20180%20L103%20180%20L99%20170%20L93%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22224%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M217%20180%20L231%20180%20L227%20170%20L221%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23f7caa8%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%231e1b2e%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%231e1b2e%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%231e1b2e%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%231e1b2e%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M88%20142%20C88%2062%2C%20232%2062%2C%20232%20142%20C214%20102%2C%20184%2090%2C%20152%20106%20C126%2094%2C%20102%20104%2C%2088%20142%20Z%22%20fill%3D%22%231e1b2e%22%20%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M122%2076%20L132%2046%20L160%2066%20L188%2046%20L198%2076%20Z%22%20fill%3D%22%23fbbf24%22%20stroke%3D%22%23b45309%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%2264%22%20r%3D%224%22%20fill%3D%22%23e11d48%22%2F%3E%0A%20%20%3C%2Fsvg%3E",
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS88RY02": {
     "userId": "IOIS88RY02",
@@ -2234,7 +2342,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-12T03:44:09.287Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2243,7 +2351,10 @@
       "claimedMilestones": []
     },
     "claimedTasks": [],
-    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f5f3ff%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23c4b5fd%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%238b5cf6%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M74%20148%20C68%2060%2C%20252%2060%2C%20246%20148%20L258%20292%20C230%20308%2C%2090%20308%2C%2062%20292%20Z%22%20fill%3D%22%232e1065%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23f3c19d%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23f3c19d%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23f3c19d%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%232e1065%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%232e1065%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%232e1065%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%232e1065%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M90%20138%20C90%2066%2C%20230%2066%2C%20230%20138%20C212%2096%2C%20174%2088%2C%20160%20104%20C146%2088%2C%20108%2096%2C%2090%20138%20Z%22%20fill%3D%22%232e1065%22%20%2F%3E%0A%20%20%20%20%3Cg%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M82%20146%20C82%2056%2C%20238%2056%2C%20238%20146%22%20fill%3D%22none%22%20stroke%3D%22%231e293b%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Crect%20x%3D%2268%22%20y%3D%22128%22%20width%3D%2220%22%20height%3D%2244%22%20rx%3D%2210%22%20fill%3D%22%23f43f5e%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Crect%20x%3D%22232%22%20y%3D%22128%22%20width%3D%2220%22%20height%3D%2244%22%20rx%3D%2210%22%20fill%3D%22%23f43f5e%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%3C%2Fsvg%3E"
+    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f5f3ff%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23c4b5fd%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%238b5cf6%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M74%20148%20C68%2060%2C%20252%2060%2C%20246%20148%20L258%20292%20C230%20308%2C%2090%20308%2C%2062%20292%20Z%22%20fill%3D%22%232e1065%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23f3c19d%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23f3c19d%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23f3c19d%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%232e1065%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%232e1065%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%232e1065%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%232e1065%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M90%20138%20C90%2066%2C%20230%2066%2C%20230%20138%20C212%2096%2C%20174%2088%2C%20160%20104%20C146%2088%2C%20108%2096%2C%2090%20138%20Z%22%20fill%3D%22%232e1065%22%20%2F%3E%0A%20%20%20%20%3Cg%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M82%20146%20C82%2056%2C%20238%2056%2C%20238%20146%22%20fill%3D%22none%22%20stroke%3D%22%231e293b%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Crect%20x%3D%2268%22%20y%3D%22128%22%20width%3D%2220%22%20height%3D%2244%22%20rx%3D%2210%22%20fill%3D%22%23f43f5e%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Crect%20x%3D%22232%22%20y%3D%22128%22%20width%3D%2220%22%20height%3D%2244%22%20rx%3D%2210%22%20fill%3D%22%23f43f5e%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%3C%2Fsvg%3E",
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS88KV03": {
     "userId": "IOIS88KV03",
@@ -2293,7 +2404,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-12T03:44:09.287Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2302,7 +2413,10 @@
       "claimedMilestones": []
     },
     "claimedTasks": [],
-    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ecfeff%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23a5f3fc%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2306b6d4%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M74%20148%20C68%2060%2C%20252%2060%2C%20246%20148%20L258%20292%20C230%20308%2C%2090%20308%2C%2062%20292%20Z%22%20fill%3D%22%230f172a%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23e8b38e%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23e8b38e%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23e8b38e%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M88%20142%20C88%2062%2C%20232%2062%2C%20232%20142%20C214%20102%2C%20184%2090%2C%20152%20106%20C126%2094%2C%20102%20104%2C%2088%20142%20Z%22%20fill%3D%22%230f172a%22%20%2F%3E%0A%20%20%20%20%3Cg%20stroke%3D%22%231e293b%22%20stroke-width%3D%223.5%22%20fill%3D%22rgba(255%2C255%2C255%2C0.18)%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Crect%20x%3D%22110%22%20y%3D%22126%22%20width%3D%2238%22%20height%3D%2226%22%20rx%3D%229%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Crect%20x%3D%22172%22%20y%3D%22126%22%20width%3D%2238%22%20height%3D%2226%22%20rx%3D%229%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cline%20x1%3D%22148%22%20y1%3D%22138%22%20x2%3D%22172%22%20y2%3D%22138%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%3C%2Fsvg%3E"
+    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ecfeff%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23a5f3fc%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2306b6d4%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M74%20148%20C68%2060%2C%20252%2060%2C%20246%20148%20L258%20292%20C230%20308%2C%2090%20308%2C%2062%20292%20Z%22%20fill%3D%22%230f172a%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23e8b38e%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23e8b38e%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23e8b38e%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M88%20142%20C88%2062%2C%20232%2062%2C%20232%20142%20C214%20102%2C%20184%2090%2C%20152%20106%20C126%2094%2C%20102%20104%2C%2088%20142%20Z%22%20fill%3D%22%230f172a%22%20%2F%3E%0A%20%20%20%20%3Cg%20stroke%3D%22%231e293b%22%20stroke-width%3D%223.5%22%20fill%3D%22rgba(255%2C255%2C255%2C0.18)%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Crect%20x%3D%22110%22%20y%3D%22126%22%20width%3D%2238%22%20height%3D%2226%22%20rx%3D%229%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Crect%20x%3D%22172%22%20y%3D%22126%22%20width%3D%2238%22%20height%3D%2226%22%20rx%3D%229%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cline%20x1%3D%22148%22%20y1%3D%22138%22%20x2%3D%22172%22%20y2%3D%22138%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%3C%2Fsvg%3E",
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS88TN04": {
     "userId": "IOIS88TN04",
@@ -2351,7 +2465,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-12T03:44:09.287Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2360,7 +2474,10 @@
       "claimedMilestones": []
     },
     "claimedTasks": [],
-    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fff1f2%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23fecdd3%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f43f5e%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22160%22%20cy%3D%22140%22%20rx%3D%2282%22%20ry%3D%2274%22%20fill%3D%22%23451a03%22%20%2F%3E%0A%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%2292%22%20cy%3D%22168%22%20r%3D%2224%22%20fill%3D%22%23451a03%22%20%2F%3E%0A%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22228%22%20cy%3D%22168%22%20r%3D%2224%22%20fill%3D%22%23451a03%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23fae0c8%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23fae0c8%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cg%20fill%3D%22%23fbbf24%22%20stroke%3D%22%23b45309%22%20stroke-width%3D%221.5%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%2296%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M89%20180%20L103%20180%20L99%20170%20L93%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22224%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M217%20180%20L231%20180%20L227%20170%20L221%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23fae0c8%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%23451a03%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%23451a03%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%23451a03%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%23451a03%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M88%20142%20C88%2062%2C%20232%2062%2C%20232%20142%20C214%20102%2C%20184%2090%2C%20152%20106%20C126%2094%2C%20102%20104%2C%2088%20142%20Z%22%20fill%3D%22%23451a03%22%20%2F%3E%0A%20%20%20%20%0A%20%20%3C%2Fsvg%3E"
+    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fff1f2%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23fecdd3%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f43f5e%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22160%22%20cy%3D%22140%22%20rx%3D%2282%22%20ry%3D%2274%22%20fill%3D%22%23451a03%22%20%2F%3E%0A%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%2292%22%20cy%3D%22168%22%20r%3D%2224%22%20fill%3D%22%23451a03%22%20%2F%3E%0A%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22228%22%20cy%3D%22168%22%20r%3D%2224%22%20fill%3D%22%23451a03%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23fae0c8%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23fae0c8%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cg%20fill%3D%22%23fbbf24%22%20stroke%3D%22%23b45309%22%20stroke-width%3D%221.5%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%2296%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M89%20180%20L103%20180%20L99%20170%20L93%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22224%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M217%20180%20L231%20180%20L227%20170%20L221%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23fae0c8%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%23451a03%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%23451a03%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%23451a03%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%23451a03%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M88%20142%20C88%2062%2C%20232%2062%2C%20232%20142%20C214%20102%2C%20184%2090%2C%20152%20106%20C126%2094%2C%20102%20104%2C%2088%20142%20Z%22%20fill%3D%22%23451a03%22%20%2F%3E%0A%20%20%20%20%0A%20%20%3C%2Fsvg%3E",
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS88MR05": {
     "userId": "IOIS88MR05",
@@ -2409,7 +2526,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-12T03:44:09.288Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2418,7 +2535,10 @@
       "claimedMilestones": []
     },
     "claimedTasks": [],
-    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fffbeb%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23fde68a%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f59e0b%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%2254%22%20r%3D%2234%22%20fill%3D%22%231f2937%22%20%2F%3E%0A%20%20%20%20%20%20%20%20%20%3Cellipse%20cx%3D%22160%22%20cy%3D%22132%22%20rx%3D%2270%22%20ry%3D%2268%22%20fill%3D%22%231f2937%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23f2c39f%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23f2c39f%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cg%20fill%3D%22%23fbbf24%22%20stroke%3D%22%23b45309%22%20stroke-width%3D%221.5%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%2296%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M89%20180%20L103%20180%20L99%20170%20L93%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22224%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M217%20180%20L231%20180%20L227%20170%20L221%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23f2c39f%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%231f2937%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%231f2937%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%231f2937%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%231f2937%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M88%20142%20C88%2062%2C%20232%2062%2C%20232%20142%20C214%20102%2C%20184%2090%2C%20152%20106%20C126%2094%2C%20102%20104%2C%2088%20142%20Z%22%20fill%3D%22%231f2937%22%20%2F%3E%0A%20%20%20%20%0A%20%20%3C%2Fsvg%3E"
+    "photoUrl": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20340%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22pbg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fffbeb%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23fde68a%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2250%25%22%20cy%3D%2238%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.55%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22topgrad%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f59e0b%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e1b4b%22%20stop-opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22320%22%20height%3D%22340%22%20fill%3D%22url(%23pbg)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22130%22%20r%3D%22135%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2254%22%20cy%3D%2264%22%20r%3D%2218%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.22%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22268%22%20cy%3D%2286%22%20r%3D%2226%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22250%22%20cy%3D%22240%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.12%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%2254%22%20r%3D%2234%22%20fill%3D%22%231f2937%22%20%2F%3E%0A%20%20%20%20%20%20%20%20%20%3Cellipse%20cx%3D%22160%22%20cy%3D%22132%22%20rx%3D%2270%22%20ry%3D%2268%22%20fill%3D%22%231f2937%22%20%2F%3E%0A%20%20%20%20%3C!--%20Neck%20%26%20Shoulders%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M58%20340%20C66%20254%2C%20112%20232%2C%20160%20232%20C208%20232%2C%20254%20254%2C%20262%20340%20Z%22%20fill%3D%22url(%23topgrad)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M126%20232%20Q160%20270%20194%20232%20Z%22%20fill%3D%22%23f2c39f%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22140%22%20y%3D%22196%22%20width%3D%2240%22%20height%3D%2244%22%20rx%3D%2214%22%20fill%3D%22%23f2c39f%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20202%20Q160%20218%20180%20202%20L180%20216%20Q160%20226%20140%20216%20Z%22%20fill%3D%22%23dfa17b%22%20opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%3C!--%20Delicate%20necklace%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M134%20238%20Q160%20256%20186%20238%22%20fill%3D%22none%22%20stroke%3D%22%23fde68a%22%20stroke-width%3D%222.4%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22249%22%20r%3D%223.5%22%20fill%3D%22%23fbbf24%22%2F%3E%0A%20%20%20%20%3C!--%20Ears%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%2298%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22222%22%20cy%3D%22148%22%20rx%3D%229%22%20ry%3D%2213%22%20fill%3D%22%23dfa17b%22%2F%3E%0A%20%20%20%20%3Cg%20fill%3D%22%23fbbf24%22%20stroke%3D%22%23b45309%22%20stroke-width%3D%221.5%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%2296%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M89%20180%20L103%20180%20L99%20170%20L93%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22224%22%20cy%3D%22166%22%20r%3D%224.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M217%20180%20L231%20180%20L227%20170%20L221%20170%20Z%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3C!--%20Face%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M100%20132%20C100%2084%2C%20220%2084%2C%20220%20132%20C220%20186%2C%20192%20214%2C%20160%20214%20C128%20214%2C%20100%20186%2C%20100%20132%20Z%22%20fill%3D%22%23f2c39f%22%2F%3E%0A%20%20%20%20%3C!--%20Soft%20Blush%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22122%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22198%22%20cy%3D%22160%22%20rx%3D%2213%22%20ry%3D%227%22%20fill%3D%22%23fb7185%22%20opacity%3D%220.32%22%2F%3E%0A%20%20%20%20%3C!--%20Brows%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M116%20125%20Q130%20118%20144%20124%22%20fill%3D%22none%22%20stroke%3D%22%231f2937%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M176%20124%20Q190%20118%20204%20125%22%20fill%3D%22none%22%20stroke%3D%22%231f2937%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3C!--%20Expressive%20Eyes%20%26%20Lashes%20--%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22130%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22131%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22133.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20136%20Q130%20127%20142%20136%22%20fill%3D%22none%22%20stroke%3D%22%231f2937%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cellipse%20cx%3D%22190%22%20cy%3D%22139%22%20rx%3D%2210.5%22%20ry%3D%229%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22189%22%20cy%3D%22139%22%20r%3D%226.5%22%20fill%3D%22%231e1b2e%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22191.5%22%20cy%3D%22136.5%22%20r%3D%222.3%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M178%20136%20Q190%20127%20202%20136%22%20fill%3D%22none%22%20stroke%3D%22%231f2937%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22160%22%20cy%3D%22122%22%20r%3D%223.2%22%20fill%3D%22%23e11d48%22%20%2F%3E%0A%20%20%20%20%3C!--%20Nose%20%26%20Warm%20Smile%20--%3E%0A%20%20%20%20%3Cpath%20d%3D%22M158%20146%20Q155%20158%20162%20160%22%20fill%3D%22none%22%20stroke%3D%22%23dfa17b%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M142%20176%20Q160%20191%20178%20176%20Q160%20182%20142%20176%20Z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M140%20175%20Q160%20193%20180%20175%22%20fill%3D%22none%22%20stroke%3D%22%23e11d48%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M88%20142%20C88%2062%2C%20232%2062%2C%20232%20142%20C214%20102%2C%20184%2090%2C%20152%20106%20C126%2094%2C%20102%20104%2C%2088%20142%20Z%22%20fill%3D%22%231f2937%22%20%2F%3E%0A%20%20%20%20%0A%20%20%3C%2Fsvg%3E",
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS88AR06": {
     "userId": "IOIS88AR06",
@@ -2467,7 +2587,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-12T03:44:09.288Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2475,7 +2595,10 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS88KB07": {
     "userId": "IOIS88KB07",
@@ -2523,7 +2646,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-12T03:44:09.288Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2531,7 +2654,10 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00001": {
     "userId": "IOIS00001",
@@ -2566,7 +2692,7 @@
     "giftsReceived": [],
     "updatedAt": "2026-12-12T03:44:13.178Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2578,7 +2704,10 @@
     "giftsSent": [],
     "relationships": {},
     "tokens": 25,
-    "charms": 0
+    "charms": 0,
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TP08": {
     "userId": "IOIS00TP08",
@@ -2636,7 +2765,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-14T09:02:52.816Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2644,7 +2773,10 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TP09": {
     "userId": "IOIS00TP09",
@@ -2702,7 +2834,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-14T09:02:52.816Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2710,7 +2842,10 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00TP10": {
     "userId": "IOIS00TP10",
@@ -2768,7 +2903,7 @@
     "isCompanion": true,
     "updatedAt": "2026-12-14T09:02:52.816Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2776,7 +2911,10 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00QP02": {
     "userId": "IOIS00QP02",
@@ -2818,7 +2956,7 @@
     "isCompanion": false,
     "updatedAt": "2026-12-14T09:29:35.616Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2826,7 +2964,10 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00QP03": {
     "userId": "IOIS00QP03",
@@ -2871,7 +3012,7 @@
     "isCompanion": false,
     "updatedAt": "2026-12-14T09:30:26.729Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2897,7 +3038,10 @@
     "claimedEvents": [
       "first_recharge_benefits",
       "hall_of_fame"
-    ]
+    ],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00QT04": {
     "userId": "IOIS00QT04",
@@ -2939,7 +3083,7 @@
     "isCompanion": false,
     "updatedAt": "2026-12-15T08:40:30.170Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -2947,7 +3091,10 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS00QT05": {
     "userId": "IOIS00QT05",
@@ -3001,7 +3148,7 @@
     "isCompanion": false,
     "updatedAt": "2026-12-15T08:46:21.302Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -3009,7 +3156,10 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   },
   "IOIS10IQ25": {
     "userId": "IOIS10IQ25",
@@ -3052,7 +3202,7 @@
     "relationships": {},
     "updatedAt": "2026-12-16T08:28:51.623Z",
     "taskProgress": {
-      "date": "2026-12-16",
+      "date": "2026-12-21",
       "gamesPlayedToday": 0,
       "winsToday": 0,
       "giftsSentToday": 0,
@@ -3060,6 +3210,9 @@
       "messagesSentToday": 0,
       "claimedMilestones": []
     },
-    "claimedTasks": []
+    "claimedTasks": [],
+    "silverCoins": 250,
+    "diamondCoins": 25,
+    "familyCoins": 0
   }
 }

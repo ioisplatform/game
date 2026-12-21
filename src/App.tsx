@@ -15,12 +15,12 @@ import {
 import { hydrateScreenBackgroundsFromUser } from './services/backgroundService';
 import { ScreenBackgroundEngine } from './components/ScreenBackgroundEngine';
 
-import { AuthModal } from './components/AuthModal';
 import { OfflineIndicator } from './components/PWAInstallBanner';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { updateUserProfileAsync } from './services/userService';
 
 // Lazy-Loaded Gaming Route Pages & Modals with Retry & Stale-Chunk Recovery
+const AuthModal = lazyWithRetry(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
 const ThemeSelectorModal = lazyWithRetry(() => import('./components/ThemeSelector').then((m) => ({ default: m.ThemeSelectorModal })));
 const PageHeader = lazyWithRetry(() => import('./components/PageHeader').then((m) => ({ default: m.PageHeader })));
 const UserDashboard = lazyWithRetry(() => import('./components/UserDashboard').then((m) => ({ default: m.UserDashboard })));
@@ -43,6 +43,7 @@ const GamingJoinPopupModal = lazyWithRetry(() => import('./components/GamingJoin
 const GamerOnboardingModal = lazyWithRetry(() => import('./components/play/GamerOnboardingModal').then((m) => ({ default: m.GamerOnboardingModal })));
 import { ConfettiBurst } from './components/play/ConfettiBurst';
 import { RewardParticleCelebration } from './components/play/RewardParticleCelebration';
+import { LiveSocialToastHost } from './components/LiveSocialToastHost';
 import { emitStatsRewardDiff, MinimalCoinXpStats } from './utils/celebrationBus';
 import { getAdminUnreadCount, getUserUnreadCount } from './services/notificationService';
 import { fetchSocialBootstrapAsync, getSocialUnreadCache, handleFriendActionAsync } from './services/socialChatService';
@@ -130,6 +131,38 @@ export default function App() {
     applyTextScalingToDocument(getSavedTextScaling());
   }, [themeMode, themePreset]);
 
+  // Silently preload heavy interactive chunks after Home renders so games & profiles open instantly
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+
+    let cancelled = false;
+    const prefetch = () => {
+      if (cancelled) return;
+      void import('./components/GamingPartyHub').catch(() => {});
+      void import('./components/PublicProfileModal').catch(() => {});
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(prefetch, { timeout: 2200 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(id);
+      };
+    }
+    const timer = window.setTimeout(prefetch, 1200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   const syncThemePreferencesToAccount = (
     nextMode: ThemeMode,
     nextPreset: ThemePreset,
@@ -169,16 +202,16 @@ export default function App() {
     stats: null,
   });
 
-  // Global watcher: whenever the same logged-in user's Gold, Silver, Diamond, Family coins or XP increase
+  // Global watcher: whenever the same logged-in user's IOIS Coins or XP increase
   // (from claims, admin UPI verifications, direct transfers, or live WS pushes), fire celebratory particles
   useEffect(() => {
     const uid = currentUser?.userId ? currentUser.userId.toUpperCase() : null;
     const nextStats: MinimalCoinXpStats = currentUser?.gamerStats
       ? {
           coins: currentUser.gamerStats.coins ?? 0,
-          silverCoins: currentUser.gamerStats.silverCoins ?? 0,
-          diamondCoins: currentUser.gamerStats.diamondCoins ?? 0,
-          familyCoins: currentUser.gamerStats.familyCoins ?? 0,
+          silverCoins: 0,
+          diamondCoins: 0,
+          familyCoins: 0,
           xp: currentUser.gamerStats.xp ?? 0,
           tokens: currentUser.gamerStats.tokens ?? 0,
           charms: currentUser.gamerStats.charms ?? 0,
@@ -187,7 +220,7 @@ export default function App() {
 
     const prev = prevRewardWatchRef.current;
     if (uid && prev.userId === uid && prev.stats && nextStats) {
-      emitStatsRewardDiff(prev.stats, nextStats, 'Coins & XP Updated!', {
+      emitStatsRewardDiff(prev.stats, nextStats, 'IOIS Coins & XP Updated!', {
         includeTokensAndCharms: false,
       });
     }
@@ -195,9 +228,6 @@ export default function App() {
   }, [
     currentUser?.userId,
     currentUser?.gamerStats?.coins,
-    currentUser?.gamerStats?.silverCoins,
-    currentUser?.gamerStats?.diamondCoins,
-    currentUser?.gamerStats?.familyCoins,
     currentUser?.gamerStats?.xp,
   ]);
   const [adminLoggedIn, setAdminLoggedIn] = useState<boolean>(() => isAdminLoggedIn());
@@ -637,9 +667,6 @@ export default function App() {
                 mergedSelf.payoutUpi !== base.payoutUpi ||
                 mergedSelf.mustChangePassword !== base.mustChangePassword ||
                 (mergedSelf.gamerStats?.coins ?? 0) !== (base.gamerStats?.coins ?? 0) ||
-                (mergedSelf.gamerStats?.silverCoins ?? 0) !== (base.gamerStats?.silverCoins ?? 0) ||
-                (mergedSelf.gamerStats?.diamondCoins ?? 0) !== (base.gamerStats?.diamondCoins ?? 0) ||
-                (mergedSelf.gamerStats?.familyCoins ?? 0) !== (base.gamerStats?.familyCoins ?? 0) ||
                 (mergedSelf.gamerStats?.xp ?? 0) !== (base.gamerStats?.xp ?? 0) ||
                 mergedSelf.gamerStats?.lastWeeklyClaimDate !== base.gamerStats?.lastWeeklyClaimDate ||
                 (mergedSelf.editHistory?.length || 0) !== (base.editHistory?.length || 0) ||
@@ -1060,6 +1087,10 @@ export default function App() {
             <IoisChatHelpHub
               currentUser={currentUser}
               onOpenPublicProfile={handleOpenPublicProfile}
+              onJoinGameRoom={(roomId, gameId) => {
+                setInitialRoomTarget(`game:${gameId}@${roomId}`);
+                navigateTo('gaming-club');
+              }}
             />
           </div>
         )}
@@ -1310,6 +1341,7 @@ export default function App() {
             setIsPublicProfileOpen(false);
             navigateTo('gaming-club');
           }}
+          onUserUpdated={(updated) => setCurrentUser(updated)}
         />
       )}
 
@@ -1585,6 +1617,7 @@ export default function App() {
       )}
       {/* 25. Global Celebratory Coin & XP Particle Engine + Reward Ticker Banner */}
       <RewardParticleCelebration />
+      <LiveSocialToastHost />
     </div>
   );
 }

@@ -41,6 +41,9 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  Gamepad2,
+  Play,
+  Users as UsersIcon,
 } from 'lucide-react';
 import {
   getOnlineUserIds,
@@ -48,6 +51,12 @@ import {
   RealtimeTypingPayload,
 } from '../services/realtimeSocialService';
 import { playCompanionVoice, stopCompanionVoice } from '../utils/gameVoiceGuide';
+import {
+  encodeGameInviteToken,
+  parseGameInviteToken,
+  stripGameInviteToken,
+} from '../utils/gameInviteToken';
+import type { PartyGameId } from '../types/playHub';
 
 interface IoisChatHelpHubProps {
   currentUser: UserProfile | null;
@@ -55,6 +64,7 @@ interface IoisChatHelpHubProps {
   initialTargetUserId?: string;
   initialSubTab?: HubSubTab;
   onOpenPublicProfile?: (userOrHandle: UserProfile | string) => void;
+  onJoinGameRoom?: (roomId: string, gameId: PartyGameId) => void;
   embedded?: boolean;
 }
 
@@ -66,6 +76,7 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
   initialTargetUserId,
   initialSubTab,
   onOpenPublicProfile,
+  onJoinGameRoom,
   embedded = false,
 }) => {
   const [subTab, setSubTab] = useState<HubSubTab>(initialSubTab || 'chats');
@@ -102,6 +113,9 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
   const [addMemberInput, setAddMemberInput] = useState('');
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState('');
+  const [showInvitePicker, setShowInvitePicker] = useState(false);
+  const [inviteRooms, setInviteRooms] = useState<Array<{ roomId: string; name: string; participantCount: number }>>([]);
+  const [inviteLoading, setInviteLoading] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingStopTimerRef = useRef<number | null>(null);
@@ -372,6 +386,64 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
       setAttachMediaType(null);
       setAttachMediaUrl('');
       setAttachLinkTitle('');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const QUICK_INVITE_GAMES: Array<{ id: PartyGameId; title: string; emoji: string }> = [
+    { id: 'ludo_dice', title: 'Ludo Dice Sprint', emoji: '🎲' },
+    { id: 'draw_guess', title: 'Draw & Guess', emoji: '🎨' },
+    { id: 'quiz_battle', title: 'Quiz Battle', emoji: '🧠' },
+    { id: 'bomb_cats', title: 'BOMB Cats', emoji: '💣' },
+    { id: 'tic_tac_toe', title: 'Tic-Tac-Toe 1v1', emoji: '⭕' },
+    { id: 'gobang', title: 'Gobang Board', emoji: '⚫' },
+    { id: 'reflex_math', title: 'Speed Math', emoji: '⚡' },
+    { id: 'kbc_crorepati', title: 'KBC Studio', emoji: '🏆' },
+  ];
+
+  const handleToggleInvitePicker = async () => {
+    const nextOpen = !showInvitePicker;
+    setShowInvitePicker(nextOpen);
+    if (nextOpen && inviteRooms.length === 0) {
+      setInviteLoading(true);
+      try {
+        const res = await fetch('/api/gaming/rooms');
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.rooms)) {
+          setInviteRooms(
+            data.rooms.slice(0, 5).map((r: any) => ({
+              roomId: String(r.roomId || 'club-official-voice'),
+              name: String(r.name || 'IOIS Party Club'),
+              participantCount: Number(r.participantCount || 0),
+            }))
+          );
+        }
+      } catch {
+        // fallback handled by default club room
+      } finally {
+        setInviteLoading(false);
+      }
+    }
+  };
+
+  const handleSendGameInvite = async (roomId: string, roomName: string, gameId: PartyGameId, gameTitle: string) => {
+    if (!activeThreadId || sending) return;
+    setShowInvitePicker(false);
+    setSending(true);
+    try {
+      const token = encodeGameInviteToken({ roomId, gameId, roomName, gameTitle });
+      await sendSocialMessageAsync({
+        threadType: activeThreadType,
+        threadId: activeThreadId,
+        senderId: myId,
+        senderName: currentUser.fullName,
+        senderUsername: currentUser.username,
+        senderPhoto: currentUser.photoUrl,
+        recipientId: activeThreadType === 'dm' ? activePeerUser?.userId : undefined,
+        groupId: activeThreadType === 'group' ? activeGroup?.id : undefined,
+        text: token,
+      });
     } finally {
       setSending(false);
     }
@@ -677,7 +749,14 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                             {u.username ? `@${u.username}` : u.userId}
                           </p>
                           {lastMsg && (
-                            <p className="text-[10px] text-slate-400 truncate">{lastMsg.text || 'मीडिया भेजा'}</p>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {(() => {
+                                const inv = parseGameInviteToken(lastMsg.text);
+                                return inv
+                                  ? `🎮 Invite: ${inv.gameTitle}`
+                                  : lastMsg.text || 'मीडिया भेजा';
+                              })()}
+                            </p>
                           )}
                         </div>
                       </button>
@@ -1166,28 +1245,66 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                               </div>
                             </a>
                           )}
-                          {m.text && <p className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</p>}
-                          <div className="text-[9px] opacity-80 flex items-center justify-end gap-1.5">
-                            {!isMine && m.text && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const peerMeta = directory.find(
-                                    (u) => u.userId?.toUpperCase() === m.senderId?.toUpperCase()
-                                  ) as any;
-                                  void playCompanionVoice(m.text, {
-                                    voicePreset: peerMeta?.voicePreset || 'Zephyr',
-                                    speakerName: peerMeta?.fullName || m.senderName,
-                                    ageGroup: peerMeta?.ageGroup || '19 yrs',
-                                  });
-                                }}
-                                title="आवाज़ सुनें"
-                                className="inline-flex items-center gap-0.5 text-pink-300 hover:text-pink-200 cursor-pointer mr-auto"
-                              >
-                                <Volume2 className="w-3 h-3" />
-                                <span>सुनें</span>
-                              </button>
-                            )}
+                          {(() => {
+                            const invite = parseGameInviteToken(m.text);
+                            const plainText = invite ? stripGameInviteToken(m.text) : m.text;
+                            return (
+                              <>
+                                {invite && (
+                                  <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-br from-indigo-950 via-slate-950 to-fuchsia-950/90 p-3 min-w-[210px] max-w-[260px] space-y-2 shadow-lg">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                                        <Gamepad2 className="w-3.5 h-3.5" />
+                                        <span>Live Game Invite</span>
+                                      </span>
+                                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                                    </div>
+                                    <div>
+                                      <div className="text-sm font-black text-white leading-tight truncate">
+                                        {invite.gameTitle}
+                                      </div>
+                                      <div className="text-[11px] font-bold text-slate-300 truncate mt-0.5">
+                                        {invite.roomName}
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (onJoinGameRoom) {
+                                          onJoinGameRoom(invite.roomId, invite.gameId);
+                                        } else {
+                                          window.location.href = `/?room=${encodeURIComponent(`game:${invite.gameId}@${invite.roomId}`)}`;
+                                        }
+                                      }}
+                                      className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition shadow"
+                                    >
+                                      <Play className="w-3.5 h-3.5 fill-current" />
+                                      <span>Join & Play Now</span>
+                                    </button>
+                                  </div>
+                                )}
+                                {plainText && <p className="whitespace-pre-wrap break-words leading-relaxed">{plainText}</p>}
+                                <div className="text-[9px] opacity-80 flex items-center justify-end gap-1.5">
+                                  {!isMine && plainText && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const peerMeta = directory.find(
+                                          (u) => u.userId?.toUpperCase() === m.senderId?.toUpperCase()
+                                        ) as any;
+                                        void playCompanionVoice(plainText, {
+                                          voicePreset: peerMeta?.voicePreset || 'Zephyr',
+                                          speakerName: peerMeta?.fullName || m.senderName,
+                                          ageGroup: peerMeta?.ageGroup || '19 yrs',
+                                        });
+                                      }}
+                                      title="आवाज़ सुनें"
+                                      className="inline-flex items-center gap-0.5 text-pink-300 hover:text-pink-200 cursor-pointer mr-auto"
+                                    >
+                                      <Volume2 className="w-3 h-3" />
+                                      <span>सुनें</span>
+                                    </button>
+                                  )}
                             <span>
                               {new Date(m.createdAt).toLocaleTimeString('hi-IN', {
                                 hour: '2-digit',
@@ -1205,7 +1322,10 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                                 </span>
                               )
                             )}
-                          </div>
+                                </div>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
@@ -1271,11 +1391,85 @@ export const IoisChatHelpHub: React.FC<IoisChatHelpHubProps> = ({
                 </div>
               )}
 
+              {/* Game Room Invite Picker Popover */}
+              {showInvitePicker && (
+                <div className="p-3 border-t border-amber-400/30 bg-slate-950/95 space-y-2.5 shrink-0 max-h-60 overflow-y-auto overscroll-contain">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                      <Gamepad2 className="w-4 h-4" />
+                      <span>Send One-Tap Game Invite</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowInvitePicker(false)}
+                      className="p-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {QUICK_INVITE_GAMES.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() =>
+                          void handleSendGameInvite(
+                            inviteRooms[0]?.roomId || 'club-official-voice',
+                            inviteRooms[0]?.name || 'IOIS Party Club',
+                            g.id,
+                            g.title
+                          )
+                        }
+                        className="px-2.5 py-2 rounded-xl border border-indigo-400/30 bg-indigo-950/60 hover:bg-indigo-900/70 text-left transition cursor-pointer"
+                      >
+                        <div className="text-sm leading-none">{g.emoji}</div>
+                        <div className="text-[11px] font-black text-white truncate mt-1">{g.title}</div>
+                      </button>
+                    ))}
+                  </div>
+                  {inviteLoading ? (
+                    <div className="text-[11px] text-slate-400 font-bold">Loading live rooms...</div>
+                  ) : inviteRooms.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                        Active Party Rooms
+                      </div>
+                      <div className="flex gap-1.5 overflow-x-auto pb-1">
+                        {inviteRooms.map((r) => (
+                          <button
+                            key={r.roomId}
+                            type="button"
+                            onClick={() => void handleSendGameInvite(r.roomId, r.name, 'ludo_dice', 'Party Room & Games')}
+                            className="shrink-0 px-2.5 py-1.5 rounded-xl border border-emerald-400/35 bg-emerald-950/40 hover:bg-emerald-900/50 text-[11px] font-bold text-emerald-100 flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <UsersIcon className="w-3 h-3 text-emerald-300" />
+                            <span className="truncate max-w-[140px]">{r.name}</span>
+                            <span className="text-[10px] text-emerald-300 tabular-nums">({r.participantCount})</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Composer */}
               <form
                 onSubmit={handleSendMessage}
                 className="p-2.5 border-t border-slate-800 bg-slate-900 flex items-center gap-1.5 shrink-0"
               >
+                <button
+                  type="button"
+                  title="Send game room invite"
+                  onClick={() => void handleToggleInvitePicker()}
+                  className={`p-2 rounded-xl cursor-pointer shrink-0 transition ${
+                    showInvitePicker
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-slate-800 hover:bg-slate-700 text-amber-300'
+                  }`}
+                >
+                  <Gamepad2 className="w-4 h-4" />
+                </button>
                 <label
                   title="फोटो भेजें"
                   className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 cursor-pointer shrink-0"

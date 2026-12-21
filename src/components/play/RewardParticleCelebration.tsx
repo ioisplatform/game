@@ -207,10 +207,12 @@ export const RewardParticleCelebration: React.FC = () => {
       if (reduced) return;
 
       const kindsPool: ParticleKind[] = [];
-      if ((payload.goldDelta || 0) > 0) kindsPool.push('gold', 'gold', 'gold', 'ribbon');
-      if ((payload.silverDelta || 0) > 0) kindsPool.push('silver', 'silver', 'ribbon');
-      if ((payload.diamondDelta || 0) > 0) kindsPool.push('diamond', 'diamond', 'ribbon');
-      if ((payload.familyDelta || 0) > 0) kindsPool.push('family', 'family', 'ribbon');
+      const totalCoins =
+        (payload.goldDelta || 0) +
+        (payload.silverDelta || 0) +
+        (payload.diamondDelta || 0) +
+        (payload.familyDelta || 0);
+      if (totalCoins > 0) kindsPool.push('gold', 'gold', 'gold', 'ribbon');
       if ((payload.xpDelta || 0) > 0) kindsPool.push('xp', 'xp', 'xp');
       if ((payload.tokensDelta || 0) > 0 || (payload.charmsDelta || 0) > 0) {
         kindsPool.push('gold', 'xp', 'ribbon');
@@ -264,23 +266,28 @@ export const RewardParticleCelebration: React.FC = () => {
       const detail = (ev as CustomEvent<RewardCelebrationPayload>).detail;
       if (!detail) return;
 
-      const goldDelta = Math.max(0, Math.round(detail.goldDelta || 0));
-      const silverDelta = Math.max(0, Math.round(detail.silverDelta || 0));
-      const diamondDelta = Math.max(0, Math.round(detail.diamondDelta || 0));
-      const familyDelta = Math.max(0, Math.round(detail.familyDelta || 0));
+      const goldDelta = Math.max(
+        0,
+        Math.round(
+          (detail.goldDelta || 0) +
+            (detail.silverDelta || 0) +
+            (detail.diamondDelta || 0) * 10 +
+            (detail.familyDelta || 0)
+        )
+      );
+      const silverDelta = 0;
+      const diamondDelta = 0;
+      const familyDelta = 0;
       const xpDelta = Math.max(0, Math.round(detail.xpDelta || 0));
       const tokensDelta = Math.max(0, Math.round(detail.tokensDelta || 0));
       const charmsDelta = Math.max(0, Math.round(detail.charmsDelta || 0));
 
-      if (
-        goldDelta + silverDelta + diamondDelta + familyDelta + xpDelta + tokensDelta + charmsDelta <=
-        0
-      ) {
+      if (goldDelta + xpDelta + tokensDelta + charmsDelta <= 0) {
         return;
       }
 
       if (detail.playSound !== false) {
-        if (detail.variant === 'jackpot' || goldDelta >= 250 || diamondDelta >= 50) {
+        if (detail.variant === 'jackpot' || goldDelta >= 250) {
           soundFx.win();
         } else {
           soundFx.coin();
@@ -298,7 +305,7 @@ export const RewardParticleCelebration: React.FC = () => {
         xpDelta,
         tokensDelta,
         charmsDelta,
-        sourceLabel: detail.sourceLabel || 'Coins & XP Reward Credited!',
+        sourceLabel: detail.sourceLabel || 'IOIS Coins & XP Credited!',
         variant: detail.variant || 'coin',
       });
 
@@ -353,49 +360,7 @@ export const RewardParticleCelebration: React.FC = () => {
                   <AnimatedCounterTicker
                     value={toast.goldDelta}
                     prefix="+"
-                    suffix=" Gold"
-                    animateOnMount
-                    showDeltaPopup={false}
-                    durationMs={620}
-                  />
-                </span>
-              )}
-
-              {toast.silverDelta > 0 && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-400/20 border border-slate-300/45 text-slate-100">
-                  <IoisCoin3D variant="silver" size={16} />
-                  <AnimatedCounterTicker
-                    value={toast.silverDelta}
-                    prefix="+"
-                    suffix=" Silver"
-                    animateOnMount
-                    showDeltaPopup={false}
-                    durationMs={620}
-                  />
-                </span>
-              )}
-
-              {toast.diamondDelta > 0 && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-200">
-                  <IoisCoin3D variant="diamond" size={16} />
-                  <AnimatedCounterTicker
-                    value={toast.diamondDelta}
-                    prefix="+"
-                    suffix=" Diamond"
-                    animateOnMount
-                    showDeltaPopup={false}
-                    durationMs={620}
-                  />
-                </span>
-              )}
-
-              {toast.familyDelta > 0 && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/45 text-emerald-200">
-                  <span>🏰</span>
-                  <AnimatedCounterTicker
-                    value={toast.familyDelta}
-                    prefix="+"
-                    suffix=" Family"
+                    suffix=" IOIS Coins"
                     animateOnMount
                     showDeltaPopup={false}
                     durationMs={620}

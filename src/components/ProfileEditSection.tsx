@@ -80,7 +80,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
   const [photoUrl, setPhotoUrl] = useState<string>(user.photoUrl || '');
   const [googleDrivePhotoLink, setGoogleDrivePhotoLink] = useState<string>(user.googleDrivePhotoLink || '');
   const [selectedFrameId, setSelectedFrameId] = useState<string>(
-    () => user.profileFrameId || 'iois-spinning-orbit-rainbow'
+    () => user.profileFrameId || 'quantum-16d-hypercube'
   );
   const [showInlineFramePicker, setShowInlineFramePicker] = useState<boolean>(false);
   const [inlineFrameFilter, setInlineFrameFilter] = useState<'all' | '16d' | '8d' | '4d' | 'shapes' | 'plan'>('all');
@@ -184,7 +184,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
     setPassword('');
     setPhotoUrl(user.photoUrl || '');
     setGoogleDrivePhotoLink(user.googleDrivePhotoLink || '');
-    setSelectedFrameId(user.profileFrameId || 'iois-spinning-orbit-rainbow');
+    setSelectedFrameId(user.profileFrameId || 'quantum-16d-hypercube');
     setPaymentScreenshotUrl(user.paymentScreenshotUrl || '');
     setGoogleDrivePaymentLink(user.googleDrivePaymentLink || '');
     setPaymentUtr(user.paymentUtr || '');

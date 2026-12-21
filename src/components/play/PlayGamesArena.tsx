@@ -31,6 +31,7 @@ import {
 } from '../../types/playHub';
 import { AvatarCharacter, GameArenaBackdrop } from './PlayArtworks';
 import { KbcGameStage } from './KbcGameStage';
+import { GameVictoryOverlay, MatchRewardSnapshot } from './GameVictoryOverlay';
 
 interface PlayGamesArenaProps {
   room: PartyRoomDetailClient;
@@ -49,6 +50,9 @@ interface PlayGamesArenaProps {
   onTakeSeat?: (seatIndex: number) => void;
   onLeaveSeat?: () => void;
   onSpeakGameGuide?: (gameId: PartyGameId) => void;
+  playerCoins?: number;
+  playerXp?: number;
+  playerWinStreak?: number;
 }
 
 import { soundFx } from '../../utils/soundFx';
@@ -74,9 +78,20 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
   onTakeSeat,
   onLeaveSeat,
   onSpeakGameGuide,
+  playerCoins = 0,
+  playerXp = 0,
+  playerWinStreak = 0,
 }) => {
   const gs = room.gameState;
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [showVictoryOverlay, setShowVictoryOverlay] = useState(false);
+  const [matchReward, setMatchReward] = useState<MatchRewardSnapshot | null>(null);
+  const prevMatchStatusRef = useRef<string>(gs.status);
+  const prevMatchGameRef = useRef<string>(gs.activeGame || '');
+  const matchBaselineRef = useRef<{ coins: number; xp: number }>({
+    coins: playerCoins,
+    xp: playerXp,
+  });
 
   useEffect(() => {
     if (gs.status !== 'playing') return;
@@ -84,6 +99,41 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
     const tid = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(tid);
   }, [gs.status, gs.activeGame, gs.round]);
+
+  // Capture baseline on game start and trigger live win screen + rewards popup on transition to finished
+  useEffect(() => {
+    const prevStatus = prevMatchStatusRef.current;
+    const prevGame = prevMatchGameRef.current;
+    prevMatchStatusRef.current = gs.status;
+    prevMatchGameRef.current = gs.activeGame || '';
+
+    if (gs.status === 'playing' && (prevStatus !== 'playing' || prevGame !== (gs.activeGame || ''))) {
+      matchBaselineRef.current = { coins: playerCoins, xp: playerXp };
+      setShowVictoryOverlay(false);
+      setMatchReward(null);
+      return;
+    }
+
+    if (gs.status === 'finished' && prevStatus === 'playing') {
+      const coinsDelta = Math.max(0, playerCoins - matchBaselineRef.current.coins);
+      const xpDelta = Math.max(0, playerXp - matchBaselineRef.current.xp);
+      const myUpper = (currentUserId || '').trim().toUpperCase();
+      const summaryUpper = (gs.summaryText || '').toUpperCase();
+      const didWin =
+        summaryUpper.includes('WON') ||
+        summaryUpper.includes('WINNER') ||
+        summaryUpper.includes('VICTORY') ||
+        (Boolean(myUpper) && summaryUpper.includes(myUpper));
+      setMatchReward({
+        coinsDelta,
+        xpDelta,
+        winStreak: playerWinStreak || undefined,
+        didWin,
+      });
+      setShowVictoryOverlay(true);
+      soundFx.win();
+    }
+  }, [gs.status, gs.activeGame, gs.round, gs.summaryText, playerCoins, playerXp, playerWinStreak, currentUserId]);
 
   const secsLeft = (endsAt?: number | null) =>
     endsAt ? Math.max(0, Math.ceil((endsAt - nowMs) / 1000)) : null;
@@ -244,6 +294,34 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
             </button>
           </div>
         </div>
+
+        {isSelectedRoomGameActive && gs.status === 'finished' && !showVictoryOverlay && (
+          <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-indigo-950/90 to-emerald-950/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Trophy className="w-4 h-4 text-amber-300 shrink-0" />
+              <span className="text-xs font-black text-amber-200 truncate">
+                {gs.summaryText || 'Match finished!'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowVictoryOverlay(true)}
+                className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-black text-white cursor-pointer"
+              >
+                Rewards
+              </button>
+              <button
+                type="button"
+                onClick={() => onStartGame(gs.activeGame)}
+                className="btn-3d-rainbow px-3 py-1 rounded-xl text-[11px] font-black text-black cursor-pointer flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3 text-black" />
+                <span>Rematch</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {!isSelectedRoomGameActive ? (
           <div className="py-12 px-4 rounded-2xl bg-slate-950/55 border border-white/10 text-center space-y-3">
@@ -1698,6 +1776,50 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
           </>
         )}
       </div>
+
+      <GameVictoryOverlay
+        isOpen={showVictoryOverlay && isSelectedRoomGameActive && gs.status === 'finished'}
+        gameId={gs.activeGame}
+        gameLabel={
+          gs.activeGame === 'draw_guess'
+            ? 'Draw & Guess'
+            : gs.activeGame === 'whos_spy'
+            ? "Who's the Spy"
+            : gs.activeGame === 'space_werewolf'
+            ? 'Space Werewolf'
+            : gs.activeGame === 'mic_grab'
+            ? 'Mic Grab'
+            : gs.activeGame === 'ludo_dice'
+            ? 'Ludo Dice Sprint'
+            : gs.activeGame === 'gobang'
+            ? 'Gobang 5-in-a-Row'
+            : gs.activeGame === 'bomb_cats'
+            ? 'BOMB Cats'
+            : gs.activeGame === 'oh_my_card'
+            ? 'Oh My Card'
+            : gs.activeGame === 'tic_tac_toe'
+            ? 'Tic-Tac-Toe 1v1'
+            : gs.activeGame === 'quiz_battle'
+            ? 'Quiz Battle'
+            : gs.activeGame === 'color_arena'
+            ? 'Color Arena'
+            : gs.activeGame === 'tile_connect'
+            ? 'Tile Connect'
+            : gs.activeGame === 'reflex_math'
+            ? 'Speed Math'
+            : gs.activeGame === 'kbc_crorepati'
+            ? 'KBC Studio'
+            : 'Party Game'
+        }
+        room={room}
+        currentUserId={currentUserId}
+        reward={matchReward}
+        onClose={() => setShowVictoryOverlay(false)}
+        onRematch={(gid) => {
+          setShowVictoryOverlay(false);
+          onStartGame(gid);
+        }}
+      />
     </div>
   );
 };

@@ -67,7 +67,7 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
   // Direct / Scheduled Transfer ("Kisi user ko kab kitna coins dena hai")
   const [userSearch, setUserSearch] = useState('');
   const [targetUserId, setTargetUserId] = useState('');
-  const [grantCoinType, setGrantCoinType] = useState<AdminGrantCoinType>('gold');
+  const [grantCoinType] = useState<AdminGrantCoinType>('gold');
   const [grantMode, setGrantMode] = useState<'credit' | 'deduct' | 'schedule'>('credit');
   const [grantAmount, setGrantAmount] = useState('500');
   const [grantScheduledFor, setGrantScheduledFor] = useState(() => {
@@ -155,10 +155,8 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
         if (action === 'verify') {
           const totalCredited = Math.max(0, Math.round(Number(order.coinsAmount || 0) + bonus));
           triggerRewardCelebration({
-            goldDelta: order.coinTier === 'gold' ? totalCredited : 0,
-            silverDelta: order.coinTier === 'silver' ? totalCredited : 0,
-            diamondDelta: order.coinTier === 'diamond' ? totalCredited : 0,
-            sourceLabel: `UPI Verified · Coins Sent to ${order.userName || order.userId}`,
+            goldDelta: totalCredited,
+            sourceLabel: `UPI Verified · IOIS Coins Sent to ${order.userName || order.userId}`,
             variant: 'transfer',
           });
         }
@@ -215,12 +213,9 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
         note: grantNote.trim() || undefined,
       });
       if (res.success) {
-        if (grantMode === 'instant' && amt > 0) {
+        if (grantMode === 'credit' && amt > 0) {
           triggerRewardCelebration({
-            goldDelta: grantCoinType === 'gold' ? amt : 0,
-            silverDelta: grantCoinType === 'silver' ? amt : 0,
-            diamondDelta: grantCoinType === 'diamond' ? amt : 0,
-            familyDelta: grantCoinType === 'family' ? amt : 0,
+            goldDelta: amt,
             sourceLabel: `Admin Instant Transfer → ${selectedWallet?.fullName || targetUserId}`,
             variant: 'transfer',
           });
@@ -314,22 +309,13 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
           <div className="text-[10.5px] text-sky-200/80">{stats?.scheduledCount ?? 0} Scheduled Grants Active</div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-slate-900 border border-white/15 space-y-1">
-          <div className="text-[10px] font-bold text-slate-400 uppercase">Circulating Coin Supply</div>
-          <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] font-black tabular-nums">
-            <span className="text-amber-300">
-              G: <AnimatedCounterTicker value={stats?.circulatingGold ?? 0} showDeltaPopup={false} />
-            </span>
-            <span className="text-slate-200">
-              S: <AnimatedCounterTicker value={stats?.circulatingSilver ?? 0} showDeltaPopup={false} />
-            </span>
-            <span className="text-cyan-300">
-              D: <AnimatedCounterTicker value={stats?.circulatingDiamond ?? 0} showDeltaPopup={false} />
-            </span>
-            <span className="text-emerald-300">
-              F: <AnimatedCounterTicker value={stats?.circulatingFamily ?? 0} showDeltaPopup={false} />
-            </span>
+        <div className="p-3.5 rounded-2xl bg-slate-900 border border-amber-400/35 space-y-1">
+          <div className="text-[10px] font-bold text-amber-300 uppercase">Circulating IOIS Coins</div>
+          <div className="text-xl font-black text-white tabular-nums flex items-center gap-1.5">
+            <IoisCoin3D variant="gold" size={20} />
+            <AnimatedCounterTicker value={stats?.circulatingGold ?? 0} showDeltaPopup={false} />
           </div>
+          <div className="text-[10.5px] text-slate-400">Single Unified Currency</div>
         </div>
       </div>
 
@@ -631,7 +617,7 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
 
                     <div className="text-xs text-slate-200 flex flex-wrap gap-3">
                       <span>
-                        Sold: <strong>{sell.coinsAmount.toLocaleString()} {sell.coinTier.toUpperCase()}</strong>
+                        Sold: <strong>{sell.coinsAmount.toLocaleString()} IOIS Coins</strong>
                       </span>
                       <span className="text-emerald-300 font-black">Payout: ₹{sell.inrPayout}</span>
                       <button
@@ -729,49 +715,21 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
               >
                 {filteredWallets.map((u) => (
                   <option key={u.userId} value={u.userId}>
-                    {u.fullName} ({u.userId}) — G:{u.coins} | S:{u.silverCoins} | D:{u.diamondCoins} | F:{u.familyCoins}
+                    {u.fullName} ({u.userId}) — {u.coins.toLocaleString()} IOIS Coins
                   </option>
                 ))}
               </select>
             </div>
 
             {selectedWallet && (
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="p-2.5 rounded-xl bg-slate-950 border border-amber-400/30 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-black text-white">{selectedWallet.fullName}</span>
-                <div className="flex flex-wrap gap-2 tabular-nums text-[11px] font-bold">
-                  <span className="text-amber-300">Gold: {selectedWallet.coins.toLocaleString()}</span>
-                  <span className="text-slate-200">Silver: {selectedWallet.silverCoins.toLocaleString()}</span>
-                  <span className="text-cyan-300">Diamond: {selectedWallet.diamondCoins.toLocaleString()}</span>
-                  <span className="text-emerald-300">Family: {selectedWallet.familyCoins.toLocaleString()}</span>
-                </div>
+                <span className="text-amber-300 font-black tabular-nums inline-flex items-center gap-1.5">
+                  <IoisCoin3D variant="gold" size={18} />
+                  {selectedWallet.coins.toLocaleString()} IOIS Coins
+                </span>
               </div>
             )}
-
-            {/* Select Coin Type */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {(
-                [
-                  { id: 'gold' as const, label: 'IOIS Gold', icon: <IoisCoin3D variant="gold" size={22} /> },
-                  { id: 'silver' as const, label: 'IOIS Silver', icon: <IoisCoin3D variant="silver" size={22} /> },
-                  { id: 'diamond' as const, label: 'IOIS Diamond', icon: <IoisCoin3D variant="diamond" size={22} /> },
-                  { id: 'family' as const, label: 'Family Coins', icon: <span className="text-lg">🏰</span> },
-                ] as const
-              ).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setGrantCoinType(c.id)}
-                  className={`p-2.5 rounded-xl border text-xs font-black flex items-center gap-1.5 cursor-pointer transition ${
-                    grantCoinType === c.id
-                      ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-                      : 'bg-slate-950 border-white/10 text-slate-300'
-                  }`}
-                >
-                  {c.icon}
-                  <span>{c.label}</span>
-                </button>
-              ))}
-            </div>
 
             {/* Action Mode */}
             <div className="grid grid-cols-3 gap-2">
@@ -852,10 +810,10 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
               <Send className="w-4 h-4" />
               <span>
                 {grantMode === 'schedule'
-                  ? `Schedule ${grantAmount} ${grantCoinType.toUpperCase()} Coins`
+                  ? `Schedule ${grantAmount} IOIS Coins`
                   : grantMode === 'deduct'
-                  ? `Deduct ${grantAmount} ${grantCoinType.toUpperCase()} Coins Now`
-                  : `Instant Transfer ${grantAmount} ${grantCoinType.toUpperCase()} Coins`}
+                  ? `Deduct ${grantAmount} IOIS Coins Now`
+                  : `Instant Transfer ${grantAmount} IOIS Coins`}
               </span>
             </button>
           </form>
@@ -879,7 +837,7 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-black text-white truncate">
-                        {g.userName} ({g.userId}) · +{g.amount.toLocaleString()} {g.coinType.toUpperCase()}
+                        {g.userName} ({g.userId}) · +{g.amount.toLocaleString()} IOIS Coins
                       </div>
                       <div className="text-[10px] text-slate-400">
                         Due: {new Date(g.scheduledFor).toLocaleString()} ·{' '}
@@ -949,11 +907,9 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
                       {w.fullName} <span className="text-slate-400 font-mono">({w.userId})</span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 text-[10.5px] font-black tabular-nums shrink-0">
-                    <span className="text-amber-300">G:{w.coins}</span>
-                    <span className="text-slate-200">S:{w.silverCoins}</span>
-                    <span className="text-cyan-300">D:{w.diamondCoins}</span>
-                    <span className="text-emerald-300">F:{w.familyCoins}</span>
+                  <div className="flex items-center gap-1.5 text-xs font-black tabular-nums shrink-0 text-amber-300">
+                    <IoisCoin3D variant="gold" size={16} />
+                    <span>{w.coins.toLocaleString()} IOIS</span>
                   </div>
                 </button>
               ))}
@@ -976,7 +932,7 @@ export const AdminCoinsControlCenter: React.FC<AdminCoinsControlCenterProps> = (
                       {log.userName} ({log.userId}) — {log.note}
                     </div>
                     <div className="text-[10px] text-slate-400">
-                      {log.coinType.toUpperCase()} · {log.action} · By {log.actor} ·{' '}
+                      IOIS COINS · {log.action} · By {log.actor} ·{' '}
                       {new Date(log.createdAt).toLocaleString()}
                     </div>
                   </div>

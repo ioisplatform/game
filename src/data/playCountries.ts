@@ -136,58 +136,28 @@ export interface CoinTierMetaInfo {
   useCases: string[];
 }
 
+export const IOIS_COIN_META: CoinTierMetaInfo = {
+  tier: 'gold',
+  title: 'IOIS Coins',
+  shortName: 'IOIS Coins',
+  roleTitleHi: 'पूरे प्लेटफ़ॉर्म की एक ही मुख्य मुद्रा',
+  roleDescHi: 'Gifts, Shop, VIP, Family, Games, Red Packets, Giftcards, Guard और Buy/Sell — हर जगह केवल एक ही IOIS Coins का उपयोग करें।',
+  buyCoinsPerInr: 8,
+  sellInrPerCoin: 0.09,
+  minSellCoins: 500,
+  accentGradient: 'from-amber-500 via-orange-500 to-rose-600',
+  badgeColor: 'text-amber-300',
+  useCases: [
+    '🎁 Send & Receive Live Room & Gift Wall Gifts',
+    '👑 Unlock Royal VIP 1–11, Frames, Mounts & Rings',
+    '🏰 Family Support, Giftcards, Red Packets & Games',
+  ],
+};
+
 export const COIN_TIER_META: Record<'silver' | 'gold' | 'diamond', CoinTierMetaInfo> = {
-  gold: {
-    tier: 'gold',
-    title: 'IOIS Gold Coins',
-    shortName: 'Gold',
-    roleTitleHi: 'Gift Send & Receive + Live Party Economy',
-    roleDescHi: 'वॉइस रूम व Gift Wall पर गिफ्ट भेजने, रिसीव करने, Red Packets और Guard Protection की मुख्य मुद्रा।',
-    buyCoinsPerInr: 8,
-    sellInrPerCoin: 0.09,
-    minSellCoins: 500,
-    accentGradient: 'from-amber-500 via-orange-500 to-rose-600',
-    badgeColor: 'text-amber-300',
-    useCases: [
-      '🎁 Send & Receive Live Room & Gift Wall Gifts',
-      '🧧 Voice Room Red Packets & Party Games',
-      '🛡️ Friend Guard Protection & Love Tokens',
-    ],
-  },
-  silver: {
-    tier: 'silver',
-    title: 'IOIS Silver Coins',
-    shortName: 'Silver',
-    roleTitleHi: 'Family Coins + Giftcards + Boutique Utility',
-    roleDescHi: 'Family Coins खरीदने, redeemable IOIS Giftcards बनाने और प्रोफाइल फ्रेम्स/बबल्स/फंक्शन कार्ड्स के लिए।',
-    buyCoinsPerInr: 12,
-    sellInrPerCoin: 0.06,
-    minSellCoins: 600,
-    accentGradient: 'from-slate-500 via-slate-600 to-slate-800',
-    badgeColor: 'text-slate-200',
-    useCases: [
-      '🏰 Instant Convert Silver → Family Coins (1:2 Rate)',
-      '🎫 Buy & Share Redeemable IOIS Giftcards',
-      '🖼️ Frames, Chat Bubbles, Single Rings & Function Cards',
-    ],
-  },
-  diamond: {
-    tier: 'diamond',
-    title: 'IOIS Diamond Coins',
-    shortName: 'Diamond',
-    roleTitleHi: 'Royal VIP 1–11 + Luxury Mounts + High-Value Trade',
-    roleDescHi: 'Royal VIP 1–11 अनलॉक करने, लग्ज़री Mounts/Entrances, 1:10 Gold एक्सचेंज और प्रीमियम कैशआउट के लिए।',
-    buyCoinsPerInr: 2,
-    sellInrPerCoin: 0.42,
-    minSellCoins: 100,
-    accentGradient: 'from-cyan-500 via-sky-600 to-indigo-800',
-    badgeColor: 'text-cyan-300',
-    useCases: [
-      '👑 Activate Royal VIP 1–11 Privileges & Daily Bonus',
-      '🏎️ Luxury Mounts, Thunder Entrances & Diamond Orbit',
-      '💱 Convert 1 Diamond → 10 Gold or High-Value Sell',
-    ],
-  },
+  gold: IOIS_COIN_META,
+  silver: IOIS_COIN_META,
+  diamond: IOIS_COIN_META,
 };
 
 export interface CoinRechargePackItem {
@@ -201,15 +171,12 @@ export interface CoinRechargePackItem {
 }
 
 export const GOLD_RECHARGE_PACKS: CoinRechargePackItem[] = [
-  { id: 'silver_600', gold: 600, inr: 49, charms: 15, broadcast: false, tier: 'silver', tierLabel: 'IOIS Silver' },
-  { id: 'silver_1500', gold: 1500, inr: 119, charms: 40, broadcast: false, tier: 'silver', tierLabel: 'IOIS Silver' },
-  { id: 'silver_3600', gold: 3600, inr: 279, charms: 95, broadcast: false, tier: 'silver', tierLabel: 'IOIS Silver' },
-  { id: 'gold_300', gold: 300, inr: 49, charms: 20, broadcast: false, tier: 'gold', tierLabel: 'IOIS Gold' },
-  { id: 'gold_1800', gold: 1800, inr: 249, charms: 110, broadcast: false, tier: 'gold', tierLabel: 'IOIS Gold' },
-  { id: 'gold_5000', gold: 5000, inr: 599, charms: 300, broadcast: true, tier: 'gold', tierLabel: 'IOIS Gold' },
-  { id: 'diamond_150', gold: 150, inr: 79, charms: 60, broadcast: false, tier: 'diamond', tierLabel: 'IOIS Diamond' },
-  { id: 'diamond_600', gold: 600, inr: 299, charms: 260, broadcast: false, tier: 'diamond', tierLabel: 'IOIS Diamond' },
-  { id: 'diamond_2500', gold: 2500, inr: 1199, charms: 1200, broadcast: true, tier: 'diamond', tierLabel: 'IOIS Diamond' },
+  { id: 'iois_300', gold: 300, inr: 49, charms: 20, broadcast: false, tier: 'gold', tierLabel: 'IOIS Coins' },
+  { id: 'iois_800', gold: 800, inr: 99, charms: 45, broadcast: false, tier: 'gold', tierLabel: 'IOIS Coins' },
+  { id: 'iois_1800', gold: 1800, inr: 229, charms: 110, broadcast: false, tier: 'gold', tierLabel: 'IOIS Coins' },
+  { id: 'iois_3600', gold: 3600, inr: 449, charms: 220, broadcast: false, tier: 'gold', tierLabel: 'IOIS Coins' },
+  { id: 'iois_5000', gold: 5000, inr: 599, charms: 320, broadcast: true, tier: 'gold', tierLabel: 'IOIS Coins' },
+  { id: 'iois_10000', gold: 10000, inr: 1149, charms: 680, broadcast: true, tier: 'gold', tierLabel: 'IOIS Coins' },
 ];
 
 export const IOIS_GIFTCARD_PACKS: Array<{
@@ -225,26 +192,26 @@ export const IOIS_GIFTCARD_PACKS: Array<{
     id: 'gc_silver_starter',
     title: 'IOIS Welcome Giftcard',
     costSilverCoins: 150,
-    rewardGoldCoins: 80,
-    rewardFamilyCoins: 120,
+    rewardGoldCoins: 160,
+    rewardFamilyCoins: 0,
     badge: 'Popular',
-    gradient: 'from-slate-600 via-slate-700 to-sky-800',
+    gradient: 'from-amber-600 via-orange-600 to-rose-700',
   },
   {
     id: 'gc_family_feast',
-    title: 'Family Glory Giftcard',
+    title: 'IOIS Celebration Giftcard',
     costSilverCoins: 400,
-    rewardGoldCoins: 220,
-    rewardFamilyCoins: 450,
+    rewardGoldCoins: 440,
+    rewardFamilyCoins: 0,
     badge: 'Best Value',
     gradient: 'from-emerald-600 via-teal-700 to-cyan-800',
   },
   {
     id: 'gc_royal_celebration',
-    title: 'Royal Celebration Giftcard',
+    title: 'IOIS Royal Giftcard',
     costSilverCoins: 900,
-    rewardGoldCoins: 550,
-    rewardFamilyCoins: 1100,
+    rewardGoldCoins: 1000,
+    rewardFamilyCoins: 0,
     badge: 'Super Gift',
     gradient: 'from-indigo-600 via-purple-700 to-amber-600',
   },

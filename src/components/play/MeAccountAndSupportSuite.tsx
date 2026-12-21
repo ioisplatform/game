@@ -57,6 +57,7 @@ import {
 } from '../../types/playHub';
 import { UserProfile } from '../../types';
 import { IoisCoin3D } from './IoisCoin3D';
+import { LiveAnimatedAvatar } from './LiveAnimatedAvatar';
 import { AnimatedCounterTicker } from './AnimatedCounterTicker';
 import { soundFx } from '../../utils/soundFx';
 
@@ -484,49 +485,19 @@ export const MeAccountHub: React.FC<MeAccountHubProps> = ({
           <button
             type="button"
             onClick={() => (onOpenCoinsMarket ? onOpenCoinsMarket() : onOpenShop())}
-            className="flex flex-wrap items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200 tabular-nums cursor-pointer transition text-left"
-            title="IOIS Coins Buy / Sell / Exchange Wallet"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200 tabular-nums cursor-pointer transition text-left"
+            title="IOIS Coins Buy / Sell / Wallet"
           >
-            <div className="flex items-center gap-1.5">
-              <IoisCoin3D variant="gold" size={20} />
-              <div>
-                <div className="text-[9px] font-bold text-amber-700 uppercase">Gold</div>
-                <div className="text-xs font-black text-slate-900">
-                  <AnimatedCounterTicker
-                    value={playerStats?.coins || 0}
-                    coinTier="gold"
-                    isReady={Boolean(playerStats)}
-                    deltaClassName="text-amber-600"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 pl-2 border-l border-amber-200">
-              <IoisCoin3D variant="silver" size={20} />
-              <div>
-                <div className="text-[9px] font-bold text-slate-600 uppercase">Silver</div>
-                <div className="text-xs font-black text-slate-900">
-                  <AnimatedCounterTicker
-                    value={playerStats?.silverCoins ?? 0}
-                    coinTier="silver"
-                    isReady={Boolean(playerStats)}
-                    deltaClassName="text-slate-600"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 pl-2 border-l border-amber-200">
-              <IoisCoin3D variant="diamond" size={20} />
-              <div>
-                <div className="text-[9px] font-bold text-sky-700 uppercase">Diamond</div>
-                <div className="text-xs font-black text-slate-900">
-                  <AnimatedCounterTicker
-                    value={playerStats?.diamondCoins ?? 0}
-                    coinTier="diamond"
-                    isReady={Boolean(playerStats)}
-                    deltaClassName="text-sky-600"
-                  />
-                </div>
+            <IoisCoin3D variant="gold" size={22} />
+            <div>
+              <div className="text-[9px] font-bold text-amber-700 uppercase">IOIS Coins</div>
+              <div className="text-sm font-black text-slate-900">
+                <AnimatedCounterTicker
+                  value={playerStats?.coins || 0}
+                  coinTier="gold"
+                  isReady={Boolean(playerStats)}
+                  deltaClassName="text-amber-600"
+                />
               </div>
             </div>
           </button>
@@ -1331,13 +1302,17 @@ export const DiscoverHubPanel: React.FC<DiscoverHubPanelProps> = ({
               className="rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 p-3 flex items-center justify-between gap-3 text-left transition"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-full bg-slate-200 overflow-hidden shrink-0 flex items-center justify-center font-bold text-slate-700">
-                  {p.photoUrl ? (
-                    <img src={p.photoUrl} alt={p.fullName} className="w-full h-full object-cover" />
-                  ) : (
-                    p.fullName.slice(0, 1)
-                  )}
-                </div>
+                <LiveAnimatedAvatar
+                  src={p.photoUrl}
+                  alt={p.fullName}
+                  seed={p.userId || p.fullName}
+                  size={46}
+                  isLive={p.online !== false}
+                  isFemale={(p.gender || '').toLowerCase() === 'female'}
+                  level={p.level}
+                  rank={p.rank}
+                  showLiveDot
+                />
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-slate-900 leading-snug break-words flex items-center gap-1.5 flex-wrap">
                     <span>{p.fullName}</span>

@@ -23,6 +23,7 @@ import {
   WeddingCeremonyRecord,
 } from '../../types/playHub';
 import { IoisCoin3D } from './IoisCoin3D';
+import { LiveAnimatedAvatar } from './LiveAnimatedAvatar';
 import { soundFx } from '../../utils/soundFx';
 
 interface ChurchAndHomeModalProps {
@@ -339,13 +340,15 @@ export const ChurchAndHomeModal: React.FC<ChurchAndHomeModalProps> = ({
                             : 'bg-slate-950/60 border-white/10'
                         }`}
                       >
-                        <div className="w-8 h-8 rounded-full bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold">
-                          {p.photoUrl ? (
-                            <img src={p.photoUrl} alt={p.fullName} className="w-full h-full object-cover" />
-                          ) : (
-                            p.fullName.slice(0, 1)
-                          )}
-                        </div>
+                        <LiveAnimatedAvatar
+                          src={p.photoUrl}
+                          alt={p.fullName}
+                          seed={p.userId || p.fullName}
+                          size={36}
+                          isLive={p.online !== false}
+                          level={p.level}
+                          variant="sakura_dream"
+                        />
                         <div className="min-w-0">
                           <div className="text-xs font-bold truncate">{p.fullName}</div>
                           <div className="text-[10px] text-slate-400">Lv.{p.level}</div>

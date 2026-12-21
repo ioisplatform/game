@@ -47,6 +47,42 @@ export interface RelationshipRecord {
   since?: string;
 }
 
+export interface BffInviteRecord {
+  id: string;
+  fromUserId: string;
+  fromName: string;
+  fromPhotoUrl?: string;
+  toUserId: string;
+  toName: string;
+  toPhotoUrl?: string;
+  tag: RelationshipTag;
+  status: 'pending' | 'accepted' | 'rejected';
+  createdAt: string;
+}
+
+export interface StarterMissionItem {
+  id: string;
+  title: string;
+  description: string;
+  rewardCoins: number;
+  rewardXp: number;
+  rewardCharms: number;
+  completed: boolean;
+  claimed: boolean;
+  progressLabel: string;
+  icon: string;
+  actionType: 'checkin' | 'profile' | 'play' | 'bff' | 'gift';
+}
+
+export interface QuickJoinRoomSummary {
+  roomId: string;
+  name: string;
+  activeGame: PartyGameId | 'party_club';
+  participantsCount: number;
+  hostName: string;
+  category?: string;
+}
+
 export interface ReceivedGiftRecord {
   id: string;
   giftId: string;
@@ -79,6 +115,15 @@ export interface CompanionVoiceEvent {
   voicePreset: 'Zephyr' | 'Kore' | 'Puck';
 }
 
+export interface MomentCommentItem {
+  id: string;
+  userId: string;
+  fullName: string;
+  photoUrl?: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface MomentPostItem {
   id: string;
   userId: string;
@@ -87,6 +132,8 @@ export interface MomentPostItem {
   imageUrl?: string;
   themeColor?: string;
   likes: number;
+  likedBy?: string[];
+  comments?: MomentCommentItem[];
   createdAt: string;
 }
 
@@ -161,6 +208,8 @@ export interface GamerProgressClient {
   giftsReceived?: ReceivedGiftRecord[];
   giftsSent?: SentGiftRecord[];
   relationships?: Record<string, RelationshipRecord>;
+  pendingBffInvites?: BffInviteRecord[];
+  starterMissionsClaimed?: string[];
   gender?: 'female' | 'male';
   ageGroup?: string;
   voicePreset?: 'Zephyr' | 'Kore' | 'Puck';

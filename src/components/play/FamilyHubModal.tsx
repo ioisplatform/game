@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { LiveAnimatedAvatar } from './LiveAnimatedAvatar';
 import {
   CheckCircle2,
   Crown,
@@ -101,7 +102,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         if (res.families) onFamiliesUpdated(res.families);
         if (res.family) setSelectedFamily(res.family);
         setTab('my_family');
-        setNotice({ text: `🏰 आप "${res.family?.name}" में शामिल हो गए! (+120 Family Coins)`, ok: true });
+        setNotice({ text: `🏰 आप "${res.family?.name}" में शामिल हो गए! (+50 IOIS Coins)`, ok: true });
       } else {
         setNotice({ text: res.error || 'शामिल नहीं हो सके।', ok: false });
       }
@@ -170,7 +171,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         onStatsUpdated(res.progress);
         if (res.families) onFamiliesUpdated(res.families);
         setNotice({
-          text: `🎁 Chest ${threshold} अनलॉक! +${res.bonusFamilyCoins || 0} Family Coins व +${res.bonusIoisCoins || 0} IOIS Coins!`,
+          text: `🎁 Chest ${threshold} अनलॉक! +${(res.bonusIoisCoins || 0) + (res.bonusFamilyCoins || 0)} IOIS Coins!`,
           ok: true,
         });
       } else {
@@ -216,7 +217,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         onStatsUpdated(res.progress);
         setGachaResults(res.results || []);
         setNotice({
-          text: `🎰 Gacha x${count} पूरा! जीते: ${res.coinsWon || 0} IOIS Coins, ${res.familyCoinsWon || 0} Family Coins!`,
+          text: `🎰 Gacha x${count} पूरा! जीते: ${(res.coinsWon || 0) + (res.familyCoinsWon || 0)} IOIS Coins!`,
           ok: true,
         });
       } else {
@@ -250,7 +251,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                 </button>
               </h2>
               <p className="text-xs text-slate-200">
-                Family Coins: <strong className="text-cyan-300 tabular-nums">{playerStats?.familyCoins || 0}</strong> · Weekly Rankings · Chests & Gacha
+                IOIS Coins: <strong className="text-amber-300 tabular-nums">{(playerStats?.coins || 0).toLocaleString()}</strong> · Weekly Rankings · Chests & Gacha
               </p>
             </div>
           </div>
@@ -289,7 +290,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
           <div className="mx-4 mt-3 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-100 space-y-1">
             <div className="font-extrabold">📖 IOIS Family Guide:</div>
             <p>• Family में जुड़कर वॉइस रूम व गेम्स खेलें, Activeness बढ़ाएं और 20/60/100 Chest खोलें।</p>
-            <p>• प्राप्त Family Coins से <strong>Family Gacha</strong> घुमाएं या Shop के Family Tab में IOIS Coins रिडीम करें!</p>
+            <p>• प्राप्त IOIS Coins से <strong>Family Gacha</strong> घुमाएं या Shop के Family Tab में एक्सक्लूसिव आइटम खरीदें!</p>
           </div>
         )}
 
@@ -419,7 +420,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                         <div className="text-xs font-extrabold">{fm.title}</div>
                         <div className="text-[11px] text-slate-400">
                           {fm.description} ·{' '}
-                          <span className="text-cyan-300">+{fm.rewardFamilyCoins} Fam Coins</span> ·{' '}
+                          <span className="text-amber-300">+{fm.rewardFamilyCoins} IOIS Coins</span> ·{' '}
                           <span className="text-orange-300">+{fm.rewardActiveness} Act</span>
                         </div>
                       </div>
@@ -454,13 +455,15 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                       className="rounded-xl bg-slate-950/60 border border-white/10 p-3 flex items-center justify-between"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-full bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center font-bold">
-                          {m.photoUrl ? (
-                            <img src={m.photoUrl} alt={m.fullName} className="w-full h-full object-cover" />
-                          ) : (
-                            m.fullName.slice(0, 1)
-                          )}
-                        </div>
+                        <LiveAnimatedAvatar
+                          src={m.photoUrl}
+                          alt={m.fullName}
+                          seed={m.userId || m.fullName}
+                          size={40}
+                          isLive
+                          level={m.level}
+                          showLiveDot
+                        />
                         <div className="min-w-0">
                           <div className="text-xs font-bold leading-snug break-words">{m.fullName}</div>
                           <div className="text-[10px] text-amber-300 uppercase font-extrabold">
@@ -552,10 +555,10 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                 <div className="text-4xl">🎰</div>
                 <h3 className="text-xl font-black">IOIS Family Lucky Gacha</h3>
                 <p className="text-xs text-slate-200 max-w-md mx-auto">
-                  अपने Family Coins से स्पिन करें और 180 IOIS Jackpot, Family Crest Frame व Sakura Room Bubble जीतें!
+                  अपने IOIS Coins से स्पिन करें और 180 IOIS Jackpot, Family Crest Frame व Sakura Room Bubble जीतें!
                 </p>
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-black/40 border border-cyan-400/30 text-xs font-extrabold text-cyan-300 tabular-nums">
-                  🏰 Available: {playerStats?.familyCoins || 0} Family Coins
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-black/40 border border-amber-400/35 text-xs font-extrabold text-amber-300 tabular-nums">
+                  <IoisCoin3D variant="gold" size={16} /> Available: {(playerStats?.coins || 0).toLocaleString()} IOIS Coins
                 </div>
                 <div className="flex flex-wrap justify-center gap-3 pt-2">
                   <button
@@ -563,14 +566,14 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                     onClick={() => handleGacha(1)}
                     className="min-h-[46px] px-6 rounded-xl bg-white text-slate-950 text-xs font-black hover:bg-amber-200 transition"
                   >
-                    Roll x1 (50 Fam Coins)
+                    Roll x1 (25 IOIS Coins)
                   </button>
                   <button
                     disabled={busy}
                     onClick={() => handleGacha(10)}
                     className="min-h-[46px] px-6 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-black hover:brightness-105 transition"
                   >
-                    Roll x10 (450 Fam Coins · 10% Off)
+                    Roll x10 (225 IOIS Coins · 10% Off)
                   </button>
                 </div>
               </div>
@@ -600,7 +603,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                   Create Your Own IOIS Family
                 </h3>
                 <p className="text-xs text-slate-300 mt-0.5 flex items-center gap-1.5">
-                  Creation Fee: <IoisCoin3D variant="gold" size={16} /> <strong>200 IOIS Coins</strong> (Includes +250 Family Coins Bonus!)
+                  Creation Fee: <IoisCoin3D variant="gold" size={16} /> <strong>200 IOIS Coins</strong> (Includes +100 IOIS Coins Cashback!)
                 </p>
               </div>
 

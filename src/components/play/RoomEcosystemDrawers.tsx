@@ -21,6 +21,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { LiveAnimatedAvatar } from './LiveAnimatedAvatar';
 import { DEFAULT_SONG_QUEUE } from '../../data/ioisEcosystemCatalog';
 import {
   buyRoomBingoApi,
@@ -1400,17 +1401,29 @@ export const RoomEcosystemControls: React.FC<RoomEcosystemControlsProps> = ({
                   {(memberTab === 'online' || memberTab === 'members') && (
                     <div className="space-y-2 max-h-72 overflow-y-auto">
                       {room.participants.map((p) => (
-                        <div key={p.userId} className="rounded-xl bg-slate-800/70 border border-white/10 p-3 flex items-center justify-between">
-                          <div>
-                            <div className="text-xs font-black text-white">
-                              {p.fullName}{' '}
-                              {p.userId.toUpperCase() === room.hostUserId.toUpperCase() && (
-                                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px]">Owner</span>
-                              )}
+                        <div key={p.userId} className="rounded-xl bg-slate-800/70 border border-white/10 p-3 flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <LiveAnimatedAvatar
+                              src={p.photoUrl}
+                              alt={p.fullName}
+                              seed={p.userId || p.fullName}
+                              size={38}
+                              isLive
+                              level={p.level}
+                              variant={p.userId.toUpperCase() === room.hostUserId.toUpperCase() ? 'royal_gold' : 'auto'}
+                              showLiveDot
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-black text-white truncate">
+                                {p.fullName}{' '}
+                                {p.userId.toUpperCase() === room.hostUserId.toUpperCase() && (
+                                  <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px]">Owner</span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-400 truncate">Lv.{p.level} · {p.rankTitle}</div>
                             </div>
-                            <div className="text-[11px] text-slate-400">Lv.{p.level} · {p.rankTitle}</div>
                           </div>
-                          <span className="text-[10px] font-bold text-emerald-300">Active</span>
+                          <span className="text-[10px] font-bold text-emerald-300 shrink-0">Active</span>
                         </div>
                       ))}
                     </div>
@@ -1437,12 +1450,21 @@ export const RoomEcosystemControls: React.FC<RoomEcosystemControlsProps> = ({
                           const baseScore = Math.max(10, (p.level * 120) + (room.participants.length - i) * 35);
                           const mult = contribPeriod === 'daily' ? 1 : contribPeriod === 'weekly' ? 4 : 12;
                           return (
-                            <div key={p.userId} className="rounded-xl bg-slate-800/70 border border-white/10 p-3 flex items-center justify-between tabular-nums">
-                              <div className="flex items-center gap-2">
-                                <span className="w-6 text-center text-xs font-black text-amber-300">#{i + 1}</span>
-                                <span className="text-xs font-extrabold">{p.fullName}</span>
+                            <div key={p.userId} className="rounded-xl bg-slate-800/70 border border-white/10 p-3 flex items-center justify-between gap-2 tabular-nums">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-6 text-center text-xs font-black text-amber-300 shrink-0">#{i + 1}</span>
+                                <LiveAnimatedAvatar
+                                  src={p.photoUrl}
+                                  alt={p.fullName}
+                                  seed={p.userId || p.fullName}
+                                  size={34}
+                                  isLive
+                                  level={p.level}
+                                  rank={i + 1}
+                                />
+                                <span className="text-xs font-extrabold truncate">{p.fullName}</span>
                               </div>
-                              <span className="text-xs font-black text-amber-300 flex items-center gap-1">
+                              <span className="text-xs font-black text-amber-300 flex items-center gap-1 shrink-0">
                                 <IoisCoin3D variant="gold" size={14} /> {(baseScore * mult).toLocaleString()}
                               </span>
                             </div>
