@@ -180,6 +180,8 @@ export interface GamerProgressData {
   guardPhotoUrl?: string;
   onboardingDone?: boolean;
   claimedTasks?: string[];
+  dailyActiveness?: number;
+  claimedActivenessChests?: number[];
   taskProgress?: {
     date: string;
     gamesPlayedToday: number;
@@ -890,6 +892,8 @@ export function initGamingAndPartyEngine(
         claimedMilestones: [],
       };
       rec.claimedTasks = [];
+      rec.dailyActiveness = 0;
+      rec.claimedActivenessChests = [];
     }
     if (typeof rec.taskProgress.messagesSentToday !== "number") {
       rec.taskProgress.messagesSentToday = 0;
@@ -1051,7 +1055,7 @@ export function initGamingAndPartyEngine(
             lastWeeklyClaimDate: u.gamerStats?.lastWeeklyClaimDate || "",
             weeklyPopupSeenDate: u.gamerStats?.weeklyPopupSeenDate || "",
             recentlyPlayed: Array.isArray(u.gamerStats?.recentlyPlayed) ? u.gamerStats.recentlyPlayed : [],
-            moments: [],
+            moments: Array.isArray(u.gamerStats?.moments) ? u.gamerStats.moments : [],
             country: "India",
             badges: Array.isArray(u.gamerStats?.badges)
               ? u.gamerStats.badges
@@ -1101,7 +1105,15 @@ export function initGamingAndPartyEngine(
       }
     }
   };
-  const saveProgressToDisk = () => {
+  const saveProgressToDisk = (immediate = false) => {
+    if (immediate) {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      void flushProgressAsync();
+      return;
+    }
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
       saveTimer = null;
@@ -1159,7 +1171,7 @@ export function initGamingAndPartyEngine(
         lastWeeklyClaimDate: userRec?.gamerStats?.lastWeeklyClaimDate || "",
         weeklyPopupSeenDate: userRec?.gamerStats?.weeklyPopupSeenDate || "",
         recentlyPlayed: Array.isArray(userRec?.gamerStats?.recentlyPlayed) ? userRec.gamerStats.recentlyPlayed : [],
-        moments: [],
+        moments: Array.isArray(userRec?.gamerStats?.moments) ? userRec.gamerStats.moments : [],
         country: compSeed ? compSeed.city : "India",
         badges: compSeed
           ? [...compSeed.badges]
@@ -1229,6 +1241,7 @@ export function initGamingAndPartyEngine(
     opts: {
       xpDelta?: number;
       coinsDelta?: number;
+      allowRewardCredit?: boolean;
       silverCoinsDelta?: number;
       diamondCoinsDelta?: number;
       familyCoinsDelta?: number;
@@ -1247,13 +1260,20 @@ export function initGamingAndPartyEngine(
     ensureDailyTaskBag(record);
     const prevLevel = record.level;
 
-    record.xp = Math.max(0, record.xp + Math.round(opts.xpDelta || 0));
+    // Strictly enforce: positive EXP and Gold/Coins are only awarded via explicit task/mission claims
+    // (or real-money recharge / admin ledger credits), never automatically from gameplay or passive actions.
+    const rawXpDelta = Math.round(opts.xpDelta || 0);
+    const safeXpDelta = rawXpDelta > 0 && !opts.allowRewardCredit ? 0 : rawXpDelta;
+    record.xp = Math.max(0, record.xp + safeXpDelta);
+
     const unifiedCoinDelta =
       Math.round(opts.coinsDelta || 0) +
       Math.round(opts.silverCoinsDelta || 0) +
       Math.round(opts.diamondCoinsDelta || 0) * 10 +
       Math.round(opts.familyCoinsDelta || 0);
-    record.coins = Math.max(0, record.coins + unifiedCoinDelta);
+    const safeCoinDelta =
+      unifiedCoinDelta > 0 && !opts.allowRewardCredit ? 0 : unifiedCoinDelta;
+    record.coins = Math.max(0, record.coins + safeCoinDelta);
     record.silverCoins = 0;
     record.diamondCoins = 0;
     record.familyCoins = 0;
@@ -1337,77 +1357,116 @@ export function initGamingAndPartyEngine(
     ensureDailyTaskBag(rec);
     const tp = rec.taskProgress!;
     const claimed = new Set(rec.claimedTasks || []);
-    const checkedOrSpunToday =
-      rec.lastCheckInDate === tp.date || rec.lastSpinDate === tp.date;
-    const playedCount = Math.min(2, tp.gamesPlayedToday);
-    const winsCount = Math.min(1, tp.winsToday);
-    const voiceCount = tp.voiceSeatedToday ? 1 : 0;
-    const giftsCount = Math.min(1, tp.giftsSentToday);
-    const chatCount = Math.min(3, tp.messagesSentToday || 0);
+    const played = tp.gamesPlayedToday || 0;
+    const wins = tp.winsToday || 0;
+    const voiceMins = tp.voiceSeatedToday ? Math.max(1, Math.min(20, rec.voiceMinutes || 1)) : 0;
+    const giftsCount = Math.min(1, tp.giftsSentToday || 0);
+    const receivedGifts = Math.min(1, (rec.giftsReceived || []).length);
+    const mutualCount = Math.min(1, Object.keys(rec.relationships || {}).length);
+    const momentsLikes = Math.min(
+      3,
+      (rec.moments || []).reduce((acc, m) => acc + (Array.isArray(m.likes) ? m.likes.length : 0), 0)
+    );
+    const hasBoughtGold = Boolean(rec.firstRechargeClaimed);
     return [
       {
-        id: "daily_checkin",
-        title: "Daily Check-In or Spin",
-        description: "आज का डेली चेक-इन बोनस या फ्री लकी स्पिन क्लेम करें",
-        rewardCoins: 35,
-        rewardXp: 30,
-        completed: checkedOrSpunToday,
-        claimed: claimed.has("daily_checkin"),
-        progressLabel: checkedOrSpunToday ? "1/1" : "0/1",
-        currentValue: checkedOrSpunToday ? 1 : 0,
+        id: "daily_login",
+        title: "Daily Login",
+        description: "Log in to IOIS today.",
+        rewardCoins: 0,
+        rewardXp: 0,
+        rewardActiveness: 5,
+        completed: true,
+        claimed: claimed.has("daily_login"),
+        progressLabel: "1/1",
+        currentValue: 1,
         targetValue: 1,
         actionType: "checkin" as const,
         icon: "🔥",
       },
       {
-        id: "daily_play",
-        title: "Play 2 Games Today",
-        description: "IOIS GAMING INDIA में कोई भी 2 गेम राउंड पूरे करें",
-        rewardCoins: 45,
-        rewardXp: 35,
-        completed: tp.gamesPlayedToday >= 2,
-        claimed: claimed.has("daily_play"),
-        progressLabel: `${playedCount}/2`,
-        currentValue: playedCount,
-        targetValue: 2,
-        actionType: "games" as const,
-        icon: "🎮",
-      },
-      {
-        id: "daily_win",
-        title: "Win a Match",
-        description: "किसी भी मल्टीप्लेयर, KBC या पज़ल गेम में 1 जीत हासिल करें",
-        rewardCoins: 60,
-        rewardXp: 50,
-        completed: tp.winsToday >= 1,
-        claimed: claimed.has("daily_win"),
-        progressLabel: `${winsCount}/1`,
-        currentValue: winsCount,
+        id: "daily_werewolf",
+        title: "Play Space Werewolf",
+        description: "Complete 1 round of Space Werewolf.",
+        rewardCoins: 5,
+        rewardXp: 5,
+        rewardActiveness: 5,
+        completed: played >= 1,
+        claimed: claimed.has("daily_werewolf"),
+        progressLabel: `${Math.min(1, played)}/1`,
+        currentValue: Math.min(1, played),
         targetValue: 1,
-        actionType: "win" as const,
-        icon: "🏆",
+        actionType: "games" as const,
+        icon: "🛸",
       },
       {
-        id: "daily_voice",
-        title: "Take a Party Mic Seat",
-        description: "किसी भी IOIS Party Club वॉइस सीट पर बैठें",
-        rewardCoins: 30,
-        rewardXp: 25,
+        id: "daily_spy",
+        title: "Play Who's the Spy",
+        description: "Complete 1 game of Who's the Spy.",
+        rewardCoins: 5,
+        rewardXp: 10,
+        rewardActiveness: 10,
+        completed: played >= 1,
+        claimed: claimed.has("daily_spy"),
+        progressLabel: `${Math.min(1, played)}/1`,
+        currentValue: Math.min(1, played),
+        targetValue: 1,
+        actionType: "games" as const,
+        icon: "🕵️",
+      },
+      {
+        id: "daily_draw",
+        title: "Play Guess My Drawing",
+        description: "Answer 1 question correctly in Draw & Guess.",
+        rewardCoins: 5,
+        rewardXp: 5,
+        rewardActiveness: 5,
+        completed: played >= 1,
+        claimed: claimed.has("daily_draw"),
+        progressLabel: `${Math.min(1, played)}/1`,
+        currentValue: Math.min(1, played),
+        targetValue: 1,
+        actionType: "games" as const,
+        icon: "🎨",
+      },
+      {
+        id: "daily_mic_grab",
+        title: "Join Mic Grab",
+        description: "Complete 1 round of Mic Grab.",
+        rewardCoins: 5,
+        rewardXp: 5,
+        rewardActiveness: 5,
         completed: Boolean(tp.voiceSeatedToday),
-        claimed: claimed.has("daily_voice"),
-        progressLabel: `${voiceCount}/1`,
-        currentValue: voiceCount,
+        claimed: claimed.has("daily_mic_grab"),
+        progressLabel: `${tp.voiceSeatedToday ? 1 : 0}/1`,
+        currentValue: tp.voiceSeatedToday ? 1 : 0,
         targetValue: 1,
         actionType: "voice" as const,
-        icon: "🎙️",
+        icon: "🎤",
+      },
+      {
+        id: "daily_werewolf_win",
+        title: "King of Space Werewolf",
+        description: "Win a round in Space Werewolf.",
+        rewardCoins: 5,
+        rewardXp: 10,
+        rewardActiveness: 10,
+        completed: wins >= 1,
+        claimed: claimed.has("daily_werewolf_win"),
+        progressLabel: `${Math.min(1, wins)}/1`,
+        currentValue: Math.min(1, wins),
+        targetValue: 1,
+        actionType: "win" as const,
+        icon: "👑",
       },
       {
         id: "daily_gift",
-        title: "Send a Party Gift",
-        description: "किसी दोस्त या होस्ट को Rose, Crown या Rocket भेजें",
-        rewardCoins: 40,
-        rewardXp: 35,
-        completed: tp.giftsSentToday >= 1,
+        title: "Establish more good relations",
+        description: "Send gifts every day",
+        rewardCoins: 0,
+        rewardXp: 5,
+        rewardActiveness: 10,
+        completed: (tp.giftsSentToday || 0) >= 1,
         claimed: claimed.has("daily_gift"),
         progressLabel: `${giftsCount}/1`,
         currentValue: giftsCount,
@@ -1416,18 +1475,124 @@ export function initGamingAndPartyEngine(
         icon: "🎁",
       },
       {
-        id: "daily_chat",
-        title: "Chat in Party Room (3)",
-        description: "लाइव पार्टी रूम या गेम चैट में 3 संदेश भेजें",
-        rewardCoins: 30,
-        rewardXp: 25,
-        completed: (tp.messagesSentToday || 0) >= 3,
-        claimed: claimed.has("daily_chat"),
-        progressLabel: `${chatCount}/3`,
-        currentValue: chatCount,
+        id: "daily_bingo",
+        title: "Happy Bingo",
+        description: "Play a round of Bingo.",
+        rewardCoins: 5,
+        rewardXp: 5,
+        rewardActiveness: 5,
+        completed: played >= 2,
+        claimed: claimed.has("daily_bingo"),
+        progressLabel: `${Math.min(1, Math.max(0, played - 1))}/1`,
+        currentValue: Math.min(1, Math.max(0, played - 1)),
+        targetValue: 1,
+        actionType: "games" as const,
+        icon: "🎱",
+      },
+      {
+        id: "daily_voice",
+        title: "Join Voice Room",
+        description: "Stay in Voice Rooms for 20 mins.",
+        rewardCoins: 5,
+        rewardXp: 5,
+        rewardActiveness: 5,
+        completed: voiceMins >= 20,
+        claimed: claimed.has("daily_voice"),
+        progressLabel: `${voiceMins}/20`,
+        currentValue: voiceMins,
+        targetValue: 20,
+        actionType: "voice" as const,
+        icon: "🎙️",
+      },
+      {
+        id: "daily_spy_win",
+        title: "Best Spy",
+        description: "Win a match in Who's the Spy.",
+        rewardCoins: 5,
+        rewardXp: 0,
+        rewardActiveness: 10,
+        completed: wins >= 1,
+        claimed: claimed.has("daily_spy_win"),
+        progressLabel: `${Math.min(1, wins)}/1`,
+        currentValue: Math.min(1, wins),
+        targetValue: 1,
+        actionType: "win" as const,
+        icon: "🏆",
+      },
+      {
+        id: "daily_omc",
+        title: "Play Oh My Card",
+        description: "Complete an OMC match.",
+        rewardCoins: 5,
+        rewardXp: 5,
+        rewardActiveness: 5,
+        completed: played >= 1,
+        claimed: claimed.has("daily_omc"),
+        progressLabel: `${Math.min(1, played)}/1`,
+        currentValue: Math.min(1, played),
+        targetValue: 1,
+        actionType: "games" as const,
+        icon: "🃏",
+      },
+      {
+        id: "daily_shining_moment",
+        title: "Shining Moment",
+        description: "Receive 3 Likes on Moments.",
+        rewardCoins: 5,
+        rewardXp: 0,
+        rewardActiveness: 5,
+        completed: momentsLikes >= 3,
+        claimed: claimed.has("daily_shining_moment"),
+        progressLabel: `${momentsLikes}/3`,
+        currentValue: momentsLikes,
         targetValue: 3,
         actionType: "chat" as const,
-        icon: "💬",
+        icon: "✨",
+      },
+      {
+        id: "daily_soulmate",
+        title: "Soulmate",
+        description: "Have 1 mutual friend.",
+        rewardCoins: 0,
+        rewardXp: 0,
+        rewardActiveness: 5,
+        completed: mutualCount >= 1,
+        claimed: claimed.has("daily_soulmate"),
+        progressLabel: `${mutualCount}/1`,
+        currentValue: mutualCount,
+        targetValue: 1,
+        actionType: "chat" as const,
+        icon: "💞",
+      },
+      {
+        id: "daily_happiness",
+        title: "Happiness",
+        description: "Receive 1 gift.",
+        rewardCoins: 0,
+        rewardXp: 0,
+        rewardActiveness: 5,
+        completed: receivedGifts >= 1,
+        claimed: claimed.has("daily_happiness"),
+        progressLabel: `${receivedGifts}/1`,
+        currentValue: receivedGifts,
+        targetValue: 1,
+        actionType: "gift" as const,
+        icon: "💖",
+      },
+      {
+        id: "daily_buy_gold",
+        title: "Buy Gold",
+        description: "Make 1 gold purchase.",
+        rewardCoins: 0,
+        rewardXp: 0,
+        rewardActiveness: 20,
+        completed: hasBoughtGold,
+        claimed: claimed.has("daily_buy_gold"),
+        progressLabel: `${hasBoughtGold ? 1 : 0}/1`,
+        currentValue: hasBoughtGold ? 1 : 0,
+        targetValue: 1,
+        actionType: "gift" as const,
+        icon: "💰",
       },
     ];
   };
@@ -3597,6 +3762,13 @@ export function initGamingAndPartyEngine(
           star: "✨",
           disco: "🪩",
         };
+        const rawSeat = payload.seatIndex;
+        const parsedSeat =
+          typeof rawSeat === "number" && Number.isInteger(rawSeat) && rawSeat >= 0 && rawSeat <= 9
+            ? rawSeat
+            : undefined;
+        const rawTargetUid =
+          typeof payload.targetUserId === "string" ? payload.targetUserId.trim().slice(0, 64) : undefined;
         const effectPayload = {
           id: `fx_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
           userId: uid,
@@ -3604,6 +3776,8 @@ export function initGamingAndPartyEngine(
           effectType,
           emoji: String(payload.emoji || emojiMap[effectType]).slice(0, 8),
           label: String(payload.label || "Live Reaction").slice(0, 40),
+          ...(parsedSeat !== undefined ? { seatIndex: parsedSeat } : {}),
+          ...(rawTargetUid ? { targetUserId: rawTargetUid } : {}),
           createdAt: new Date().toISOString(),
         };
         broadcastToRoom(room.roomId, "room:effect", effectPayload);
@@ -6047,15 +6221,21 @@ export function initGamingAndPartyEngine(
     }
 
     rec.claimedTasks = [...(rec.claimedTasks || []), taskId];
+    rec.dailyActiveness = Math.min(100, (rec.dailyActiveness || 0) + (target.rewardActiveness || 5));
     const updated = awardPlayerProgress(uid, {
       xpDelta: target.rewardXp,
       coinsDelta: target.rewardCoins,
+      allowRewardCredit: true,
     });
+    saveProgressToDisk(true);
     broadcastPlayerGrowth(uid, updated.leveledUp);
     broadcastLeaderboard();
     const nextTasks = buildTasksForPlayer(updated.progress);
     return res.json({
       success: true,
+      awardedCoins: target.rewardCoins,
+      awardedXp: target.rewardXp,
+      remainingCoins: Number(updated.progress.coins || 0),
       progress: updated.progress,
       tasks: nextTasks,
       milestones: buildMilestonesForPlayer(updated.progress, nextTasks),
@@ -6097,8 +6277,10 @@ export function initGamingAndPartyEngine(
     const updated = awardPlayerProgress(uid, {
       coinsDelta: target.bonusCoins,
       xpDelta: target.bonusXp,
+      allowRewardCredit: true,
       badge: milestoneId === "milestone_6" ? "daily_mission_champ" : undefined,
     });
+    saveProgressToDisk(true);
     broadcastPlayerGrowth(uid, updated.leveledUp);
     broadcastLeaderboard();
     const nextTasks = buildTasksForPlayer(updated.progress);
@@ -6107,6 +6289,7 @@ export function initGamingAndPartyEngine(
       milestone: target,
       rewardCoins: target.bonusCoins,
       rewardXp: target.bonusXp,
+      remainingCoins: Number(updated.progress.coins || 0),
       progress: updated.progress,
       tasks: nextTasks,
       milestones: buildMilestonesForPlayer(updated.progress, nextTasks),
@@ -6137,6 +6320,7 @@ export function initGamingAndPartyEngine(
     let totalCoinsEarned = 0;
     let totalXpEarned = 0;
 
+    let totalActivenessGain = 0;
     if (claimableTasks.length > 0) {
       rec.claimedTasks = Array.from(
         new Set([...(rec.claimedTasks || []), ...claimableTasks.map((t) => t.id)])
@@ -6144,7 +6328,9 @@ export function initGamingAndPartyEngine(
       for (const t of claimableTasks) {
         totalCoinsEarned += t.rewardCoins;
         totalXpEarned += t.rewardXp;
+        totalActivenessGain += t.rewardActiveness || 5;
       }
+      rec.dailyActiveness = Math.min(100, (rec.dailyActiveness || 0) + totalActivenessGain);
     }
 
     if (claimableMilestones.length > 0) {
@@ -6164,8 +6350,10 @@ export function initGamingAndPartyEngine(
     const updated = awardPlayerProgress(uid, {
       coinsDelta: totalCoinsEarned,
       xpDelta: totalXpEarned,
+      allowRewardCredit: true,
       badge: wonGrandChest ? "daily_mission_champ" : undefined,
     });
+    saveProgressToDisk(true);
     broadcastPlayerGrowth(uid, updated.leveledUp);
     broadcastLeaderboard();
 
@@ -6176,6 +6364,7 @@ export function initGamingAndPartyEngine(
       claimedMilestonesCount: claimableMilestones.length,
       totalCoinsEarned,
       totalXpEarned,
+      remainingCoins: Number(updated.progress.coins || 0),
       progress: updated.progress,
       tasks: nextTasks,
       milestones: buildMilestonesForPlayer(updated.progress, nextTasks),
@@ -6206,12 +6395,10 @@ export function initGamingAndPartyEngine(
     record.streakDays = isConsecutive ? (record.streakDays || 0) + 1 : 1;
     record.lastCheckInDate = today;
     const cycleDay = ((record.streakDays - 1) % 7) + 1;
-    const bonusCoins = Math.min(140, 25 + cycleDay * 15);
-    const bonusXp = 45 + (cycleDay === 7 ? 55 : 0);
+    const bonusCoins = 0;
+    const bonusXp = 0;
     const bonusCharms = cycleDay === 7 ? 20 : 5;
     const updated = awardPlayerProgress(uid, {
-      xpDelta: bonusXp,
-      coinsDelta: bonusCoins,
       charmsDelta: bonusCharms,
       badge: record.streakDays >= 3 ? "streak_3_days" : undefined,
     });
@@ -6276,8 +6463,9 @@ export function initGamingAndPartyEngine(
       coinsDelta: target.rewardCoins,
       xpDelta: target.rewardXp,
       charmsDelta: target.rewardCharms,
+      allowRewardCredit: true,
     });
-    saveProgressToDisk();
+    saveProgressToDisk(true);
     broadcastPlayerGrowth(uid, updated.leveledUp);
     broadcastLeaderboard();
     return res.json({
@@ -6286,6 +6474,7 @@ export function initGamingAndPartyEngine(
       bonusCoins: target.rewardCoins,
       bonusXp: target.rewardXp,
       bonusCharms: target.rewardCharms,
+      remainingCoins: Number(updated.progress.coins || 0),
       leveledUp: updated.leveledUp,
       progress: updated.progress,
       starterMissions: buildStarterMissionsForPlayer(updated.progress),
@@ -6389,11 +6578,9 @@ export function initGamingAndPartyEngine(
     }
     soloCooldowns.set(uid, Date.now());
 
-    const xpEarned = Math.max(15, Math.min(50, Math.round(score / 7) + 15));
-    const coinsEarned = Math.max(10, Math.min(40, Math.round(score / 10) + 10));
+    const xpEarned = 0;
+    const coinsEarned = 0;
     const updated = awardPlayerProgress(uid, {
-      xpDelta: xpEarned,
-      coinsDelta: coinsEarned,
       isWin: score >= 100,
       isGamePlayed: true,
       badge:
@@ -6443,6 +6630,8 @@ export function initGamingAndPartyEngine(
       claimedToday,
       canClaimToday: !claimedToday,
       shouldAutoPopupToday,
+      lockedUntilNextDay: claimedToday,
+      nextResetAt: getNextISTMidnightIso(),
       activeDay,
       coins: Number(rec.coins || 0),
       lastWeeklyClaimDate: rec.lastWeeklyClaimDate || "",
@@ -6467,6 +6656,8 @@ export function initGamingAndPartyEngine(
         claimedToday: false,
         canClaimToday: false,
         shouldAutoPopupToday: false,
+        lockedUntilNextDay: false,
+        nextResetAt: getNextISTMidnightIso(),
         activeDay: 1,
         coins: 0,
         rewards: WEEKLY_REWARD_SCHEDULE,
@@ -6490,7 +6681,7 @@ export function initGamingAndPartyEngine(
     rec.weeklyPopupSeenDate = today;
     rec.updatedAt = new Date().toISOString();
     progressMap.set(uid, rec);
-    saveProgressToDisk();
+    saveProgressToDisk(true);
     hooks.syncUserGamerStats(uid, rec);
     return res.json({
       success: true,
@@ -6513,6 +6704,7 @@ export function initGamingAndPartyEngine(
         success: false,
         error: "आज का Weekly Reward पहले ही क्लेम हो चुका है। कल नया इनाम मिलेगा!",
         ...computeWeeklyStatus(rec),
+        remainingCoins: Number(rec.coins || 0),
         progress: rec,
       });
     }
@@ -6538,8 +6730,11 @@ export function initGamingAndPartyEngine(
     const updated = awardPlayerProgress(uid, {
       coinsDelta: awardedCoins,
       xpDelta: awardedXp,
+      allowRewardCredit: true,
       badge: isMystery ? "weekly_mystery_champ" : rec.streakDays >= 3 ? "streak_3_days" : undefined,
     });
+    saveProgressToDisk(true);
+    hooks.syncUserGamerStats(uid, updated.progress);
 
     broadcastPlayerGrowth(uid, updated.leveledUp);
     broadcastLeaderboard();
@@ -6550,6 +6745,7 @@ export function initGamingAndPartyEngine(
       claimedDay: claimDay,
       awardedCoins,
       awardedXp,
+      remainingCoins: Number(updated.progress.coins || 0),
       isMystery,
       leveledUp: updated.leveledUp,
       progress: updated.progress,
@@ -6583,7 +6779,9 @@ export function initGamingAndPartyEngine(
     const uid = String(req.query.userId || "").trim().toUpperCase();
     if (uid) {
       const rec = ensurePlayerProgress(uid);
-      return res.json({ success: true, moments: Array.isArray(rec.moments) ? rec.moments : [] });
+      const list = Array.isArray(rec.moments) ? [...rec.moments] : [];
+      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      return res.json({ success: true, moments: list });
     }
     const feed: MomentPostData[] = [];
     for (const p of progressMap.values()) {
@@ -6592,7 +6790,7 @@ export function initGamingAndPartyEngine(
       }
     }
     feed.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    return res.json({ success: true, moments: feed.slice(0, 30) });
+    return res.json({ success: true, moments: feed.slice(0, 100) });
   });
 
   app.post("/api/gaming/moments", (req: Request, res: Response) => {
@@ -6610,7 +6808,7 @@ export function initGamingAndPartyEngine(
     if (rawImageUrl) {
       if (rawImageUrl.startsWith("data:image/")) {
         const allowedDataPrefix = /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(rawImageUrl);
-        if (!allowedDataPrefix || rawImageUrl.length > 520_000) {
+        if (!allowedDataPrefix || rawImageUrl.length > 1_200_000) {
           return res.status(400).json({
             success: false,
             error: "फोटो साइज़ बहुत बड़ा है या फॉर्मेट अमान्य है (JPG/PNG/WebP चुनें)।",
@@ -6641,10 +6839,12 @@ export function initGamingAndPartyEngine(
       comments: [],
       createdAt: new Date().toISOString(),
     };
-    rec.moments = [post, ...(Array.isArray(rec.moments) ? rec.moments : [])].slice(0, 24);
+    const nextMoments = [post, ...(Array.isArray(rec.moments) ? rec.moments : [])];
+    nextMoments.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    rec.moments = nextMoments.slice(0, 100);
     rec.updatedAt = new Date().toISOString();
     progressMap.set(uid, rec);
-    saveProgressToDisk();
+    saveProgressToDisk(true);
     broadcastPlayerGrowth(uid, false);
     broadcastLeaderboard();
     return res.status(201).json({ success: true, moment: post, moments: rec.moments, progress: rec });
@@ -6678,7 +6878,7 @@ export function initGamingAndPartyEngine(
     target.likedBy = likedBy;
     owner.updatedAt = new Date().toISOString();
     progressMap.set(ownerUid, owner);
-    saveProgressToDisk();
+    saveProgressToDisk(true);
     if (liked && ownerUid !== uid) {
       sendToUser(ownerUid, "social:moment_like", {
         momentId,
@@ -6715,7 +6915,7 @@ export function initGamingAndPartyEngine(
     target.comments = [...(Array.isArray(target.comments) ? target.comments : []), comment].slice(-50);
     owner.updatedAt = new Date().toISOString();
     progressMap.set(ownerUid, owner);
-    saveProgressToDisk();
+    saveProgressToDisk(true);
     if (ownerUid !== uid) {
       sendToUser(ownerUid, "social:moment_comment", {
         momentId,
@@ -6736,7 +6936,7 @@ export function initGamingAndPartyEngine(
     owner.moments = before.filter((m) => m.id !== momentId);
     owner.updatedAt = new Date().toISOString();
     progressMap.set(uid, owner);
-    saveProgressToDisk();
+    saveProgressToDisk(true);
     return res.json({ success: true, moments: owner.moments });
   });
 
@@ -6821,13 +7021,14 @@ export function initGamingAndPartyEngine(
     senderRec.giftsSent = senderRec.giftsSent!.slice(0, 40);
 
     const senderRes = awardPlayerProgress(uid, {
-      xpDelta: isSelfGift ? Math.max(15, Math.round(gift.receiverXp * 0.5)) : 15,
+      xpDelta: 0,
       coinsDelta: -gift.costCoins,
       charmsDelta: isSelfGift
         ? charmsAwarded
         : Math.max(2, Math.round(gift.costCoins * 0.25)),
       giftSent: true,
     });
+    saveProgressToDisk(true);
     broadcastPlayerGrowth(uid, senderRes.leveledUp);
     broadcastLeaderboard();
 
@@ -6838,6 +7039,7 @@ export function initGamingAndPartyEngine(
       giftIcon: gift.icon,
       receiverName,
       charmsAwarded,
+      remainingCoins: Number(senderRes.progress.coins || 0),
       progress: senderRes.progress,
       tasks: nextTasks,
       milestones: buildMilestonesForPlayer(senderRes.progress, nextTasks),

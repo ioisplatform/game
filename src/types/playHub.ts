@@ -154,6 +154,8 @@ export interface WeeklyRewardsStatus {
   lastWeeklyClaimDate?: string;
   weeklyStreakDay?: number;
   lastMysteryCoins?: number;
+  nextResetAt?: string;
+  lockedUntilNextDay?: boolean;
   rewards: WeeklyRewardTier[];
 }
 
@@ -269,6 +271,7 @@ export interface DailyTaskItem {
   description: string;
   rewardCoins: number;
   rewardXp: number;
+  rewardActiveness?: number;
   completed: boolean;
   claimed: boolean;
   progressLabel: string;
@@ -406,6 +409,8 @@ export interface RoomLiveEffect {
   effectType: 'hearts' | 'confetti' | 'fire' | 'clap' | 'star' | 'disco';
   emoji: string;
   label: string;
+  seatIndex?: number;
+  targetUserId?: string;
   createdAt: string;
 }
 
@@ -745,14 +750,22 @@ export interface GrowthMissionItem {
     | 'voiceMinutes'
     | 'bondsCount'
     | 'giftsSentCount'
+    | 'giftsReceivedCount'
     | 'charms'
     | 'momentsCount'
+    | 'likesReceived'
+    | 'protectionPts'
+    | 'ringBought'
+    | 'married'
     | 'level'
     | 'familyJoined'
     | 'coins';
   targetValue: number;
   rewardCoins: number;
   rewardXp: number;
+  rewardFamilyCoins?: number;
+  rewardFund?: number;
+  rewardHeart?: number;
   icon: string;
 }
 
@@ -809,10 +822,19 @@ export interface FamilyGachaResult {
   id: string;
   label: string;
   icon: string;
-  type: 'coins' | 'family_coins' | 'item' | 'title';
+  type: 'coins' | 'family_coins' | 'item' | 'title' | 'frame';
   amount?: number;
   itemId?: string;
+  frameId?: string;
+  durationDays?: number;
   rarity: string;
+}
+
+export interface UnlockedFrameDrop {
+  frameId: string;
+  name: string;
+  durationDays: number;
+  source: 'gacha' | 'chest';
 }
 
 export interface ChurchProposal {

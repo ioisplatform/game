@@ -1,6 +1,7 @@
 import React from 'react';
 import { EcosystemBootstrapResponse } from '../../services/ecosystemClient';
 import { GamerProgressClient, LeaderboardEntryClient } from '../../types/playHub';
+import { emitBalanceSync } from '../../utils/celebrationBus';
 import { IoisShopAndBagModal } from './IoisShopAndBagModal';
 import { VipCenterModal } from './VipCenterModal';
 import { TitlesAndBadgesModal } from './TitlesAndBadgesModal';
@@ -63,6 +64,24 @@ export const EcosystemModalsHost: React.FC<EcosystemModalsHostProps> = ({
   const badgeRankings = ecoBootstrap?.badgeRankings || [];
   const guardRankings = ecoBootstrap?.guardRankings || [];
 
+  const handleEcoStatsUpdated = (next: GamerProgressClient) => {
+    const prevCoins = Number(playerStats?.coins ?? next.coins ?? 0);
+    const nextCoins = Number(next.coins ?? prevCoins);
+    const delta = nextCoins - prevCoins;
+    emitBalanceSync({
+      userId,
+      coins: nextCoins,
+      delta: delta !== 0 ? delta : undefined,
+      xp: next.xp,
+      level: next.level,
+      charms: next.charms,
+      tokens: next.tokens,
+      sourceLabel: activeModal || 'ecosystem',
+      progress: next,
+    });
+    onStatsUpdated(next);
+  };
+
   return (
     <>
       {(activeModal === 'shop' || activeModal === 'bag') && (
@@ -71,8 +90,8 @@ export const EcosystemModalsHost: React.FC<EcosystemModalsHostProps> = ({
           onClose={onClose}
           userId={userId}
           playerStats={playerStats}
-          onStatsUpdated={onStatsUpdated}
-          initialTab={activeModal === 'bag' ? 'bag' : 'relationship'}
+          onStatsUpdated={handleEcoStatsUpdated}
+          initialTab={activeModal === 'bag' ? 'bag' : 'decorations'}
         />
       )}
 
@@ -83,7 +102,7 @@ export const EcosystemModalsHost: React.FC<EcosystemModalsHostProps> = ({
           userId={userId}
           playerStats={playerStats}
           leaderboard={leaderboard}
-          onStatsUpdated={onStatsUpdated}
+          onStatsUpdated={handleEcoStatsUpdated}
         />
       )}
 
@@ -97,7 +116,7 @@ export const EcosystemModalsHost: React.FC<EcosystemModalsHostProps> = ({
           leaderboard={leaderboard}
           badgeRankings={badgeRankings}
           guardRankings={guardRankings}
-          onStatsUpdated={onStatsUpdated}
+          onStatsUpdated={handleEcoStatsUpdated}
           onGuardRankingsUpdated={(nextGuards) =>
             onUpdateEcoBootstrap((prev) =>
               prev ? { ...prev, guardRankings: nextGuards } : prev
@@ -114,7 +133,7 @@ export const EcosystemModalsHost: React.FC<EcosystemModalsHostProps> = ({
           playerStats={playerStats}
           families={families}
           familyMissions={familyMissions}
-          onStatsUpdated={onStatsUpdated}
+          onStatsUpdated={handleEcoStatsUpdated}
           onFamiliesUpdated={(nextFamilies) =>
             onUpdateEcoBootstrap((prev) =>
               prev ? { ...prev, families: nextFamilies } : prev
@@ -138,7 +157,7 @@ export const EcosystemModalsHost: React.FC<EcosystemModalsHostProps> = ({
           leaderboard={leaderboard}
           proposals={proposals}
           weddings={weddings}
-          onStatsUpdated={onStatsUpdated}
+          onStatsUpdated={handleEcoStatsUpdated}
           onProposalsUpdated={(nextProposals) =>
             onUpdateEcoBootstrap((prev) =>
               prev ? { ...prev, proposals: nextProposals } : prev
@@ -162,7 +181,7 @@ export const EcosystemModalsHost: React.FC<EcosystemModalsHostProps> = ({
           targetName={targetName || playerStats?.fullName || 'IOIS Player'}
           roomId={roomId}
           playerStats={playerStats}
-          onStatsUpdated={onStatsUpdated}
+          onStatsUpdated={handleEcoStatsUpdated}
           onGiftSentSuccess={onNotice}
         />
       )}
@@ -173,7 +192,7 @@ export const EcosystemModalsHost: React.FC<EcosystemModalsHostProps> = ({
           onClose={onClose}
           userId={userId}
           playerStats={playerStats}
-          onStatsUpdated={onStatsUpdated}
+          onStatsUpdated={handleEcoStatsUpdated}
           onOpenShop={onSwitchModal ? () => onSwitchModal('shop') : undefined}
           onOpenVip={onSwitchModal ? () => onSwitchModal('vip') : undefined}
           onOpenFamily={onSwitchModal ? () => onSwitchModal('family') : undefined}

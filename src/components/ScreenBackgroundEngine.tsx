@@ -215,16 +215,15 @@ export const ScreenBackgroundEngine: React.FC<ScreenBackgroundEngineProps> = ({
         </div>
       )}
 
-      {/* Live Animated Overlays */}
+      {/* Calm Ambient Overlays (no distracting full-page pulsing/blinking) */}
       {!isCustomPhoto && preset.liveMotion === 'aurora' && (
         <div className="absolute inset-0 overflow-hidden">
           <div
-            className="absolute -top-1/3 -left-1/4 w-[140%] h-[70%] rounded-full blur-3xl animate-pulse"
+            className="absolute -top-1/3 -left-1/4 w-[140%] h-[70%] rounded-full blur-3xl opacity-85"
             style={{
               background: isLight
-                ? 'radial-gradient(circle, rgba(20,184,166,0.22), rgba(99,102,241,0.14), transparent 70%)'
-                : 'radial-gradient(circle, rgba(96,165,250,0.26), rgba(99,102,241,0.22), transparent 70%)',
-              animationDuration: '7s',
+                ? 'radial-gradient(circle, rgba(20,184,166,0.18), rgba(99,102,241,0.11), transparent 70%)'
+                : 'radial-gradient(circle, rgba(96,165,250,0.22), rgba(99,102,241,0.18), transparent 70%)',
             }}
           />
         </div>
@@ -233,17 +232,15 @@ export const ScreenBackgroundEngine: React.FC<ScreenBackgroundEngineProps> = ({
       {!isCustomPhoto && preset.liveMotion === 'prism' && (
         <div className="absolute inset-0 overflow-hidden">
           <div
-            className="absolute -top-24 left-1/4 w-96 h-96 rounded-full blur-3xl animate-pulse"
+            className="absolute -top-24 left-1/4 w-96 h-96 rounded-full blur-3xl opacity-80"
             style={{
-              background: isLight ? 'rgba(244, 63, 94, 0.14)' : 'rgba(244, 114, 182, 0.24)',
-              animationDuration: '5s',
+              background: isLight ? 'rgba(244, 63, 94, 0.12)' : 'rgba(244, 114, 182, 0.2)',
             }}
           />
           <div
-            className="absolute bottom-0 right-1/4 w-96 h-96 rounded-full blur-3xl animate-pulse"
+            className="absolute bottom-0 right-1/4 w-96 h-96 rounded-full blur-3xl opacity-80"
             style={{
-              background: isLight ? 'rgba(56, 189, 248, 0.16)' : 'rgba(192, 132, 252, 0.22)',
-              animationDuration: '6.5s',
+              background: isLight ? 'rgba(56, 189, 248, 0.14)' : 'rgba(192, 132, 252, 0.18)',
             }}
           />
         </div>
@@ -252,16 +249,16 @@ export const ScreenBackgroundEngine: React.FC<ScreenBackgroundEngineProps> = ({
       {!isCustomPhoto && preset.liveMotion === 'fireflies' && (
         <div className="absolute inset-0 overflow-hidden">
           {[
-            { top: '18%', left: '14%', delay: '0s' },
-            { top: '34%', left: '78%', delay: '1.2s' },
-            { top: '62%', left: '26%', delay: '2.4s' },
-            { top: '48%', left: '88%', delay: '0.7s' },
-            { top: '76%', left: '64%', delay: '1.8s' },
+            { top: '18%', left: '14%' },
+            { top: '34%', left: '78%' },
+            { top: '62%', left: '26%' },
+            { top: '48%', left: '88%' },
+            { top: '76%', left: '64%' },
           ].map((orb, idx) => (
             <span
               key={idx}
-              className="absolute w-2.5 h-2.5 rounded-full bg-amber-300/70 blur-[1px] animate-ping"
-              style={{ top: orb.top, left: orb.left, animationDuration: '4.5s', animationDelay: orb.delay }}
+              className="absolute w-2 h-2 rounded-full bg-amber-300/45 blur-[1px]"
+              style={{ top: orb.top, left: orb.left }}
             />
           ))}
         </div>

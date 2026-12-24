@@ -2,15 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { LiveAnimatedAvatar } from './LiveAnimatedAvatar';
 import {
   CheckCircle2,
-  Crown,
+  Coins,
   Flame,
-  Gift,
   HelpCircle,
   LogOut,
   Plus,
   Search,
   Sparkles,
-  Trophy,
   Users,
   X,
 } from 'lucide-react';
@@ -23,9 +21,17 @@ import {
   leaveFamilyApi,
   rollFamilyGachaApi,
 } from '../../services/ecosystemClient';
-import { FamilyGachaResult, FamilyRecord, GamerProgressClient } from '../../types/playHub';
-import { IoisCoin3D } from './IoisCoin3D';
+import {
+  FamilyGachaResult,
+  FamilyRecord,
+  GamerProgressClient,
+  UnlockedFrameDrop,
+} from '../../types/playHub';
+import { saveOwnedShowcaseFrame } from '../../data/showcaseFramesCatalog';
+import { updateUserProfileAsync, getCurrentUser } from '../../services/userService';
+import { emitLiveToast } from '../../utils/celebrationBus';
 import { soundFx } from '../../utils/soundFx';
+import { AdvancedChestPopup, AdvancedGachaPanel } from './FamilyGachaAndChestViews';
 
 interface FamilyHubModalProps {
   open: boolean;
@@ -37,6 +43,7 @@ interface FamilyHubModalProps {
   onStatsUpdated: (next: GamerProgressClient) => void;
   onFamiliesUpdated: (next: FamilyRecord[]) => void;
   onFamilyMissionsUpdated: (next: FamilyMissionStatus[]) => void;
+  initialTab?: 'my_family' | 'tasks' | 'rankings' | 'gacha' | 'create';
 }
 
 const EMBLEM_CHOICES = ['🏰', '👑', '🎶', '⚔️', '🔥', '🦁', '🌸', '💎'];
@@ -51,14 +58,15 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
   onStatsUpdated,
   onFamiliesUpdated,
   onFamilyMissionsUpdated,
+  initialTab,
 }) => {
   const myFamily = useMemo(
     () => families.find((f) => f.id === playerStats?.familyId) || null,
     [families, playerStats?.familyId]
   );
 
-  const [tab, setTab] = useState<'my_family' | 'rankings' | 'gacha' | 'create'>(
-    myFamily ? 'my_family' : 'rankings'
+  const [tab, setTab] = useState<'my_family' | 'tasks' | 'rankings' | 'gacha' | 'create'>(
+    initialTab || (myFamily ? 'my_family' : 'rankings')
   );
   const [selectedFamily, setSelectedFamily] = useState<FamilyRecord | null>(myFamily);
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,8 +78,19 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
   const [newIntro, setNewIntro] = useState('');
   const [newEmblem, setNewEmblem] = useState('🏰');
 
-  // Gacha results
+  // Gacha & Chest state
   const [gachaResults, setGachaResults] = useState<FamilyGachaResult[]>([]);
+  const [gachaUnlockedFrames, setGachaUnlockedFrames] = useState<UnlockedFrameDrop[]>([]);
+  const [rolling, setRolling] = useState(false);
+  const [chestModalThreshold, setChestModalThreshold] = useState<number | null>(null);
+  const [chestUnlockedDrop, setChestUnlockedDrop] = useState<UnlockedFrameDrop | null>(null);
+  const [equippedFrameId, setEquippedFrameId] = useState<string>(() => {
+    if (typeof window !== 'undefined' && userId) {
+      return window.localStorage.getItem(`iois_user_frame_${userId}`) || '';
+    }
+    return '';
+  });
+
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -89,6 +108,27 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
   if (!open) return null;
 
   const activeFamilyView = selectedFamily || myFamily || families[0] || null;
+  const userAvatar = playerStats?.photoUrl || '';
+
+  const handleEquipUnlockedFrame = async (frameId: string, name: string) => {
+    if (!userId) return;
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(`iois_user_frame_${userId}`, frameId);
+        window.dispatchEvent(new Event('iois_user_frame_updated'));
+      }
+      setEquippedFrameId(frameId);
+      const sessionUser = getCurrentUser();
+      if (sessionUser && sessionUser.userId?.toUpperCase() === userId.toUpperCase()) {
+        await updateUserProfileAsync({ ...sessionUser, profileFrameId: frameId });
+      }
+      soundFx.pop();
+      emitLiveToast({ kind: 'gift', title: `${name} frame equipped!` });
+      setNotice({ text: `${name} frame is now active on your profile!`, ok: true });
+    } catch {
+      setNotice({ text: 'Could not equip frame right now.', ok: false });
+    }
+  };
 
   const handleJoin = async (famId: string) => {
     if (!userId || busy) return;
@@ -102,12 +142,12 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         if (res.families) onFamiliesUpdated(res.families);
         if (res.family) setSelectedFamily(res.family);
         setTab('my_family');
-        setNotice({ text: `🏰 आप "${res.family?.name}" में शामिल हो गए! (+50 IOIS Coins)`, ok: true });
+        setNotice({ text: `Joined "${res.family?.name}"!`, ok: true });
       } else {
-        setNotice({ text: res.error || 'शामिल नहीं हो सके।', ok: false });
+        setNotice({ text: res.error || 'Could not join family.', ok: false });
       }
     } catch {
-      setNotice({ text: 'नेटवर्क त्रुटि।', ok: false });
+      setNotice({ text: 'Network error.', ok: false });
     } finally {
       setBusy(false);
     }
@@ -124,10 +164,10 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         if (res.families) onFamiliesUpdated(res.families);
         setSelectedFamily(null);
         setTab('rankings');
-        setNotice({ text: 'आपने Family छोड़ दी है।', ok: true });
+        setNotice({ text: 'You left the family.', ok: true });
       }
     } catch {
-      setNotice({ text: 'नेटवर्क त्रुटि।', ok: false });
+      setNotice({ text: 'Network error.', ok: false });
     } finally {
       setBusy(false);
     }
@@ -149,12 +189,12 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         setNewTagline('');
         setNewIntro('');
         setTab('my_family');
-        setNotice({ text: `👑 "${res.family?.name}" स्थापित हो गई!`, ok: true });
+        setNotice({ text: `Created "${res.family?.name}"!`, ok: true });
       } else {
-        setNotice({ text: res.error || 'Family बनाने में समस्या।', ok: false });
+        setNotice({ text: res.error || 'Could not create family.', ok: false });
       }
     } catch {
-      setNotice({ text: 'नेटवर्क त्रुटि।', ok: false });
+      setNotice({ text: 'Network error.', ok: false });
     } finally {
       setBusy(false);
     }
@@ -170,15 +210,29 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         soundFx.win();
         onStatsUpdated(res.progress);
         if (res.families) onFamiliesUpdated(res.families);
+        const drops = res.unlockedFrames || [];
+        if (drops.length > 0) {
+          drops.forEach((d) => {
+            saveOwnedShowcaseFrame(userId, d.frameId, 'chest', d.durationDays);
+          });
+          setChestUnlockedDrop(drops[0]);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('iois_user_frame_updated'));
+          }
+        }
+        const totalCoins = (res.bonusIoisCoins || 0) + (res.bonusFamilyCoins || 0);
         setNotice({
-          text: `🎁 Chest ${threshold} अनलॉक! +${(res.bonusIoisCoins || 0) + (res.bonusFamilyCoins || 0)} IOIS Coins!`,
+          text:
+            drops.length > 0
+              ? `Chest ${threshold} opened! +${totalCoins} Gold & ${drops[0].name} (${drops[0].durationDays}d) unlocked!`
+              : `Chest ${threshold} opened! +${totalCoins} Gold Coins!`,
           ok: true,
         });
       } else {
-        setNotice({ text: res.error || 'Chest क्लेम नहीं हो सका।', ok: false });
+        setNotice({ text: res.error || 'Could not claim chest.', ok: false });
       }
     } catch {
-      setNotice({ text: 'नेटवर्क त्रुटि।', ok: false });
+      setNotice({ text: 'Network error.', ok: false });
     } finally {
       setBusy(false);
     }
@@ -195,90 +249,132 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         onStatsUpdated(res.progress);
         if (res.familyMissions) onFamilyMissionsUpdated(res.familyMissions);
         if (res.families) onFamiliesUpdated(res.families);
-        setNotice({ text: '✅ Family मिशन रिवॉर्ड क्लेम हुआ!', ok: true });
+        setNotice({ text: 'Family task reward claimed!', ok: true });
       } else {
-        setNotice({ text: res.error || 'क्लेम करने में समस्या।', ok: false });
+        setNotice({ text: res.error || 'Could not claim task.', ok: false });
       }
     } catch {
-      setNotice({ text: 'नेटवर्क त्रुटि।', ok: false });
+      setNotice({ text: 'Network error.', ok: false });
     } finally {
       setBusy(false);
     }
   };
 
-  const handleGacha = async (count: 1 | 10) => {
-    if (!userId || busy) return;
+  const handleGacha = async (count: 1 | 10, mode: 'advanced' | 'super') => {
+    if (!userId || busy || rolling) return;
     setBusy(true);
+    setRolling(true);
     setNotice(null);
     try {
-      const res = await rollFamilyGachaApi(userId, count);
+      // Brief playful capsule bounce before revealing
+      const [res] = await Promise.all([
+        rollFamilyGachaApi(userId, count, mode),
+        new Promise((resolve) => setTimeout(resolve, 650)),
+      ]);
       if (res.success && res.progress) {
         soundFx.win();
         onStatsUpdated(res.progress);
         setGachaResults(res.results || []);
+        const drops = res.unlockedFrames || [];
+        setGachaUnlockedFrames(drops);
+        if (drops.length > 0) {
+          drops.forEach((d) => {
+            saveOwnedShowcaseFrame(userId, d.frameId, 'gacha', d.durationDays);
+          });
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('iois_user_frame_updated'));
+          }
+          emitLiveToast({
+            kind: 'gift',
+            title: `Unlocked ${drops[0].name} (${drops[0].durationDays}d)!`,
+          });
+        }
         setNotice({
-          text: `🎰 Gacha x${count} पूरा! जीते: ${(res.coinsWon || 0) + (res.familyCoinsWon || 0)} IOIS Coins!`,
+          text:
+            drops.length > 0
+              ? `Gacha x${count} complete! Won ${(res.coinsWon || 0).toLocaleString()} Gold & ${drops.length} frame${drops.length > 1 ? 's' : ''}!`
+              : `Gacha x${count} complete! Won ${(res.coinsWon || 0).toLocaleString()} Gold Coins.`,
           ok: true,
         });
       } else {
-        setNotice({ text: res.error || 'Gacha रोल नहीं हो सका।', ok: false });
+        setNotice({ text: res.error || 'Could not roll Gacha.', ok: false });
       }
     } catch {
-      setNotice({ text: 'नेटवर्क त्रुटि।', ok: false });
+      setNotice({ text: 'Network error.', ok: false });
     } finally {
+      setRolling(false);
       setBusy(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-slate-900 border border-white/15 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden text-white">
-        {/* Header */}
-        <div className="px-5 py-4 bg-gradient-to-r from-orange-900/90 via-rose-900/80 to-slate-900 border-b border-white/10 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-rose-500 flex items-center justify-center text-2xl shadow-lg">
+    <div
+      className="fixed inset-0 z-[1080] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full sm:max-w-[460px] h-[94dvh] sm:h-[88dvh] sm:max-h-[800px] flex flex-col bg-[#f5f8fc] border border-slate-200 rounded-t-[28px] sm:rounded-[28px] shadow-2xl overflow-hidden text-slate-900">
+        {/* Pastel Light Header */}
+        <div
+          className="px-4 py-3.5 border-b border-sky-100 flex items-center justify-between gap-2 shrink-0"
+          style={{
+            background: 'linear-gradient(135deg, #fff5eb 0%, #eef7ff 55%, #ffffff 100%)',
+          }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#ff9a52] to-[#ff6338] flex items-center justify-center text-xl shadow-sm shrink-0">
               🏰
             </div>
-            <div>
-              <h2 className="text-lg font-extrabold tracking-tight flex items-center gap-2">
-                IOIS Family Club
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-[15.5px] font-black text-slate-900 truncate">Family Club</h2>
                 <button
+                  type="button"
                   onClick={() => setShowGuide((v) => !v)}
-                  className="p-1 rounded-lg bg-white/10 hover:bg-white/20"
+                  className="p-1 rounded-full bg-white/80 hover:bg-sky-100 text-slate-500 cursor-pointer"
                   title="Family Guide"
                 >
-                  <HelpCircle className="w-4 h-4" />
+                  <HelpCircle className="w-3.5 h-3.5" />
                 </button>
-              </h2>
-              <p className="text-xs text-slate-200">
-                IOIS Coins: <strong className="text-amber-300 tabular-nums">{(playerStats?.coins || 0).toLocaleString()}</strong> · Weekly Rankings · Chests & Gacha
-              </p>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 tabular-nums">
+                <Coins className="w-3 h-3 text-amber-500" />
+                <span className="text-amber-600">{(playerStats?.coins || 0).toLocaleString()}</span>
+                <span>Gold · Chests &amp; Gacha</span>
+              </div>
             </div>
           </div>
+
           <button
+            type="button"
             onClick={onClose}
-            className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
+            className="w-8 h-8 rounded-full bg-white hover:bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 cursor-pointer shrink-0"
             aria-label="Close family"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Nav */}
-        <div className="px-4 py-2.5 bg-slate-950/60 border-b border-white/10 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        {/* Crisp Segmented Pastel Tabs */}
+        <div className="px-3 py-2 bg-white border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
           {[
-            { id: 'my_family', label: myFamily ? 'My Family' : 'Family Details' },
-            { id: 'rankings', label: `Rankings (${families.length})` },
-            { id: 'gacha', label: 'Family Gacha 🎰' },
-            { id: 'create', label: '+ Create Family' },
+            { id: 'my_family', label: myFamily ? 'Profile' : 'Family' },
+            { id: 'tasks', label: 'Tasks' },
+            { id: 'gacha', label: 'Gacha' },
+            { id: 'rankings', label: `Rank (${families.length})` },
+            { id: 'create', label: '+ Create' },
           ].map((t) => (
             <button
               key={t.id}
+              type="button"
               onClick={() => setTab(t.id as any)}
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
+              className={`px-3 py-1.5 rounded-full text-[11.5px] font-black whitespace-nowrap cursor-pointer transition shrink-0 ${
                 tab === t.id
-                  ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 shadow-md'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                  ? t.id === 'gacha'
+                    ? 'bg-gradient-to-r from-[#ff8a4c] to-[#ff5e3a] text-white shadow-xs'
+                    : 'bg-sky-500 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
               }`}
             >
               {t.label}
@@ -287,119 +383,142 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
         </div>
 
         {showGuide && (
-          <div className="mx-4 mt-3 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-100 space-y-1">
-            <div className="font-extrabold">📖 IOIS Family Guide:</div>
-            <p>• Family में जुड़कर वॉइस रूम व गेम्स खेलें, Activeness बढ़ाएं और 20/60/100 Chest खोलें।</p>
-            <p>• प्राप्त IOIS Coins से <strong>Family Gacha</strong> घुमाएं या Shop के Family Tab में एक्सक्लूसिव आइटम खरीदें!</p>
+          <div className="mx-3 mt-2.5 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1 shrink-0">
+            <div className="font-black">Family &amp; Frame Rules</div>
+            <p>• Complete Family Tasks to boost Activeness and unlock Normal (20), Advanced (60) &amp; Rare (100) Chests.</p>
+            <p>• Advanced &amp; Rare Chests unlock the <strong>Fire</strong> frame (3/7 days). Roll <strong>Family Gacha</strong> for 1/3/7 day frames!</p>
           </div>
         )}
 
         {notice && (
           <div
-            className={`mx-4 mt-3 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between ${
+            className={`mx-3 mt-2.5 px-3 py-2 rounded-xl text-[11.5px] font-bold flex items-center justify-between gap-2 shrink-0 ${
               notice.ok
-                ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
-                : 'bg-rose-500/20 text-rose-200 border border-rose-400/30'
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-rose-50 text-rose-700 border border-rose-200'
             }`}
           >
             <span>{notice.text}</span>
-            <button onClick={() => setNotice(null)}>
-              <X className="w-4 h-4" />
+            <button type="button" onClick={() => setNotice(null)} className="cursor-pointer">
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        {/* Scrollable Content */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-3.5 space-y-3.5">
           {tab === 'my_family' && activeFamilyView && (
             <>
-              {/* Hero Banner */}
-              <div
-                className={`rounded-3xl p-5 bg-gradient-to-br ${activeFamilyView.coverGradient} text-white shadow-xl`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-4xl shadow-inner">
+              {/* Crisp Pastel Family Hero Card */}
+              <div className="rounded-3xl bg-white border border-slate-200/80 p-4 shadow-xs space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${activeFamilyView.coverGradient} flex items-center justify-center text-3xl shadow-sm shrink-0`}
+                    >
                       {activeFamilyView.emblem}
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-xl font-black">{activeFamilyView.name}</h3>
-                        <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-black/30">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="text-[16px] font-black text-slate-900 truncate">
+                          {activeFamilyView.name}
+                        </h3>
+                        <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-black">
                           Lv.{activeFamilyView.level}
                         </span>
                       </div>
-                      <p className="text-xs text-white/90 mt-0.5">{activeFamilyView.tagline}</p>
-                      <div className="flex flex-wrap gap-3 text-[11px] font-bold mt-2 text-white/90 tabular-nums">
-                        <span>👑 Leader: {activeFamilyView.leaderName}</span>
-                        <span>👥 Members: {activeFamilyView.members.length}</span>
-                        <span>🔥 Weekly: {activeFamilyView.weeklyActiveness.toLocaleString()}</span>
+                      <p className="text-[11.5px] text-slate-500 mt-0.5 line-clamp-1">
+                        {activeFamilyView.tagline}
+                      </p>
+                      <div className="flex items-center gap-2.5 text-[10.5px] font-bold text-slate-500 mt-1 tabular-nums">
+                        <span>👑 {activeFamilyView.leaderName}</span>
+                        <span>👥 {activeFamilyView.members.length}</span>
+                        <span>🔥 {activeFamilyView.weeklyActiveness.toLocaleString()}</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {myFamily?.id === activeFamilyView.id ? (
-                      <button
-                        disabled={busy}
-                        onClick={handleLeave}
-                        className="min-h-[42px] px-4 rounded-xl bg-black/35 hover:bg-black/50 text-xs font-bold flex items-center gap-1.5"
-                      >
-                        <LogOut className="w-4 h-4" /> Leave
-                      </button>
-                    ) : (
-                      <button
-                        disabled={busy}
-                        onClick={() => handleJoin(activeFamilyView.id)}
-                        className="min-h-[42px] px-5 rounded-xl bg-white text-slate-950 text-xs font-black hover:bg-amber-200 transition shadow"
-                      >
-                        Join Family
-                      </button>
-                    )}
-                  </div>
+                  {myFamily?.id === activeFamilyView.id ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleLeave}
+                      className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Leave
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleJoin(activeFamilyView.id)}
+                      className="px-4 py-1.5 rounded-full bg-gradient-to-r from-[#22d3ee] to-[#1cc4f8] text-white text-[11.5px] font-black shadow-xs cursor-pointer shrink-0"
+                    >
+                      Join
+                    </button>
+                  )}
                 </div>
-                <p className="mt-3 text-xs bg-black/25 rounded-xl p-3 text-white/95">
-                  {activeFamilyView.introduction}
-                </p>
+
+                {activeFamilyView.introduction && (
+                  <p className="text-[11.5px] text-slate-600 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                    {activeFamilyView.introduction}
+                  </p>
+                )}
               </div>
 
-              {/* Today Activeness Chests 20 / 60 / 100 */}
-              <div className="rounded-2xl bg-slate-800/70 border border-white/10 p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-extrabold flex items-center gap-2">
-                    <Flame className="w-4 h-4 text-orange-400" />
-                    Today&apos;s Family Activeness Chests
+              {/* Today Activeness Chests — tapping opens AdvancedChestPopup! */}
+              <div className="rounded-3xl bg-white border border-slate-200/80 p-4 shadow-xs space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[13px] font-black text-slate-900 flex items-center gap-1.5">
+                    <Flame className="w-4 h-4 text-orange-500" />
+                    <span>Activeness Chests</span>
                   </div>
-                  <span className="text-xs font-black text-amber-300 tabular-nums">
+                  <span className="text-[11.5px] font-black text-orange-500 tabular-nums">
                     {activeFamilyView.todayActiveness}/100
                   </span>
                 </div>
-                <div className="h-2.5 bg-slate-950 rounded-full overflow-hidden">
+
+                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-amber-400 to-rose-500"
+                    className="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full transition-all"
                     style={{ width: `${Math.min(100, activeFamilyView.todayActiveness)}%` }}
                   />
                 </div>
+
                 <div className="grid grid-cols-3 gap-2.5">
-                  {[20, 60, 100].map((th) => {
+                  {[
+                    { th: 20, label: 'Normal', icon: '🎁', bg: '#eff8ff', border: '#bae6fd' },
+                    { th: 60, label: 'Advanced', icon: '🧰', bg: '#fff7ed', border: '#fed7aa' },
+                    { th: 100, label: 'Rare', icon: '👑', bg: '#faf5ff', border: '#e9d5ff' },
+                  ].map(({ th, label, icon, bg, border }) => {
                     const unlocked = activeFamilyView.todayActiveness >= th;
                     const claimed = activeFamilyView.claimedChests.includes(th);
                     return (
                       <button
                         key={th}
-                        disabled={!unlocked || claimed || myFamily?.id !== activeFamilyView.id || busy}
-                        onClick={() => handleClaimChest(th)}
-                        className={`p-3 rounded-xl border text-center transition ${
-                          claimed
-                            ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
-                            : unlocked && myFamily?.id === activeFamilyView.id
-                            ? 'bg-amber-400/20 border-amber-400 text-amber-200 hover:bg-amber-400/30'
-                            : 'bg-slate-950/50 border-white/10 text-slate-400'
-                        }`}
+                        type="button"
+                        onClick={() => {
+                          setChestUnlockedDrop(null);
+                          setChestModalThreshold(th);
+                        }}
+                        className="rounded-2xl p-2.5 text-center border cursor-pointer transition hover:scale-[1.03] active:scale-[0.97]"
+                        style={{
+                          background: claimed ? '#ecfdf5' : bg,
+                          borderColor: claimed ? '#a7f3d0' : unlocked ? '#fb923c' : border,
+                        }}
                       >
-                        <div className="text-xl">🎁</div>
-                        <div className="text-xs font-black mt-1">Chest {th}</div>
-                        <div className="text-[10px]">
-                          {claimed ? 'Claimed' : unlocked ? 'Claim Now' : `Need ${th}`}
+                        <div className="text-2xl leading-none">{icon}</div>
+                        <div className="text-[11px] font-black text-slate-800 mt-1">{label}</div>
+                        <div
+                          className={`text-[9.5px] font-bold mt-0.5 ${
+                            claimed
+                              ? 'text-emerald-600'
+                              : unlocked
+                              ? 'text-orange-600'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {claimed ? 'Claimed ✓' : unlocked ? 'Open Now' : `Act ${th}`}
                         </div>
                       </button>
                     );
@@ -407,71 +526,63 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                 </div>
               </div>
 
-              {/* Family Missions */}
-              {familyMissions.length > 0 && (
-                <div className="rounded-2xl bg-slate-800/70 border border-white/10 p-4 space-y-2.5">
-                  <div className="text-sm font-extrabold">Family Daily Tasks</div>
-                  {familyMissions.map((fm) => (
-                    <div
-                      key={fm.id}
-                      className="rounded-xl bg-slate-950/60 border border-white/10 p-3 flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <div className="text-xs font-extrabold">{fm.title}</div>
-                        <div className="text-[11px] text-slate-400">
-                          {fm.description} ·{' '}
-                          <span className="text-amber-300">+{fm.rewardFamilyCoins} IOIS Coins</span> ·{' '}
-                          <span className="text-orange-300">+{fm.rewardActiveness} Act</span>
-                        </div>
-                      </div>
-                      <button
-                        disabled={!fm.completed || fm.claimed || busy}
-                        onClick={() => handleClaimFamMission(fm.id)}
-                        className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold ${
-                          fm.claimed
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : fm.completed
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-white/5 text-slate-400'
-                        }`}
-                      >
-                        {fm.claimed ? 'Claimed' : `${fm.currentValue}/${fm.targetValue}`}
-                      </button>
+              {/* Quick Jump to Family Gacha */}
+              <button
+                type="button"
+                onClick={() => setTab('gacha')}
+                className="w-full rounded-2xl p-3.5 border border-orange-200 flex items-center justify-between gap-3 cursor-pointer shadow-xs transition hover:brightness-[0.99]"
+                style={{
+                  background: 'linear-gradient(135deg, #fff5eb 0%, #e0f2fe 100%)',
+                }}
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <span className="text-2xl">🎰</span>
+                  <div>
+                    <div className="text-[13px] font-black text-slate-900">
+                      Advanced &amp; Super Family Gacha
                     </div>
-                  ))}
+                    <div className="text-[10.5px] font-semibold text-slate-500">
+                      Roll to unlock 1/3/7 day showcase frames
+                    </div>
+                  </div>
                 </div>
-              )}
+                <span className="px-3 py-1.5 rounded-full bg-gradient-to-r from-[#ff8a4c] to-[#ff5e3a] text-white text-[11px] font-black shrink-0 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3" /> Roll
+                </span>
+              </button>
 
               {/* Members */}
-              <div className="rounded-2xl bg-slate-800/70 border border-white/10 p-4 space-y-2.5">
-                <div className="text-sm font-extrabold flex items-center gap-2">
-                  <Users className="w-4 h-4 text-amber-300" />
-                  Major & Active Members ({activeFamilyView.members.length})
+              <div className="rounded-3xl bg-white border border-slate-200/80 p-4 shadow-xs space-y-2.5">
+                <div className="text-[13px] font-black text-slate-900 flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-sky-500" />
+                  <span>Members ({activeFamilyView.members.length})</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-2">
                   {activeFamilyView.members.map((m) => (
                     <div
                       key={m.userId}
-                      className="rounded-xl bg-slate-950/60 border border-white/10 p-3 flex items-center justify-between"
+                      className="rounded-2xl bg-slate-50 border border-slate-100 p-2.5 flex items-center justify-between gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <LiveAnimatedAvatar
                           src={m.photoUrl}
                           alt={m.fullName}
                           seed={m.userId || m.fullName}
-                          size={40}
+                          size={38}
                           isLive
                           level={m.level}
                           showLiveDot
                         />
                         <div className="min-w-0">
-                          <div className="text-xs font-bold leading-snug break-words">{m.fullName}</div>
-                          <div className="text-[10px] text-amber-300 uppercase font-extrabold">
+                          <div className="text-[12px] font-bold text-slate-900 truncate">
+                            {m.fullName}
+                          </div>
+                          <div className="text-[10px] font-bold text-amber-600 uppercase">
                             {m.role} · Lv.{m.level}
                           </div>
                         </div>
                       </div>
-                      <span className="text-[11px] font-bold text-cyan-300 tabular-nums">
+                      <span className="text-[11px] font-black text-sky-600 tabular-nums">
                         {m.contribution.toLocaleString()} pts
                       </span>
                     </div>
@@ -481,15 +592,78 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
             </>
           )}
 
+          {tab === 'tasks' && (
+            <div className="space-y-2.5">
+              {familyMissions.length === 0 ? (
+                <div className="rounded-3xl bg-white border border-slate-200 p-6 text-center text-[12.5px] text-slate-400">
+                  Join a Family to unlock daily Family Tasks.
+                </div>
+              ) : (
+                familyMissions.map((fm) => (
+                  <div
+                    key={fm.id}
+                    className="rounded-2xl bg-white border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 shadow-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-black text-slate-900">{fm.title}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{fm.description}</div>
+                      <div className="mt-1.5 flex items-center gap-2 text-[10.5px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                          +{fm.rewardFamilyCoins} Gold
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-600 border border-orange-200">
+                          +{fm.rewardActiveness} Act
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!fm.completed || fm.claimed || busy}
+                      onClick={() => handleClaimFamMission(fm.id)}
+                      className={`px-3.5 py-2 rounded-full text-[11.5px] font-black shrink-0 cursor-pointer transition ${
+                        fm.claimed
+                          ? 'bg-emerald-100 text-emerald-700 cursor-default'
+                          : fm.completed
+                          ? 'bg-gradient-to-r from-[#ff8a4c] to-[#ff5e3a] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-400 cursor-default'
+                      }`}
+                    >
+                      {fm.claimed ? 'Claimed' : `${fm.currentValue}/${fm.targetValue}`}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {tab === 'gacha' && (
+            <AdvancedGachaPanel
+              coins={playerStats?.coins || 0}
+              familyFund={activeFamilyView?.weeklyActiveness || 0}
+              avatarSrc={userAvatar}
+              busy={busy}
+              rolling={rolling}
+              results={gachaResults}
+              unlockedFrames={gachaUnlockedFrames}
+              equippedFrameId={equippedFrameId}
+              onRoll={handleGacha}
+              onEquipFrame={handleEquipUnlockedFrame}
+              onClearResults={() => {
+                setGachaResults([]);
+                setGachaUnlockedFrames([]);
+              }}
+            />
+          )}
+
           {tab === 'rankings' && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Family नाम, लीडर या टैगलाइन खोजें..."
-                  className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-slate-950 border border-white/15 text-xs text-white focus:outline-none focus:border-amber-400"
+                  placeholder="Search family name or leader..."
+                  className="w-full py-2.5 pl-10 pr-4 rounded-2xl bg-white border border-slate-200 text-[12.5px] text-slate-900 outline-none focus:border-sky-400"
                 />
               </div>
 
@@ -498,48 +672,51 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                 return (
                   <div
                     key={fam.id}
-                    className="rounded-2xl bg-slate-800/70 border border-white/10 p-4 flex flex-wrap items-center justify-between gap-3"
+                    className="rounded-2xl bg-white border border-slate-200/80 p-3 flex items-center justify-between gap-2.5 shadow-xs"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-amber-400/20 text-amber-300 font-black text-xs flex items-center justify-center shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-7 h-7 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 font-black text-[11px] flex items-center justify-center shrink-0">
                         #{idx + 1}
                       </div>
-                      <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center text-2xl shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-xl shrink-0">
                         {fam.emblem}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm font-extrabold flex items-center gap-2">
-                          {fam.name}
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10">Lv.{fam.level}</span>
+                        <div className="text-[13px] font-black text-slate-900 flex items-center gap-1.5 truncate">
+                          <span className="truncate">{fam.name}</span>
+                          <span className="text-[9.5px] px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                            Lv.{fam.level}
+                          </span>
                         </div>
-                        <p className="text-xs text-slate-300 leading-snug break-words">{fam.tagline}</p>
-                        <div className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
-                          👥 {fam.members.length} · 🔥 {fam.weeklyActiveness.toLocaleString()} weekly pts
+                        <div className="text-[10.5px] text-slate-500 tabular-nums mt-0.5">
+                          👥 {fam.members.length} · 🔥 {fam.weeklyActiveness.toLocaleString()}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedFamily(fam);
                           setTab('my_family');
                         }}
-                        className="min-h-[38px] px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold"
+                        className="px-2.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10.5px] font-bold cursor-pointer"
                       >
-                        Details
+                        View
                       </button>
                       {!isMine ? (
                         <button
+                          type="button"
                           disabled={busy}
                           onClick={() => handleJoin(fam.id)}
-                          className="min-h-[38px] px-4 rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 text-xs font-black"
+                          className="px-3 py-1.5 rounded-full bg-gradient-to-r from-[#22d3ee] to-[#1cc4f8] text-white text-[10.5px] font-black cursor-pointer"
                         >
                           Join
                         </button>
                       ) : (
-                        <span className="min-h-[38px] px-3 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-bold inline-flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Joined
+                        <span className="px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-black inline-flex items-center gap-0.5">
+                          <CheckCircle2 className="w-3 h-3" /> In
                         </span>
                       )}
                     </div>
@@ -549,74 +726,35 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
             </div>
           )}
 
-          {tab === 'gacha' && (
-            <div className="space-y-4">
-              <div className="rounded-3xl bg-gradient-to-br from-indigo-900 via-purple-900 to-rose-900 border border-amber-400/30 p-5 text-center space-y-3">
-                <div className="text-4xl">🎰</div>
-                <h3 className="text-xl font-black">IOIS Family Lucky Gacha</h3>
-                <p className="text-xs text-slate-200 max-w-md mx-auto">
-                  अपने IOIS Coins से स्पिन करें और 180 IOIS Jackpot, Family Crest Frame व Sakura Room Bubble जीतें!
-                </p>
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-black/40 border border-amber-400/35 text-xs font-extrabold text-amber-300 tabular-nums">
-                  <IoisCoin3D variant="gold" size={16} /> Available: {(playerStats?.coins || 0).toLocaleString()} IOIS Coins
-                </div>
-                <div className="flex flex-wrap justify-center gap-3 pt-2">
-                  <button
-                    disabled={busy}
-                    onClick={() => handleGacha(1)}
-                    className="min-h-[46px] px-6 rounded-xl bg-white text-slate-950 text-xs font-black hover:bg-amber-200 transition"
-                  >
-                    Roll x1 (25 IOIS Coins)
-                  </button>
-                  <button
-                    disabled={busy}
-                    onClick={() => handleGacha(10)}
-                    className="min-h-[46px] px-6 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-black hover:brightness-105 transition"
-                  >
-                    Roll x10 (225 IOIS Coins · 10% Off)
-                  </button>
-                </div>
-              </div>
-
-              {gachaResults.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                  {gachaResults.map((r, i) => (
-                    <div
-                      key={`${r.id}_${i}`}
-                      className="rounded-2xl bg-slate-800/80 border border-amber-400/30 p-3 text-center"
-                    >
-                      <div className="text-2xl">{r.icon}</div>
-                      <div className="text-xs font-extrabold mt-1">{r.label}</div>
-                      <div className="text-[10px] text-amber-300 font-bold">{r.rarity}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
           {tab === 'create' && (
-            <form onSubmit={handleCreate} className="rounded-2xl bg-slate-800/70 border border-white/10 p-5 space-y-4">
+            <form
+              onSubmit={handleCreate}
+              className="rounded-3xl bg-white border border-slate-200/80 p-4 space-y-3.5 shadow-xs"
+            >
               <div>
-                <h3 className="text-base font-extrabold flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-amber-300" />
-                  Create Your Own IOIS Family
+                <h3 className="text-[15px] font-black text-slate-900 flex items-center gap-1.5">
+                  <Plus className="w-4 h-4 text-sky-500" />
+                  <span>Create Your Family</span>
                 </h3>
-                <p className="text-xs text-slate-300 mt-0.5 flex items-center gap-1.5">
-                  Creation Fee: <IoisCoin3D variant="gold" size={16} /> <strong>200 IOIS Coins</strong> (Includes +100 IOIS Coins Cashback!)
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Creation Fee: <strong className="text-amber-600">200 Gold Coins</strong>
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">Choose Emblem</label>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                  Choose Emblem
+                </label>
                 <div className="flex flex-wrap gap-2">
                   {EMBLEM_CHOICES.map((em) => (
                     <button
                       type="button"
                       key={em}
                       onClick={() => setNewEmblem(em)}
-                      className={`w-11 h-11 rounded-xl text-2xl border transition ${
-                        newEmblem === em ? 'bg-amber-400/25 border-amber-400' : 'bg-slate-950 border-white/10'
+                      className={`w-10 h-10 rounded-xl text-xl border cursor-pointer transition ${
+                        newEmblem === em
+                          ? 'bg-sky-50 border-sky-400 ring-2 ring-sky-200'
+                          : 'bg-slate-50 border-slate-200'
                       }`}
                     >
                       {em}
@@ -625,52 +763,61 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">Family Name *</label>
-                  <input
-                    required
-                    minLength={3}
-                    maxLength={28}
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="e.g. Royal Legends"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">Tagline</label>
-                  <input
-                    value={newTagline}
-                    onChange={(e) => setNewTagline(e.target.value)}
-                    placeholder="Play, Sing & Rise Together!"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
-                  />
-                </div>
-              </div>
+              <input
+                required
+                minLength={3}
+                maxLength={28}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Family Name *"
+                className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[12.5px] text-slate-900 outline-none focus:border-sky-400"
+              />
 
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">Introduction</label>
-                <textarea
-                  rows={3}
-                  value={newIntro}
-                  onChange={(e) => setNewIntro(e.target.value)}
-                  placeholder="अपने परिवार के नियम और स्वागत संदेश लिखें..."
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
-                />
-              </div>
+              <input
+                value={newTagline}
+                onChange={(e) => setNewTagline(e.target.value)}
+                placeholder="Tagline (e.g. Play & Win Together!)"
+                className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[12.5px] text-slate-900 outline-none focus:border-sky-400"
+              />
+
+              <textarea
+                rows={3}
+                value={newIntro}
+                onChange={(e) => setNewIntro(e.target.value)}
+                placeholder="Family rules & welcome message..."
+                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-[12.5px] text-slate-900 outline-none focus:border-sky-400 resize-none"
+              />
 
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 text-sm font-black hover:brightness-105 disabled:opacity-50"
+                className="w-full py-3 rounded-full bg-gradient-to-r from-[#ff8a4c] to-[#ff5e3a] text-white text-[13px] font-black shadow-sm cursor-pointer disabled:opacity-60"
               >
-                {busy ? 'Creating...' : 'Create Family (200 IOIS Coins)'}
+                {busy ? 'Creating...' : 'Create Family (200 Gold)'}
               </button>
             </form>
           )}
         </div>
       </div>
+
+      {/* Pastel-Light Advanced Chest Popup */}
+      <AdvancedChestPopup
+        open={chestModalThreshold !== null}
+        threshold={chestModalThreshold ?? 60}
+        todayActiveness={activeFamilyView?.todayActiveness || 0}
+        isMember={Boolean(myFamily && activeFamilyView && myFamily.id === activeFamilyView.id)}
+        claimed={Boolean(
+          chestModalThreshold !== null &&
+            activeFamilyView?.claimedChests.includes(chestModalThreshold)
+        )}
+        busy={busy}
+        avatarSrc={userAvatar}
+        unlockedDrop={chestUnlockedDrop}
+        equippedFrameId={equippedFrameId}
+        onClose={() => setChestModalThreshold(null)}
+        onClaim={handleClaimChest}
+        onEquipFrame={handleEquipUnlockedFrame}
+      />
     </div>
   );
 };

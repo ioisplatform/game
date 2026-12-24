@@ -64,7 +64,7 @@ import {
 import { getCountryFlag } from '../data/playCountries';
 import { ConfettiBurst } from './play/ConfettiBurst';
 import { AnimatedCounterTicker } from './play/AnimatedCounterTicker';
-import { emitStatsRewardDiff, triggerRewardCelebration } from '../utils/celebrationBus';
+import { emitStatsRewardDiff, emitBalanceSync, triggerRewardCelebration } from '../utils/celebrationBus';
 import { isSoundEnabled, setSoundEnabled, soundFx } from '../utils/soundFx';
 import { syncPartyMusicEngine, stopPartyMusicLoop } from '../utils/partyMusicSync';
 import {
@@ -441,9 +441,23 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
   const syncProgressToUser = useCallback(
     (prog: GamerProgressClient) => {
       const prev = prevHubStatsRef.current;
+      const prevCoins = prev && prev.userId?.toUpperCase() === prog.userId?.toUpperCase() ? Number(prev.coins ?? 0) : undefined;
+      const nextCoins = Number(prog.coins ?? 0);
       if (prev && prev.userId?.toUpperCase() === prog.userId?.toUpperCase()) {
-        emitStatsRewardDiff(prev, prog, 'Coins & XP Updated!');
+        emitStatsRewardDiff(prev, prog, `Left: ${nextCoins.toLocaleString()} Gold`);
       }
+      emitBalanceSync({
+        userId: prog.userId,
+        coins: nextCoins,
+        delta: prevCoins !== undefined && nextCoins !== prevCoins ? nextCoins - prevCoins : undefined,
+        xp: prog.xp,
+        level: prog.level,
+        charms: prog.charms,
+        tokens: prog.tokens,
+        lastWeeklyClaimDate: prog.lastWeeklyClaimDate,
+        weeklyStreakDay: prog.weeklyStreakDay,
+        progress: prog,
+      });
       prevHubStatsRef.current = prog;
       setPlayerStats(prog);
       if (
@@ -1648,9 +1662,10 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
       if (Array.isArray(data.milestones)) setMissionMilestones(data.milestones);
       if (data.missionResetAt) setMissionResetAt(data.missionResetAt);
       setCanDailyCheckIn(false);
+      const leftCoins = Number(data.remainingCoins ?? data.progress?.coins ?? 0);
       soundFx.coin();
       triggerHubConfetti();
-      showToast(`🎁 +${data.bonusCoins} IOIS Coins & +${data.bonusXp} XP प्राप्त हुए!`);
+      showToast(`🎁 Check-In Done! Balance: ${leftCoins.toLocaleString()} Gold`);
     } else if (data?.error) {
       soundFx.error();
       showToast(data.error);
@@ -1731,8 +1746,9 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
     const data = await res.json();
     if (data?.success) {
       syncProgressToUser(data.progress);
+      const leftCoins = Number(data.progress?.coins ?? 0);
       soundFx.coin();
-      showToast(`✨ +${data.addedCoins} Free IOIS Coins Refill मिल गए!`);
+      showToast(`✨ +${data.addedCoins} Gold Added! Balance: ${leftCoins.toLocaleString()} Gold`);
     } else if (data?.error) {
       showToast(data.error);
     }
@@ -1752,9 +1768,15 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
       setTasks(data.tasks);
       if (Array.isArray(data.milestones)) setMissionMilestones(data.milestones);
       if (data.missionResetAt) setMissionResetAt(data.missionResetAt);
+      const leftCoins = Number(data.remainingCoins ?? data.progress?.coins ?? 0);
+      const earnedCoins = Number(data.awardedCoins ?? 0);
       soundFx.win();
       triggerHubConfetti();
-      showToast('🎉 मिशन इनाम IOIS Coins & XP जुड़ गए!');
+      showToast(
+        earnedCoins > 0
+          ? `🎉 +${earnedCoins} Gold Claimed! Balance: ${leftCoins.toLocaleString()} Gold`
+          : `🎉 Task Claimed! Balance: ${leftCoins.toLocaleString()} Gold`
+      );
     } else if (data?.error) {
       showToast(data.error);
     }
@@ -1778,9 +1800,10 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
         if (Array.isArray(data.tasks)) setTasks(data.tasks);
         if (Array.isArray(data.milestones)) setMissionMilestones(data.milestones);
         if (data.missionResetAt) setMissionResetAt(data.missionResetAt);
+        const leftCoins = Number(data.remainingCoins ?? data.progress?.coins ?? 0);
         soundFx.win();
         triggerHubConfetti();
-        showToast(`🎁 Bonus Chest: +${data.rewardCoins} IOIS Coins और +${data.rewardXp} XP जुड़े!`);
+        showToast(`🎁 +${data.rewardCoins} Gold Chest! Balance: ${leftCoins.toLocaleString()} Gold`);
       } else if (data?.error) {
         soundFx.error();
         showToast(data.error);
@@ -1808,9 +1831,10 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
         if (Array.isArray(data.tasks)) setTasks(data.tasks);
         if (Array.isArray(data.milestones)) setMissionMilestones(data.milestones);
         if (data.missionResetAt) setMissionResetAt(data.missionResetAt);
+        const leftCoins = Number(data.remainingCoins ?? data.progress?.coins ?? 0);
         soundFx.win();
         triggerHubConfetti();
-        showToast(`🏆 Claim All: +${data.totalCoinsEarned} IOIS Coins और +${data.totalXpEarned} XP क्रेडिट हुए!`);
+        showToast(`🏆 +${data.totalCoinsEarned} Gold Claimed! Balance: ${leftCoins.toLocaleString()} Gold`);
       } else if (data?.error) {
         soundFx.error();
         showToast(data.error);
@@ -2060,23 +2084,23 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <ConfettiBurst active={hubConfetti} />
       <GiftRocketOverlay activeGift={activeGiftFx} />
 
       {/* Toast Notification Banner */}
       {noticeBanner && (
-        <div className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white font-black text-xs sm:text-sm shadow-lg flex items-center justify-between gap-2 play-keep-white">
+        <div className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white font-black text-[11px] shadow-lg flex items-center justify-between gap-2 play-keep-white">
           <span>{noticeBanner}</span>
           <button type="button" onClick={() => setNoticeBanner(null)} className="cursor-pointer font-black">✕</button>
         </div>
       )}
 
-      {/* ==================== TOP IOIS GAMING INDIA HEADER (FOCUS TARGET CLEAN LAYOUT) ==================== */}
-      <div className="rounded-3xl p-3.5 sm:p-4 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-950 keep-dark border border-amber-400/40 shadow-xl text-white overflow-hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {/* ==================== TOP IOIS GAMING INDIA HEADER (COMPACT ROYAL VIOLET & GOLD) ==================== */}
+      <div className="rounded-2xl p-2 sm:p-2.5 bg-gradient-to-r from-[#170b33] via-[#291358] to-[#120829] keep-dark border border-[#e8c67c]/30 shadow-xl text-white overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
           {/* Left: User Avatar + Brand */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -2090,18 +2114,18 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                 preset={playerStats?.avatarPreset || DEFAULT_AVATAR}
                 photoUrl={effectiveUser?.photoUrl}
                 name={effectiveUser?.fullName || 'Guest'}
-                size={48}
+                size={36}
                 className="ring-2 ring-amber-400 group-hover:scale-105 transition"
               />
-              <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black leading-none border border-slate-950 tabular-nums">
+              <span className="absolute -bottom-1 -right-1 px-1 py-[1px] rounded-full bg-amber-400 text-slate-950 text-[8px] font-black leading-none border border-slate-950 tabular-nums">
                 Lv.{playerStats?.level || 1}
               </span>
             </button>
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <IoisOfficialLogo size={36} variant="badge" className="shrink-0" />
-                <h2 className="text-base sm:text-xl font-black tracking-tight text-rainbow-glow-3d leading-snug break-words">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <IoisOfficialLogo size={26} variant="badge" className="shrink-0" />
+                <h2 className="text-sm sm:text-base font-black tracking-tight text-rainbow-glow-3d leading-tight break-words">
                   IOIS GAMING INDIA
                 </h2>
                 <span
@@ -2247,12 +2271,12 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveModal('ranking')}
-            className="flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/10 transition cursor-pointer min-w-0"
+            className="flex flex-col items-center gap-0.5 p-1 rounded-xl hover:bg-white/10 transition cursor-pointer min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg shrink-0">
-              <Trophy className="w-5 h-5 text-slate-950" />
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow shrink-0">
+              <Trophy className="w-4 h-4 text-slate-950" />
             </div>
-            <span className="text-[10.5px] sm:text-xs font-black text-white play-keep-white leading-tight text-center break-words">
+            <span className="text-[9.5px] font-black text-white play-keep-white leading-tight text-center break-words">
               Ranking
             </span>
           </button>
@@ -2260,12 +2284,12 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveModal('fun_card')}
-            className="flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/10 transition cursor-pointer min-w-0"
+            className="flex flex-col items-center gap-0.5 p-1 rounded-xl hover:bg-white/10 transition cursor-pointer min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center shadow-lg shrink-0">
-              <Layers className="w-5 h-5 text-slate-950" />
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center shadow shrink-0">
+              <Layers className="w-4 h-4 text-slate-950" />
             </div>
-            <span className="text-[10.5px] sm:text-xs font-black text-white play-keep-white leading-tight text-center break-words">
+            <span className="text-[9.5px] font-black text-white play-keep-white leading-tight text-center break-words">
               Fun Card
             </span>
           </button>
@@ -2273,17 +2297,17 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveModal('tasks')}
-            className="flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/10 transition cursor-pointer min-w-0"
+            className="flex flex-col items-center gap-0.5 p-1 rounded-xl hover:bg-white/10 transition cursor-pointer min-w-0"
           >
-            <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-br from-pink-400 to-rose-500 flex items-center justify-center shadow-lg shrink-0">
-              <CheckSquare className="w-5 h-5 text-white" />
+            <div className="relative w-8 h-8 rounded-xl bg-gradient-to-br from-pink-400 to-rose-500 flex items-center justify-center shadow shrink-0">
+              <CheckSquare className="w-4 h-4 text-white" />
               {unclaimedTasksCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-[10px] font-black text-white flex items-center justify-center ring-2 ring-slate-950 tabular-nums">
+                <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-[8.5px] font-black text-white flex items-center justify-center ring-1 ring-slate-950 tabular-nums">
                   {unclaimedTasksCount}
                 </span>
               )}
             </div>
-            <span className="text-[10.5px] sm:text-xs font-black text-white play-keep-white leading-tight text-center break-words">
+            <span className="text-[9.5px] font-black text-white play-keep-white leading-tight text-center break-words">
               Missions
             </span>
           </button>
@@ -2291,12 +2315,12 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           <button
             type="button"
             onClick={() => setViewMode(viewMode === 'rooms' ? 'lobby' : 'rooms')}
-            className="flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/10 transition cursor-pointer min-w-0"
+            className="flex flex-col items-center gap-0.5 p-1 rounded-xl hover:bg-white/10 transition cursor-pointer min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-400 to-indigo-500 flex items-center justify-center shadow-lg shrink-0">
-              <Mic className="w-5 h-5 text-white" />
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-400 to-indigo-500 flex items-center justify-center shadow shrink-0">
+              <Mic className="w-4 h-4 text-white" />
             </div>
-            <span className="text-[10.5px] sm:text-xs font-black text-white play-keep-white leading-tight text-center break-words">
+            <span className="text-[9.5px] font-black text-white play-keep-white leading-tight text-center break-words">
               Game Room
             </span>
           </button>
@@ -2304,12 +2328,12 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveModal('partner_gifts')}
-            className="flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/10 transition cursor-pointer min-w-0"
+            className="flex flex-col items-center gap-0.5 p-1 rounded-xl hover:bg-white/10 transition cursor-pointer min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center shadow-lg shrink-0">
-              <Heart className="w-5 h-5 text-white fill-white" />
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center shadow shrink-0">
+              <Heart className="w-4 h-4 text-white fill-white" />
             </div>
-            <span className="text-[10.5px] sm:text-xs font-black text-white play-keep-white leading-tight text-center break-words">
+            <span className="text-[9.5px] font-black text-white play-keep-white leading-tight text-center break-words">
               Charms &amp; Gifts
             </span>
           </button>
@@ -2317,12 +2341,12 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveModal('events')}
-            className="flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/10 transition cursor-pointer min-w-0"
+            className="flex flex-col items-center gap-0.5 p-1 rounded-xl hover:bg-white/10 transition cursor-pointer min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shrink-0">
-              <Gift className="w-5 h-5 text-white" />
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow shrink-0">
+              <Gift className="w-4 h-4 text-white" />
             </div>
-            <span className="text-[10.5px] sm:text-xs font-black text-white play-keep-white leading-tight text-center break-words">
+            <span className="text-[9.5px] font-black text-white play-keep-white leading-tight text-center break-words">
               Event Center
             </span>
           </button>
@@ -2330,32 +2354,32 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           <button
             type="button"
             onClick={() => setEcoModal('shop')}
-            className="flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/10 transition cursor-pointer min-w-0"
+            className="flex flex-col items-center gap-0.5 p-1 rounded-xl hover:bg-white/10 transition cursor-pointer min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-slate-800 via-amber-950 to-slate-900 border border-amber-400/50 flex items-center justify-center shadow-lg shrink-0">
-              <IoisCoin3D variant="gold" size={26} />
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-slate-800 via-amber-950 to-slate-900 border border-amber-400/50 flex items-center justify-center shadow shrink-0">
+              <IoisCoin3D variant="gold" size={20} />
             </div>
-            <span className="text-[10.5px] sm:text-xs font-black text-white play-keep-white leading-tight text-center break-words">
+            <span className="text-[9.5px] font-black text-white play-keep-white leading-tight text-center break-words">
               IOIS Shop
             </span>
           </button>
         </div>
 
         {/* ==================== ECOSYSTEM 6-PILL LAUNCHER (VIP, BAG, TITLES, FAMILY, CHURCH, GIFT WALL) ==================== */}
-        <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-2.5 border-t border-white/10">
+        <div className="flex flex-wrap items-center gap-1 mt-1.5 pt-1.5 border-t border-white/10">
           {[
             { id: 'vip' as EcosystemModalKind, label: `👑 VIP ${playerStats?.vipLevel ? `Lv.${playerStats.vipLevel}` : 'Center'}`, cls: 'from-amber-400/25 to-orange-500/25 border-amber-400/50 text-amber-200' },
-            { id: 'bag' as EcosystemModalKind, label: '🎒 My Bag & Store', cls: 'from-sky-500/25 to-indigo-500/25 border-sky-400/45 text-sky-200' },
-            { id: 'titles' as EcosystemModalKind, label: '🏅 Titles & Badges', cls: 'from-violet-500/25 to-purple-500/25 border-violet-400/45 text-violet-200' },
-            { id: 'family' as EcosystemModalKind, label: '🏰 Family Club', cls: 'from-emerald-500/25 to-teal-500/25 border-emerald-400/45 text-emerald-200' },
-            { id: 'church' as EcosystemModalKind, label: '💒 Church & Home', cls: 'from-rose-500/25 to-pink-500/25 border-rose-400/45 text-rose-200' },
-            { id: 'gift_wall' as EcosystemModalKind, label: '🎁 67-Gift Wall', cls: 'from-fuchsia-500/25 to-amber-500/25 border-fuchsia-400/45 text-fuchsia-200' },
+            { id: 'bag' as EcosystemModalKind, label: '🎒 Bag & Store', cls: 'from-sky-500/25 to-indigo-500/25 border-sky-400/45 text-sky-200' },
+            { id: 'titles' as EcosystemModalKind, label: '🏅 Titles', cls: 'from-violet-500/25 to-purple-500/25 border-violet-400/45 text-violet-200' },
+            { id: 'family' as EcosystemModalKind, label: '🏰 Family', cls: 'from-emerald-500/25 to-teal-500/25 border-emerald-400/45 text-emerald-200' },
+            { id: 'church' as EcosystemModalKind, label: '💒 Church', cls: 'from-rose-500/25 to-pink-500/25 border-rose-400/45 text-rose-200' },
+            { id: 'gift_wall' as EcosystemModalKind, label: '🎁 Gift Wall', cls: 'from-fuchsia-500/25 to-amber-500/25 border-fuchsia-400/45 text-fuchsia-200' },
           ].map((pill) => (
             <button
               key={pill.id}
               type="button"
               onClick={() => setEcoModal(pill.id)}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl bg-gradient-to-r ${pill.cls} border text-[11px] font-black hover:brightness-110 active:scale-95 transition cursor-pointer whitespace-nowrap`}
+              className={`min-h-[28px] px-2 py-1 rounded-lg bg-gradient-to-r ${pill.cls} border text-[10px] font-black hover:brightness-110 active:scale-95 transition cursor-pointer whitespace-nowrap`}
             >
               {pill.label}
             </button>
@@ -2365,27 +2389,27 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
 
       {/* ==================== ACTIVE GAME & VOICE ARENA VIEW ==================== */}
       {viewMode === 'arena' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl bg-[#160a30]/90 border border-[#e8c67c]/22 px-2 py-1.5 backdrop-blur-md">
             <button
               type="button"
               onClick={() => setViewMode('lobby')}
-              className="btn-3d-dark px-3.5 py-1.5 rounded-xl text-xs font-black text-amber-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-amber-200 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to IOIS GAMING INDIA Lobby</span>
+              <span>Lobby</span>
             </button>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-1">
+            <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5 flex-1">
               {GAME_CATALOG.filter((g) => g.id !== 'party_club').map((g) => (
                 <button
                   key={g.id}
                   type="button"
                   onClick={() => openGameOrRoom(g)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition whitespace-nowrap shrink-0 ${
+                  className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer transition whitespace-nowrap shrink-0 ${
                     selectedGameId === g.id
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                      ? 'bg-gradient-to-r from-[#8b72ff] to-[#6366f1] text-white shadow-[0_2px_10px_rgba(124,99,255,0.5)]'
+                      : 'bg-white/6 text-white/75 hover:bg-white/14 border border-white/8'
                   }`}
                 >
                   {g.title}
@@ -2395,8 +2419,8 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
           </div>
 
           {!activeRoom ? (
-            <div className="rounded-3xl border border-indigo-500/30 bg-slate-950/90 p-8 text-center space-y-3">
-              <div className="mx-auto h-9 w-9 rounded-full border-2 border-amber-400/30 border-t-amber-300 animate-spin" />
+            <div className="rounded-[24px] border border-[#e8c67c]/28 iois-concert-stage-bg p-8 text-center space-y-3">
+              <div className="mx-auto h-9 w-9 rounded-full border-2 border-[#ebcc82]/35 border-t-[#fde68a] animate-spin" />
               <div className="text-sm font-black text-amber-300">
                 Opening game room...
               </div>
@@ -2427,7 +2451,7 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
               <div className="lg:col-span-7">
                 <PlayGamesArena
                   room={activeRoom}
@@ -2496,8 +2520,14 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                   }}
                   onSendChat={(text) => sendWsEvent('chat:send', { text })}
                   onSendGift={(giftId, targetUserId) => sendWsEvent('party:gift', { giftId, targetUserId })}
-                  onSendEffect={(effectType, emoji, label) =>
-                    sendWsEvent('party:effect', { effectType, emoji, label })
+                  onSendEffect={(effectType, emoji, label, seatIndex, targetUserId) =>
+                    sendWsEvent('party:effect', {
+                      effectType,
+                      emoji,
+                      label,
+                      ...(typeof seatIndex === 'number' ? { seatIndex } : {}),
+                      ...(targetUserId ? { targetUserId } : {}),
+                    })
                   }
                   onSyncYouTube={(youtubeId, title) =>
                     sendWsEvent('media:sync', { mode: 'youtube', youtubeId, title, playing: true, positionSec: 0 })
@@ -2521,50 +2551,50 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
 
       {/* ==================== GAME ROOM DIRECTORY / CREATE ROOM VIEW ==================== */}
       {viewMode === 'rooms' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-black flex items-center gap-2">
-              <Radio className="w-4 h-4 text-emerald-400" />
-              <span>Live Party Rooms &amp; Voice Clubs ({roomsList.length})</span>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h3 className="text-sm sm:text-base font-black flex items-center gap-2">
+              <Radio className="w-4 h-4 text-violet-400" />
+              <span>Voice &amp; Gaming Rooms ({roomsList.length})</span>
             </h3>
             <button
               type="button"
               onClick={() => setViewMode('lobby')}
-              className="btn-3d-dark px-3 py-1.5 rounded-xl text-xs font-black text-amber-300 cursor-pointer"
+              className="px-3 py-1 rounded-full bg-[#1b0b3c] hover:bg-[#2a1257] border border-[#e8c67c]/35 text-[11px] font-bold text-amber-200 cursor-pointer transition"
             >
               ← Games Hub
             </button>
           </div>
 
           {/* Join by Invite Code + Create Custom Club */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <form onSubmit={handleCreateRoom} className="p-3.5 rounded-2xl bg-slate-900/90 keep-dark border border-slate-700 space-y-2.5 text-white">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <form onSubmit={handleCreateRoom} className="p-3 rounded-2xl iois-concert-stage-bg keep-dark border border-[#e8c67c]/28 space-y-2 text-white shadow-lg">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-black text-amber-300">+ Create Custom IOIS Party Club</div>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer">
+                <div className="text-[11.5px] font-black text-amber-200">+ Create Custom Room</div>
+                <label className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-white/75 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={newRoomPrivate}
                     onChange={(e) => setNewRoomPrivate(e.target.checked)}
-                    className="rounded accent-amber-400"
+                    className="rounded accent-violet-400"
                   />
                   <span>Private</span>
                 </label>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 <input
                   type="text"
                   value={newRoomName}
                   onChange={(e) => setNewRoomName(e.target.value)}
-                  placeholder="Club Room Name..."
-                  className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                  placeholder="Room Name..."
+                  className="flex-1 min-w-[130px] px-3 py-1.5 rounded-full bg-black/40 border border-white/15 text-[11px] text-white placeholder:text-white/45 outline-none"
                 />
                 <select
                   value={newRoomTheme}
                   onChange={(e) => setNewRoomTheme(e.target.value as RoomThemeId)}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                  className="px-2.5 py-1.5 rounded-full bg-black/45 border border-white/15 text-[11px] text-white outline-none"
                 >
-                  <option value="starry_castle">Starry Castle</option>
+                  <option value="starry_castle">Royal Stage</option>
                   <option value="neon_heart">Neon Heart</option>
                   <option value="royal_celebration">Royal Hall</option>
                   <option value="cinema_watch">Watch Party</option>
@@ -2572,65 +2602,88 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                 <select
                   value={newRoomMode}
                   onChange={(e) => setNewRoomMode(e.target.value as 'Normal' | 'Acquaint' | 'Auction' | 'Video' | 'Games')}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                  className="px-2.5 py-1.5 rounded-full bg-black/45 border border-white/15 text-[11px] text-white outline-none"
                 >
-                  <option value="Normal">Normal Voice</option>
-                  <option value="Acquaint">Acquaint / Couple</option>
+                  <option value="Auction">Bidding</option>
+                  <option value="Acquaint">Relationship</option>
                   <option value="Games">Games Party</option>
+                  <option value="Normal">Voice Chat</option>
                   <option value="Video">Watch Party</option>
-                  <option value="Auction">Auction Room</option>
                 </select>
-                <button type="submit" className="btn-3d-emerald px-3.5 py-1.5 rounded-xl text-xs font-black text-white cursor-pointer">
+                <button type="submit" className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#8b72ff] to-[#6366f1] hover:brightness-110 text-[11px] font-black text-white cursor-pointer shadow">
                   Create
                 </button>
               </div>
             </form>
 
-            <div className="p-3.5 rounded-2xl bg-slate-900/90 keep-dark border border-slate-700 space-y-2.5 text-white">
-              <div className="text-xs font-black text-sky-300">Join Private Club by Invite Code</div>
-              <div className="flex gap-2">
+            <div className="p-3 rounded-2xl iois-concert-stage-bg keep-dark border border-[#e8c67c]/28 space-y-2 text-white shadow-lg">
+              <div className="text-[11.5px] font-black text-violet-200">Join Room by ID Code</div>
+              <div className="flex gap-1.5">
                 <input
                   type="text"
                   value={inviteCodeInput}
                   onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Enter 6-char code..."
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white uppercase"
+                  placeholder="Enter 6-char room code..."
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-full bg-black/40 border border-white/15 text-[11px] text-white placeholder:text-white/45 uppercase outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => handleJoinRoomById(undefined, inviteCodeInput)}
-                  className="btn-3d-sapphire px-4 py-1.5 rounded-xl text-xs font-black text-white cursor-pointer"
+                  className="px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-300 to-amber-500 hover:brightness-110 text-[11px] font-black text-slate-950 cursor-pointer shadow"
                 >
-                  Join Code
+                  Join
                 </button>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {roomsList.map((r) => (
               <div
                 key={r.roomId}
-                className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 keep-dark border border-indigo-500/35 text-white flex flex-col justify-between gap-3 shadow-lg"
+                className="relative overflow-hidden p-3.5 rounded-[22px] iois-concert-stage-bg keep-dark border border-[#e8c67c]/32 text-white flex flex-col justify-between gap-2.5 shadow-xl"
               >
-                <div>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none iois-concert-spotlight-beam absolute top-0 left-1/2 -translate-x-1/2 w-[55%] h-20 opacity-60"
+                />
+                <div className="relative z-10">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 text-[10px] font-black uppercase">
+                    <span className="px-2 py-0.5 rounded-full bg-[#7c63ff]/35 border border-violet-300/35 text-violet-100 text-[9.5px] font-bold uppercase tracking-wide">
                       {r.theme.replace('_', ' ')}
                     </span>
-                    <span className="text-[11px] font-bold text-emerald-300">
+                    <span className="px-2 py-0.5 rounded-full bg-black/40 border border-white/12 text-[10px] font-bold text-amber-200 tabular-nums">
                       🎙️ {r.activeSpeakers}/{r.maxSeats} · 👥 {r.activePlayers}
                     </span>
                   </div>
-                  <h4 className="text-sm font-black text-white play-keep-white mt-2">{r.name}</h4>
-                  <p className="text-xs text-slate-300 mt-0.5">{r.topic}</p>
+                  <h4 className="text-[13px] font-black text-white play-keep-white mt-2 truncate">{r.name}</h4>
+                  <p className="text-[11px] text-white/70 mt-0.5 line-clamp-1">{r.topic}</p>
+                  {/* Mini gold-ring seat preview row */}
+                  <div className="flex items-center gap-1.5 mt-2.5">
+                    {Array.from({ length: 5 }).map((_, sIdx) => {
+                      const activeDot = sIdx < Math.min(5, r.activeSpeakers);
+                      return (
+                        <span
+                          key={sIdx}
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[9px] border ${
+                            activeDot
+                              ? 'bg-[#7c63ff]/40 border-[#fde68a] text-amber-200'
+                              : 'bg-black/35 border-[#ebcc82]/45 text-white/55'
+                          }`}
+                        >
+                          {activeDot ? '●' : '+'}
+                        </span>
+                      );
+                    })}
+                    <span className="ml-auto text-[9.5px] font-bold text-[#ebcc82]/90">VIP Stage</span>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleJoinRoomById(r.roomId)}
-                  className="btn-3d-rainbow w-full py-2 rounded-xl text-xs font-black text-black cursor-pointer"
+                  className="relative z-10 w-full py-1.5 rounded-full bg-gradient-to-r from-[#8b72ff] via-[#6366f1] to-[#7c3aed] hover:brightness-110 border border-white/20 text-[11.5px] font-black text-white cursor-pointer shadow transition"
                 >
-                  Enter Voice Room →
+                  Enter Room
                 </button>
               </div>
             ))}
@@ -2735,7 +2788,7 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
 
           {/* Signature Full-Width Crisp Hero Game Banners */}
           {heroGames.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               {heroGames.map((game) => {
                 const liveCount =
                   catalogStats?.activeByGame?.[game.id]?.activePlayers ??
@@ -2746,27 +2799,25 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
                     key={game.id}
                     type="button"
                     onClick={() => openGameOrRoom(game)}
-                    className={`group relative overflow-hidden rounded-3xl p-4 sm:p-5 bg-gradient-to-r ${game.gradient} text-left shadow-[0_14px_34px_rgba(2,6,23,0.42),inset_0_1px_1px_rgba(255,255,255,0.4)] hover:scale-[1.01] active:scale-[0.99] transition duration-300 cursor-pointer flex items-center justify-between gap-3 border-2 border-white/30`}
+                    className={`group relative overflow-hidden rounded-2xl p-2.5 sm:p-3 bg-gradient-to-r ${game.gradient} text-left shadow-[0_8px_20px_rgba(2,6,23,0.36),inset_0_1px_1px_rgba(255,255,255,0.4)] hover:scale-[1.01] active:scale-[0.99] transition duration-200 cursor-pointer flex items-center justify-between gap-2 border border-white/30`}
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-slate-950/35 via-transparent to-transparent pointer-events-none" />
-                    <div className="min-w-0 z-10 space-y-1">
-                      <div className="flex items-center gap-2 text-[10px] font-black text-amber-200 tracking-wider uppercase">
-                        <span>{game.badge || 'LIVE GAME'}</span>
-                        {liveCount > 0 && <span className="tabular-nums">· {liveCount} Active</span>}
+                    <div className="min-w-0 z-10 space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-[9px] font-black text-amber-200 tracking-wider uppercase">
+                        <span>{game.badge || 'LIVE'}</span>
+                        {liveCount > 0 && <span className="tabular-nums">· {liveCount}</span>}
                       </div>
-                      <h4 className="text-base sm:text-xl font-black text-white play-keep-white leading-snug break-words">
+                      <h4 className="text-xs sm:text-sm font-black text-white play-keep-white leading-tight break-words">
                         {game.title}
                       </h4>
-                      <p className="text-xs text-white/90 play-keep-white font-semibold leading-snug break-words">
+                      <p className="text-[10px] text-white/90 play-keep-white font-semibold leading-tight break-words">
                         {game.subtitle}
                       </p>
                     </div>
 
-                    <div className="shrink-0 z-10 group-hover:scale-105 group-hover:-rotate-2 transition duration-300">
-                      <GameCardArtwork gameId={game.id} className="!w-20 !h-20 sm:!w-24 sm:!h-24" />
+                    <div className="shrink-0 z-10 group-hover:scale-105 group-hover:-rotate-2 transition duration-200">
+                      <GameCardArtwork gameId={game.id} className="!w-12 !h-12 sm:!w-14 sm:!h-14" />
                     </div>
-
-                    <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-white/15 blur-xl pointer-events-none" />
                   </button>
                 );
               })}
@@ -2775,25 +2826,25 @@ export const GamingPartyHub: React.FC<GamingPartyHubProps> = ({
 
           {/* Compact Clean Illustrated Game Cards */}
           {gridGames.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2">
               {gridGames.map((game) => (
                 <button
                   key={game.id}
                   type="button"
                   onClick={() => openGameOrRoom(game)}
-                  className={`group relative overflow-hidden rounded-2xl p-3 bg-gradient-to-br ${game.gradient} text-left shadow-[0_12px_24px_rgba(2,6,23,0.38),inset_0_1px_1px_rgba(255,255,255,0.4)] hover:-translate-y-0.5 active:scale-95 transition duration-300 cursor-pointer flex flex-col justify-between min-h-[136px] border border-white/25`}
+                  className={`group relative overflow-hidden rounded-xl p-2 bg-gradient-to-br ${game.gradient} text-left shadow-[0_8px_18px_rgba(2,6,23,0.34),inset_0_1px_1px_rgba(255,255,255,0.4)] hover:-translate-y-0.5 active:scale-95 transition duration-200 cursor-pointer flex items-center justify-between gap-1.5 min-h-[62px] border border-white/25`}
                 >
-                  <div className="absolute inset-0 bg-gradient-to-b from-slate-950/30 via-transparent to-slate-950/20 pointer-events-none" />
-                  <div className="z-10">
-                    <h4 className="text-sm sm:text-base font-black text-white play-keep-white leading-snug break-words">
+                  <div className="absolute inset-0 bg-gradient-to-b from-slate-950/25 via-transparent to-slate-950/15 pointer-events-none" />
+                  <div className="z-10 min-w-0 flex-1">
+                    <h4 className="text-[11px] sm:text-xs font-black text-white play-keep-white leading-tight break-words">
                       {game.title}
                     </h4>
-                    <p className="text-[10px] text-white/90 play-keep-white font-semibold mt-0.5 leading-snug break-words">
+                    <p className="text-[9px] text-white/90 play-keep-white font-semibold mt-0.5 leading-tight break-words">
                       {game.subtitle}
                     </p>
                   </div>
-                  <div className="self-end mt-1.5 z-10 group-hover:scale-105 group-hover:-rotate-2 transition duration-300">
-                    <GameCardArtwork gameId={game.id} className="!w-16 !h-16 sm:!w-[70px] sm:!h-[70px]" />
+                  <div className="shrink-0 z-10 group-hover:scale-105 group-hover:-rotate-2 transition duration-200">
+                    <GameCardArtwork gameId={game.id} className="!w-10 !h-10 sm:!w-11 sm:!h-11" />
                   </div>
                 </button>
               ))}

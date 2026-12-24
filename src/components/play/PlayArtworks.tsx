@@ -88,8 +88,10 @@ export const AvatarCharacter: React.FC<{
       {/* Live Blinking Eyes */}
       <g className="iois-svg-live-eye-blink">
         <circle cx="42" cy="46" r="3.1" fill="#0f172a" />
-        <circle cx="58" cy="46" r="3.1" fill="#0f172a" />
         <circle cx="43" cy="44.8" r="1.1" fill="#ffffff" />
+      </g>
+      <g className="iois-svg-live-eye-blink">
+        <circle cx="58" cy="46" r="3.1" fill="#0f172a" />
         <circle cx="59" cy="44.8" r="1.1" fill="#ffffff" />
       </g>
 

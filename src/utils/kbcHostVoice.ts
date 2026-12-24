@@ -30,14 +30,14 @@ function getOrCreateVoiceAudioContext(): AudioContext | null {
 
 function buildStudioHallReverb(ctx: AudioContext): ConvolverNode | null {
   try {
-    const duration = 0.34;
+    const duration = 0.44;
     const length = Math.floor(ctx.sampleRate * duration);
     const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const data = impulse.getChannelData(ch);
       for (let i = 0; i < length; i++) {
-        const decay = Math.pow(1 - i / length, 2.8);
-        data[i] = (Math.random() * 2 - 1) * decay * 0.45;
+        const decay = Math.pow(1 - i / length, 2.4);
+        data[i] = (Math.random() * 2 - 1) * decay * 0.42;
       }
     }
     const convolver = ctx.createConvolver();
@@ -60,8 +60,10 @@ function pickFallbackHindiBaritoneVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) return null;
   return (
-    voices.find((v) => /hi[-_]?in/i.test(v.lang) && /male|hemant|prabhat|amit|google/i.test(v.name)) ||
+    voices.find((v) => /hi[-_]?in/i.test(v.lang) && /male|hemant|prabhat|madhur|rishi|dev/i.test(v.name)) ||
+    voices.find((v) => /hi[-_]?in/i.test(v.lang) && !/female|kalpana|swara|heera/i.test(v.name)) ||
     voices.find((v) => /hi[-_]?in/i.test(v.lang)) ||
+    voices.find((v) => /en[-_]?in/i.test(v.lang) && /male|rishi|prabhat/i.test(v.name)) ||
     voices.find((v) => /en[-_]?in/i.test(v.lang)) ||
     null
   );
@@ -82,9 +84,9 @@ function speakBrowserFallback(
     const voice = pickFallbackHindiBaritoneVoice();
     if (voice) utter.voice = voice;
     utter.lang = 'hi-IN';
-    utter.pitch = 0.72;
-    utter.rate = 0.90;
-    utter.volume = 0.95;
+    utter.pitch = 0.65;
+    utter.rate = 0.85;
+    utter.volume = 1.0;
     utter.onstart = () => {
       if (token === activePlaybackToken) onSpeakingChange?.(true, 'fallback');
     };
@@ -113,42 +115,57 @@ function playDecodedStudioBuffer(
     }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    // Slight dignified theatrical cadence
-    source.playbackRate.value = 0.97;
+    // Commanding theatrical quizmaster baritone cadence (slight pitch drop + dignified pacing)
+    source.playbackRate.value = 0.9;
 
-    // Warm chest-baritone resonance (low-shelf @ 125Hz)
+    // Deep chest-baritone foundation (low-shelf @ 115Hz)
     const bassFilter = ctx.createBiquadFilter();
     bassFilter.type = 'lowshelf';
-    bassFilter.frequency.value = 125;
-    bassFilter.gain.value = 3.6;
+    bassFilter.frequency.value = 115;
+    bassFilter.gain.value = 5.8;
 
-    // Crisp Hindi vocal clarity (presence peaking @ 2.5kHz)
+    // Warm resonant lower-mid body (peaking @ 220Hz)
+    const warmthFilter = ctx.createBiquadFilter();
+    warmthFilter.type = 'peaking';
+    warmthFilter.frequency.value = 220;
+    warmthFilter.Q.value = 0.9;
+    warmthFilter.gain.value = 2.4;
+
+    // Crisp Hindi vocal articulation (presence peaking @ 2.7kHz)
     const presenceFilter = ctx.createBiquadFilter();
     presenceFilter.type = 'peaking';
-    presenceFilter.frequency.value = 2500;
-    presenceFilter.Q.value = 1.1;
-    presenceFilter.gain.value = 2.1;
+    presenceFilter.frequency.value = 2700;
+    presenceFilter.Q.value = 1.0;
+    presenceFilter.gain.value = 2.8;
 
-    // Broadcast studio compressor
+    // Smooth broadcast roll-off so bass stays rich without harshness
+    const highShelf = ctx.createBiquadFilter();
+    highShelf.type = 'highshelf';
+    highShelf.frequency.value = 7800;
+    highShelf.gain.value = -1.6;
+
+    // Broadcast television studio compressor
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -18;
-    compressor.knee.value = 12;
-    compressor.ratio.value = 4;
-    compressor.attack.value = 0.008;
-    compressor.release.value = 0.18;
+    compressor.threshold.value = -20;
+    compressor.knee.value = 14;
+    compressor.ratio.value = 4.5;
+    compressor.attack.value = 0.006;
+    compressor.release.value = 0.2;
 
     const dryGain = ctx.createGain();
-    dryGain.gain.value = 0.92;
+    dryGain.gain.value = 0.95;
 
     source.connect(bassFilter);
-    bassFilter.connect(presenceFilter);
-    presenceFilter.connect(compressor);
+    bassFilter.connect(warmthFilter);
+    warmthFilter.connect(presenceFilter);
+    presenceFilter.connect(highShelf);
+    highShelf.connect(compressor);
     compressor.connect(dryGain);
     dryGain.connect(ctx.destination);
 
     if (voiceReverbNode) {
       const wetGain = ctx.createGain();
-      wetGain.gain.value = 0.11;
+      wetGain.gain.value = 0.15;
       compressor.connect(voiceReverbNode);
       voiceReverbNode.connect(wetGain);
       wetGain.connect(ctx.destination);

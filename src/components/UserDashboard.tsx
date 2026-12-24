@@ -152,7 +152,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [profileViewsLive, setProfileViewsLive] = useState<number>(user.profileViews || 0);
   const [profileLikesCount, setProfileLikesCount] = useState<number>(user.profileLikes?.length || 0);
   const [liveGamerProgress, setLiveGamerProgress] = useState<Partial<GamerProgressClient> | null>(null);
-  const [liveMoments, setLiveMoments] = useState<MomentPostItem[]>([]);
+  const [liveMoments, setLiveMoments] = useState<MomentPostItem[]>(() => {
+    const initial = (user.gamerStats as { moments?: MomentPostItem[] } | undefined)?.moments;
+    return Array.isArray(initial) ? initial : [];
+  });
   const [gamerEditState, setGamerEditState] = useState<{
     isOpen: boolean;
     subView: EditProfileSubView;
@@ -252,15 +255,21 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     };
     const refreshSocial = async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      fetch(`/api/gaming/moments?userId=${encodeURIComponent(user.userId)}`)
+        .then((r) => r.json())
+        .then((mRes) => {
+          if (mRes?.success && Array.isArray(mRes.moments)) {
+            setLiveMoments(mRes.moments);
+          }
+        })
+        .catch(() => {});
       try {
-        const [boot, gBoot, mRes] = await Promise.all([
+        const [boot, gBoot] = await Promise.all([
           fetchSocialBootstrapAsync(user.userId),
           fetch(`/api/gaming/bootstrap?userId=${encodeURIComponent(user.userId)}`, {
             headers: { ...getAuthHeaders(false) },
             credentials: 'include',
           }).then((r) => r.json()).catch(() => null),
-          fetch(`/api/gaming/moments?userId=${encodeURIComponent(user.userId)}`)
-            .then((r) => r.json()).catch(() => null),
         ]);
         const me = boot.directory.find((u) => u.userId?.toUpperCase() === user.userId?.toUpperCase());
         if (me) {
@@ -269,9 +278,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         }
         if (gBoot?.success && gBoot.playerStats) {
           setLiveGamerProgress(gBoot.playerStats);
-        }
-        if (mRes?.success && Array.isArray(mRes.moments)) {
-          setLiveMoments(mRes.moments);
+          if (Array.isArray(gBoot.playerStats.moments) && gBoot.playerStats.moments.length > 0) {
+            setLiveMoments((prev) => (prev.length > 0 ? prev : gBoot.playerStats.moments));
+          }
         }
         updateUnread();
       } catch {}
@@ -679,6 +688,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               onOpenChat={() => setActiveFeaturePopup('iois_chat')}
               onMomentsChange={(next) => setLiveMoments(next)}
               onOpenGamingClub={onOpenGamingClub}
+              onUserUpdated={onUserUpdated}
             />
           </div>
         );
@@ -1243,6 +1253,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             onOpenChat={() => setActiveFeaturePopup('iois_chat')}
             onMomentsChange={(next) => setLiveMoments(next)}
             onOpenGamingClub={onOpenGamingClub}
+            onUserUpdated={onUserUpdated}
           />
         </div>
       ) : activeDashboardTab === 'successful_referrals' ? (

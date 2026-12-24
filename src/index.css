@@ -33,18 +33,45 @@
   html[data-text-scaling="compact"],
   :root[data-text-scaling="compact"],
   html.text-scaling-compact {
-    font-size: 14.5px;
+    font-size: 12.5px;
   }
 
   html[data-text-scaling="auto-adjust"],
   :root[data-text-scaling="auto-adjust"],
   html.text-scaling-auto {
-    /* Fluid typography dynamically auto-adjusting to viewport width */
-    font-size: clamp(12.5px, 10.5px + 0.6vw, 16px);
+    /* Fluid compact typography so every option fits cleanly on a single screen */
+    font-size: clamp(11px, 9.5px + 0.3vw, 13px);
   }
 
   body {
     overflow-wrap: break-word;
+  }
+
+  /* Clean notched party-app ribbon banner cards (Home Page reference match) */
+  .iois-ribbon-card {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .iois-ribbon-card::before,
+  .iois-ribbon-card::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 10px;
+    height: 18px;
+    border-radius: 9999px;
+    background: #ffffff;
+    transform: translateY(-50%);
+    pointer-events: none;
+    z-index: 20;
+    box-shadow: inset 0 0 2px rgba(15, 23, 42, 0.08);
+  }
+  .iois-ribbon-card::before {
+    left: -5px;
+  }
+  .iois-ribbon-card::after {
+    right: -5px;
   }
 
   /* Light Mode Root Overrides */
@@ -2752,10 +2779,37 @@ html, body, #root {
   animation: ioisAcousticFlow 1.25s ease-in-out infinite;
 }
 
+.iois-concert-stage-bg {
+  background:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(167, 139, 250, 0.34) 0%, rgba(91, 33, 182, 0.16) 45%, transparent 72%),
+    radial-gradient(ellipse 52% 28% at 50% 56%, rgba(139, 92, 246, 0.24) 0%, transparent 70%),
+    linear-gradient(180deg, #1b0b3c 0%, #2a1257 38%, #1a0b38 72%, #14082b 100%);
+}
+
+.iois-concert-spotlight-beam {
+  background: linear-gradient(
+    180deg,
+    rgba(221, 214, 254, 0.28) 0%,
+    rgba(167, 139, 250, 0.18) 38%,
+    rgba(139, 92, 246, 0.08) 72%,
+    transparent 100%
+  );
+  clip-path: polygon(36% 0%, 64% 0%, 96% 100%, 4% 100%);
+}
+
+.iois-gold-square-slot {
+  background: rgba(17, 7, 38, 0.42);
+  border: 1.25px solid rgba(235, 204, 130, 0.68);
+  box-shadow: inset 0 0 12px rgba(235, 204, 130, 0.08), 0 4px 12px rgba(8, 3, 22, 0.35);
+}
+
 .iois-vip-stage-frame {
-  background: linear-gradient(180deg, rgba(49, 16, 86, 0.72) 0%, rgba(24, 9, 52, 0.62) 100%);
-  border: 1.5px solid rgba(245, 208, 122, 0.58);
-  box-shadow: inset 0 0 24px rgba(168, 85, 247, 0.22), 0 8px 26px rgba(15, 5, 36, 0.5);
+  background: linear-gradient(180deg, rgba(46, 11, 88, 0.88) 0%, rgba(27, 7, 58, 0.9) 100%);
+  border: 1.5px solid rgba(236, 205, 132, 0.82);
+  box-shadow:
+    inset 0 0 0 3px rgba(27, 7, 58, 0.9),
+    inset 0 0 0 4px rgba(236, 205, 132, 0.45),
+    0 10px 28px rgba(10, 3, 28, 0.55);
 }
 
 .iois-speaker-ring {
@@ -3234,47 +3288,34 @@ html, body, #root {
 }
 
 @keyframes ioisSvgEyeBlink {
-  0%, 44%, 49%, 92%, 97%, 100% {
+  0%, 88%, 96%, 100% {
     transform: scaleY(1);
   }
-  46.5%, 94.5% {
-    transform: scaleY(0.12);
+  91%, 92.5% {
+    transform: scaleY(0.06);
   }
 }
 
 @keyframes ioisSvgPulseGlow {
   0%, 100% {
-    opacity: 0.7;
+    opacity: 0.78;
     transform: scale(1);
   }
   50% {
     opacity: 1;
-    transform: scale(1.06);
+    transform: scale(1.04);
   }
 }
 
-/* Global baseline live motion for ALL Lucide UI icon SVGs across the platform */
+/* Keep Lucide UI icons crisp & steady (no page-wide blinking/flashing) */
 svg.lucide {
-  animation: ioisSvgAliveBreathe 3.2s ease-in-out infinite;
   transform-origin: center center;
-  will-change: transform, filter;
 }
 
-/* Stagger neighboring icons organically */
-button:nth-child(2n) svg.lucide {
-  animation-delay: -0.9s;
-}
-button:nth-child(3n) svg.lucide {
-  animation-delay: -1.8s;
-}
-button:nth-child(5n) svg.lucide {
-  animation-delay: -2.5s;
-}
-
-/* Snappy celebratory response on interactive hover */
+/* Snappy subtle feedback only on interactive hover */
 button:hover svg.lucide,
 a:hover svg.lucide {
-  animation-duration: 1.15s;
+  transition: transform 0.18s ease;
 }
 
 /* Never wiggle static watch/loader icons that already have explicit animate-spin */
@@ -3344,9 +3385,10 @@ svg.lucide.animate-spin {
 }
 
 .iois-svg-live-eye-blink {
-  animation: ioisSvgEyeBlink 4.6s ease-in-out infinite;
+  animation: ioisSvgEyeBlink 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   transform-box: fill-box;
   transform-origin: center center;
+  will-change: transform;
 }
 
 .iois-svg-live-pulse-glow {
@@ -3650,6 +3692,91 @@ svg.lucide.animate-spin {
   animation: ioisGiftFloatUp 1.6s ease-out forwards;
 }
 
+@keyframes ioisGfxFade {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes ioisGfxHero {
+  0% { opacity: 0; transform: scale(0.35) translateY(34px); }
+  18% { opacity: 1; transform: scale(1.16) translateY(-6px); }
+  32% { transform: scale(0.96) translateY(0); }
+  48% { transform: scale(1.04) translateY(-4px); }
+  82% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(1.22) translateY(-28px); }
+}
+
+@keyframes ioisGfxBanner {
+  0% { opacity: 0; transform: translateY(20px) scale(0.9); }
+  18% { opacity: 1; transform: translateY(0) scale(1); }
+  82% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+}
+
+@keyframes ioisGfxRing {
+  0% { opacity: 0.9; transform: scale(0.5); }
+  100% { opacity: 0; transform: scale(2.8); }
+}
+
+@keyframes ioisGfxParticle {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(0deg); }
+  18% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(var(--gfx-dx, 80px), var(--gfx-dy, -80px)) scale(1.15) rotate(var(--gfx-rot, 120deg));
+  }
+}
+
+@keyframes ioisGfxBeamLeft {
+  0% { opacity: 0; transform: translateX(-50%) rotate(-32deg); }
+  20% { opacity: 0.95; }
+  80% { opacity: 0.85; transform: translateX(-50%) rotate(16deg); }
+  100% { opacity: 0; transform: translateX(-50%) rotate(28deg); }
+}
+
+@keyframes ioisGfxBeamRight {
+  0% { opacity: 0; transform: translateX(50%) rotate(32deg); }
+  20% { opacity: 0.95; }
+  80% { opacity: 0.85; transform: translateX(50%) rotate(-16deg); }
+  100% { opacity: 0; transform: translateX(50%) rotate(-28deg); }
+}
+
+.iois-gfx-fade {
+  animation: ioisGfxFade 2.6s ease-out both;
+}
+
+.iois-gfx-hero {
+  animation: ioisGfxHero 2.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.iois-gfx-banner {
+  animation: ioisGfxBanner 2.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.iois-gfx-ring {
+  animation: ioisGfxRing 1.4s ease-out infinite;
+}
+
+.iois-gfx-ring-delay {
+  animation: ioisGfxRing 1.4s ease-out 0.45s infinite;
+}
+
+.iois-gfx-particle {
+  animation-name: ioisGfxParticle;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-fill-mode: forwards;
+}
+
+.iois-gfx-beam-left {
+  animation: ioisGfxBeamLeft 3s ease-in-out both;
+}
+
+.iois-gfx-beam-right {
+  animation: ioisGfxBeamRight 3s ease-in-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .iois-fp-tilt-card,
   .iois-fp-ambient-aura,
@@ -3663,7 +3790,15 @@ svg.lucide.animate-spin {
   .iois-fp-toast-pop,
   .iois-gift-slide-in,
   .iois-combo-pop,
-  .iois-gift-float-up {
+  .iois-gift-float-up,
+  .iois-gfx-fade,
+  .iois-gfx-hero,
+  .iois-gfx-banner,
+  .iois-gfx-ring,
+  .iois-gfx-ring-delay,
+  .iois-gfx-particle,
+  .iois-gfx-beam-left,
+  .iois-gfx-beam-right {
     animation: none !important;
     transition: none !important;
     transform: none !important;

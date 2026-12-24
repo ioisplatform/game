@@ -96,6 +96,16 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           : targetUserOrHandle.userId;
       if (!uid) return;
 
+      const initialTargetId = resolved?.userId || uid;
+      fetch(`/api/gaming/moments?userId=${encodeURIComponent(initialTargetId)}`)
+        .then((r) => r.json())
+        .then((momRes) => {
+          if (active && momRes?.success && Array.isArray(momRes.moments)) {
+            setMoments(momRes.moments);
+          }
+        })
+        .catch(() => {});
+
       try {
         const boot = await fetchSocialBootstrapAsync(currentUser?.userId || uid);
         if (!active) return;
@@ -122,9 +132,8 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
         if (skipVisit) return;
         const targetId = freshTarget?.userId || resolved?.userId || uid;
-        const [visitRes, momRes, cardRes, ecoRes, rankRes] = await Promise.all([
+        const [visitRes, cardRes, ecoRes, rankRes] = await Promise.all([
           recordProfileVisitAsync(targetId, currentUser),
-          fetch(`/api/gaming/moments?userId=${encodeURIComponent(targetId)}`).then((r) => r.json()).catch(() => null),
           fetch(`/api/gaming/player-card/${encodeURIComponent(targetId)}`, {
             headers: { ...getAuthHeaders(false) },
             credentials: 'include',
@@ -139,9 +148,6 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         }
         if (active && visitRes.recentVisitors) {
           setRecentVisitors(visitRes.recentVisitors);
-        }
-        if (active && momRes?.success && Array.isArray(momRes.moments)) {
-          setMoments(momRes.moments);
         }
         const playerCard = cardRes?.card || cardRes?.player;
         if (active && cardRes?.success && playerCard) {
@@ -438,6 +444,12 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           onOpenFamily={() => setEcoModal('family')}
           onOpenMyHome={() => setEcoModal('my_home')}
           onOpenPlayShow={() => setEcoModal('shop')}
+          onUserUpdated={(updatedUser) => {
+            if (isOwnProfile) {
+              setTargetUser((prev) => (prev ? { ...prev, ...updatedUser } : updatedUser));
+            }
+            onUserUpdated?.(updatedUser);
+          }}
         />
 
         {isOwnProfile && currentUser && (

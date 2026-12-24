@@ -3,6 +3,7 @@ import {
   Award,
   Camera,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Crown,
@@ -58,6 +59,16 @@ import {
   FamilyMissionStatus,
   GrowthMissionStatus,
 } from '../../services/ecosystemClient';
+import {
+  ActivenessChestArt,
+  FamilyGiftBoxArt,
+  TaskActivenessHeartIcon,
+  TaskExpHexIcon,
+  TaskFamilyActivityIcon,
+  TaskFamilyCoinIcon,
+  TaskFamilyFundIcon,
+  TaskGoldCoinIcon,
+} from './TaskRewardIcons';
 
 const RELATIONSHIP_TAGS: Array<{ tag: RelationshipTag; icon: string; badgeClass: string }> = [
   { tag: 'Bestie', icon: '👯‍♀️', badgeClass: 'from-pink-500 to-rose-500 text-white' },
@@ -188,9 +199,12 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
   const [momentCaption, setMomentCaption] = useState('');
   const [momentImgUrl, setMomentImgUrl] = useState('');
   const [momentBusy, setMomentBusy] = useState(false);
+  const [momentError, setMomentError] = useState<string | null>(null);
+  const [previewMoment, setPreviewMoment] = useState<{ imageUrl: string; caption?: string } | null>(null);
   const [missionClockMs, setMissionClockMs] = useState(() => Date.now());
   const [busyMilestoneId, setBusyMilestoneId] = useState<string | null>(null);
   const [busyClaimAll, setBusyClaimAll] = useState(false);
+  const [chestTooltipTier, setChestTooltipTier] = useState<10 | 40 | 70 | 100 | null>(null);
 
   useEffect(() => {
     if (activeModal !== 'tasks') return;
@@ -355,6 +369,677 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
       setSaving(false);
     }
   };
+
+  if (activeModal === 'tasks') {
+    const activenessScore = Math.min(100, Math.max(0, playerStats?.dailyActiveness ?? 0));
+    const claimedActiveness = new Set(playerStats?.claimedActivenessChests || []);
+    const growthClaimedSet = new Set(playerStats?.growthClaimedIds || []);
+    const familyClaimedSet = new Set(playerStats?.familyMissionsClaimedIds || []);
+
+    const activenessChests: Array<{
+      tier: 10 | 40 | 70 | 100;
+      title: string;
+      gold: number;
+      xp: number;
+    }> = [
+      { tier: 10, title: 'Bronze Chest', gold: 5, xp: 5 },
+      { tier: 40, title: 'Silver Chest', gold: 10, xp: 10 },
+      { tier: 70, title: 'Gold Chest', gold: 15, xp: 15 },
+      { tier: 100, title: 'Supreme Chest', gold: 20, xp: 20 },
+    ];
+
+    const hasClaimableDaily =
+      tasks.some((t) => t.completed && !t.claimed) ||
+      activenessChests.some((c) => activenessScore >= c.tier && !claimedActiveness.has(c.tier));
+
+    const resolvedGrowthList =
+      growthMissions && growthMissions.length > 0
+        ? growthMissions
+        : GROWTH_MISSIONS_CATALOG.map((gm) => {
+            const stats = playerStats;
+            const curr =
+              gm.requirementType === 'gamesPlayed'
+                ? stats?.gamesPlayed || 0
+                : gm.requirementType === 'wins'
+                ? stats?.wins || 0
+                : gm.requirementType === 'voiceMinutes'
+                ? stats?.voiceMinutes || 0
+                : gm.requirementType === 'bondsCount'
+                ? Object.keys(stats?.relationships || {}).length
+                : gm.requirementType === 'giftsSentCount'
+                ? stats?.giftsSent?.length || 0
+                : gm.requirementType === 'giftsReceivedCount'
+                ? stats?.giftsReceived?.length || 0
+                : gm.requirementType === 'charms'
+                ? stats?.charms || 0
+                : gm.requirementType === 'momentsCount'
+                ? stats?.moments?.length || 0
+                : gm.requirementType === 'likesReceived'
+                ? (stats?.moments || []).reduce((s, m) => s + (Array.isArray(m.likes) ? m.likes.length : 0), 0)
+                : gm.requirementType === 'ringBought'
+                ? (stats?.ownedItems || []).some((id) => id.includes('ring')) || stats?.coupleSpace ? 1 : 0
+                : gm.requirementType === 'married'
+                ? stats?.coupleSpace ? 1 : 0
+                : gm.requirementType === 'level'
+                ? stats?.level || 1
+                : gm.requirementType === 'familyJoined'
+                ? stats?.familyId ? 1 : 0
+                : stats?.coins || 0;
+            return {
+              ...gm,
+              currentValue: curr,
+              completed: curr >= gm.targetValue,
+              claimed: growthClaimedSet.has(gm.id),
+            };
+          });
+
+    const resolvedFamilyList =
+      familyMissions && familyMissions.length > 0
+        ? familyMissions
+        : FAMILY_MISSIONS_CATALOG.map((fm) => ({
+            ...fm,
+            currentValue: 0,
+            completed: false,
+            claimed: familyClaimedSet.has(fm.id),
+          }));
+
+    const familyActivityToday = Math.min(100, activenessScore > 0 ? Math.min(100, activenessScore) : 0);
+    const familyFundDisplay = playerStats?.familyId ? '1.1m' : '0';
+    const familyCoinDisplay = playerStats?.familyCoins ?? 0;
+
+    const handleTaskGo = (actionType?: MissionActionType, taskId?: string) => {
+      if (taskId === 'daily_buy_gold') {
+        onSwitchModal?.('shop');
+        return;
+      }
+      if (taskId === 'daily_shining_moment' || taskId === 'daily_soulmate') {
+        onSwitchModal?.('profile');
+        return;
+      }
+      if (actionType && onMissionQuickAction) {
+        onMissionQuickAction(actionType);
+        return;
+      }
+      onClose();
+    };
+
+    const handleClaimAllDaily = async () => {
+      if (busyClaimAll) return;
+      setBusyClaimAll(true);
+      try {
+        if (hasClaimableDaily) {
+          const claimableTasks = tasks.some((t) => t.completed && !t.claimed);
+          if (claimableTasks && onClaimAllMissions) {
+            await onClaimAllMissions();
+          }
+          // Also claim any unlocked activeness chests
+          if (playerStats?.userId) {
+            for (const c of activenessChests) {
+              if (activenessScore >= c.tier && !claimedActiveness.has(c.tier)) {
+                const res = await claimActivenessChestApi(playerStats.userId, c.tier);
+                if (res.success && res.progress) {
+                  onProgressSynced?.(res.progress, `${c.title}: +${res.rewardCoins || c.gold} Gold!`);
+                }
+              }
+            }
+          }
+          soundFx.win();
+          triggerCelebration();
+        } else {
+          soundFx.pop();
+        }
+      } finally {
+        setBusyClaimAll(false);
+      }
+    };
+
+    const isFamilyTab = missionSubTab === 'family';
+
+    return (
+      <div
+        className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 sm:p-4 backdrop-blur-sm animate-fadeIn overscroll-contain"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="relative w-full h-full sm:h-auto sm:max-h-[90dvh] sm:max-w-[440px] sm:rounded-[28px] bg-white text-[#1f2937] shadow-2xl flex flex-col overflow-hidden"
+          onClick={() => {
+            if (chestTooltipTier !== null) setChestTooltipTier(null);
+          }}
+        >
+          <ConfettiBurst active={showConfetti} />
+
+          {/* Header Banner (Green for Daily/Growth, Sky-Cyan for Family) */}
+          <div
+            className="relative shrink-0 text-white"
+            style={{
+              background: isFamilyTab
+                ? 'linear-gradient(125deg, #21b8ff 0%, #37dcf4 55%, #2ec7f7 100%)'
+                : 'linear-gradient(125deg, #10bd76 0%, #26d46f 52%, #7ee85a 100%)',
+            }}
+          >
+            {/* Top Navigation Bar */}
+            <div className="px-3 pt-[max(12px,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Back"
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 active:scale-95 transition cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="w-6 h-6 text-white" strokeWidth={2.5} />
+              </button>
+
+              <div className="flex items-center justify-center gap-6 sm:gap-7 flex-1">
+                {(
+                  [
+                    { id: 'daily', label: 'Daily' },
+                    { id: 'growth', label: 'Growth' },
+                    { id: 'family', label: 'Family' },
+                  ] as const
+                ).map((tab) => {
+                  const active = missionSubTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setMissionSubTab(tab.id);
+                        setChestTooltipTier(null);
+                      }}
+                      className={`relative pb-1.5 text-[16px] tracking-tight transition cursor-pointer ${
+                        active ? 'font-extrabold text-white' : 'font-semibold text-white/80 hover:text-white'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.id === 'daily' && hasClaimableDaily && (
+                        <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-[#ff3b30] ring-1 ring-white/80" />
+                      )}
+                      {active && (
+                        <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-4 h-[3px] rounded-full bg-white" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="w-9 shrink-0" />
+            </div>
+
+            {/* Daily Activeness Progress + 4 Chests inside Green Curved Banner */}
+            {missionSubTab === 'daily' && (
+              <div className="relative px-4 pt-1 pb-6">
+                <div className="flex items-center justify-between text-[11.5px] font-semibold text-white/95 mb-2.5">
+                  <span className="tabular-nums">Today&apos;s Activeness {activenessScore}</span>
+                  <span className="text-white/90 text-[11px] tabular-nums">Refresh at 00:00(GMT+5.5)</span>
+                </div>
+
+                <div className="relative pt-1 pb-1">
+                  {/* Track Line */}
+                  <div className="absolute left-6 right-6 top-[26px] h-[5px] rounded-full bg-[#0e8e4f]/35 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#d9f99d] transition-all duration-500"
+                      style={{ width: `${activenessScore}%` }}
+                    />
+                  </div>
+
+                  {/* 4 Chests */}
+                  <div className="relative grid grid-cols-4 gap-1 items-start">
+                    {activenessChests.map((c) => {
+                      const unlocked = activenessScore >= c.tier;
+                      const claimed = claimedActiveness.has(c.tier);
+                      const isTooltipOpen = chestTooltipTier === c.tier;
+                      return (
+                        <div key={c.tier} className="relative flex flex-col items-center">
+                          <button
+                            type="button"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              if (unlocked && !claimed && playerStats?.userId) {
+                                if (ecoMissionBusyId === `act_${c.tier}`) return;
+                                setEcoMissionBusyId(`act_${c.tier}`);
+                                try {
+                                  const res = await claimActivenessChestApi(playerStats.userId, c.tier);
+                                  if (res.success && res.progress) {
+                                    soundFx.win();
+                                    triggerCelebration();
+                                    onProgressSynced?.(
+                                      res.progress,
+                                      `${c.title}: +${res.rewardCoins || c.gold} Gold & +${c.xp} EXP!`
+                                    );
+                                  }
+                                } finally {
+                                  setEcoMissionBusyId(null);
+                                }
+                              } else {
+                                setChestTooltipTier(isTooltipOpen ? null : c.tier);
+                              }
+                            }}
+                            className="flex flex-col items-center cursor-pointer active:scale-95 transition"
+                          >
+                            <ActivenessChestArt tier={c.tier} unlocked={unlocked} claimed={claimed} size={42} />
+                            <span className="mt-0.5 text-[11px] font-bold text-white tabular-nums drop-shadow-xs">
+                              {c.tier}
+                            </span>
+                          </button>
+
+                          {isTooltipOpen && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className={`absolute -top-[74px] z-30 w-[195px] rounded-lg bg-[#2b2d30]/95 text-white px-3 py-2 text-left shadow-xl border border-white/10 ${
+                                c.tier === 10
+                                  ? 'left-0'
+                                  : c.tier === 100
+                                  ? 'right-0'
+                                  : 'left-1/2 -translate-x-1/2'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 text-[12px] font-extrabold leading-tight">
+                                <span className="text-sm leading-none">
+                                  {c.tier === 10 ? '🎁' : c.tier === 40 ? '🧊' : c.tier === 70 ? '🪙' : '👑'}
+                                </span>
+                                <span>{c.title}</span>
+                              </div>
+                              <p className="mt-1 text-[10.5px] leading-snug text-white/90">
+                                {claimed
+                                  ? `Already claimed today (+${c.gold} gold).`
+                                  : `Available after reaching a daily activeness of ${c.tier}. Open to get ${c.gold} gold.`}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Soft curved white edge at bottom of green Daily banner */}
+            {missionSubTab === 'daily' && (
+              <svg
+                viewBox="0 0 440 20"
+                preserveAspectRatio="none"
+                className="w-full h-4 block -mt-2"
+                aria-hidden="true"
+              >
+                <path d="M0,0 Q220,24 440,0 L440,20 L0,20 Z" fill="#FFFFFF" />
+              </svg>
+            )}
+          </div>
+
+          {/* Scrollable Body */}
+          <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y bg-white custom-scrollbar">
+            {/* DAILY TAB */}
+            {missionSubTab === 'daily' && (
+              <div className="divide-y divide-slate-100 pb-4">
+                {tasks.map((t) => {
+                  const targetVal = t.targetValue || 1;
+                  const currVal = t.currentValue ?? (t.completed ? targetVal : 0);
+                  const showProgressRatio =
+                    targetVal > 1 || t.id === 'daily_werewolf_win' || t.id === 'daily_omc' || t.id === 'daily_shining_moment';
+                  const activenessPts = t.rewardActiveness ?? 5;
+
+                  return (
+                    <div
+                      key={t.id}
+                      className="px-4 py-3.5 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/70 transition"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="text-[14.5px] font-medium text-[#2b2f36] leading-snug">
+                          {t.title}
+                          {showProgressRatio && (
+                            <span className="text-[#2b2f36] tabular-nums">
+                              ({Math.min(currVal, targetVal)}/{targetVal})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[12px] text-[#9aa1ad] leading-snug">{t.description}</p>
+                        <div className="flex items-center gap-3.5 pt-0.5 flex-wrap">
+                          {t.rewardCoins > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                              <TaskGoldCoinIcon size={16} />
+                              <span>×{t.rewardCoins}</span>
+                            </span>
+                          )}
+                          {activenessPts > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                              <TaskActivenessHeartIcon size={16} />
+                              <span>×{activenessPts}</span>
+                            </span>
+                          )}
+                          {t.rewardXp > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                              <TaskExpHexIcon size={16} />
+                              <span>×{t.rewardXp}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {t.claimed ? (
+                        <span className="text-[12.5px] font-semibold text-[#a5acb8] shrink-0 px-1.5">
+                          Completed
+                        </span>
+                      ) : t.completed ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundFx.coin();
+                            triggerCelebration();
+                            onClaimTask(t.id);
+                          }}
+                          className="min-w-[66px] h-[30px] px-3.5 rounded-full bg-[#ff8a00] hover:bg-[#f07e00] text-white text-[12.5px] font-bold shrink-0 cursor-pointer active:scale-95 transition shadow-xs"
+                        >
+                          Claim
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleTaskGo(t.actionType, t.id)}
+                          className="min-w-[66px] h-[30px] px-3.5 rounded-full bg-[#10be65] hover:bg-[#0ca959] text-white text-[12.5px] font-bold shrink-0 cursor-pointer active:scale-95 transition"
+                        >
+                          Go
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* GROWTH TAB */}
+            {missionSubTab === 'growth' && (
+              <div className="divide-y divide-slate-100 pb-6">
+                {resolvedGrowthList.map((gm) => {
+                  const showRatio = gm.targetValue > 1;
+                  const hasFamilyIcons = Boolean(gm.rewardFamilyCoins || gm.rewardFund || gm.rewardHeart);
+
+                  return (
+                    <div
+                      key={gm.id}
+                      className="px-4 py-3.5 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/70 transition"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="text-[14px] font-medium text-[#2b2f36] leading-snug">
+                          {gm.title}
+                          {showRatio && (
+                            <span className="tabular-nums">
+                              ({Math.min(gm.currentValue, gm.targetValue)}/{gm.targetValue})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11.5px] text-[#9aa1ad] leading-snug">{gm.description}</p>
+                        <div className="flex items-center gap-3.5 pt-0.5 flex-wrap">
+                          {hasFamilyIcons ? (
+                            <>
+                              <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                                <TaskFamilyCoinIcon size={16} />
+                                <span>×{gm.rewardFamilyCoins || 5}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                                <TaskFamilyFundIcon size={16} />
+                                <span>×{gm.rewardFund || 5}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                                <TaskFamilyActivityIcon size={16} />
+                                <span>×{gm.rewardHeart || 10}</span>
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              {gm.rewardCoins > 0 && (
+                                <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                                  <TaskGoldCoinIcon size={16} />
+                                  <span>×{gm.rewardCoins}</span>
+                                </span>
+                              )}
+                              {gm.rewardXp > 0 && (
+                                <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                                  <TaskExpHexIcon size={16} />
+                                  <span>×{gm.rewardXp}</span>
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      {gm.claimed ? (
+                        <span className="text-[12.5px] font-semibold text-[#a5acb8] shrink-0 px-1.5">
+                          Completed
+                        </span>
+                      ) : gm.completed ? (
+                        <button
+                          type="button"
+                          disabled={ecoMissionBusyId === gm.id}
+                          onClick={async () => {
+                            if (!playerStats?.userId) return;
+                            setEcoMissionBusyId(gm.id);
+                            try {
+                              const res = await claimGrowthMissionApi(playerStats.userId, gm.id);
+                              if (res.success && res.progress) {
+                                soundFx.win();
+                                triggerCelebration();
+                                onProgressSynced?.(
+                                  res.progress,
+                                  `${gm.title}: +${res.rewardCoins || gm.rewardCoins} Gold claimed!`
+                                );
+                              }
+                            } finally {
+                              setEcoMissionBusyId(null);
+                            }
+                          }}
+                          className="min-w-[66px] h-[30px] px-3.5 rounded-full bg-[#ff8a00] hover:bg-[#f07e00] text-white text-[12.5px] font-bold shrink-0 cursor-pointer active:scale-95 transition"
+                        >
+                          Claim
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (gm.requirementType === 'familyJoined' && onOpenFamilyHub) {
+                              onOpenFamilyHub();
+                            } else if (gm.requirementType === 'coins') {
+                              onSwitchModal?.('shop');
+                            } else if (gm.requirementType === 'voiceMinutes') {
+                              onMissionQuickAction?.('voice');
+                            } else if (gm.requirementType === 'giftsSentCount') {
+                              onMissionQuickAction?.('gift');
+                            } else if (gm.requirementType === 'momentsCount' || gm.requirementType === 'likesReceived') {
+                              onSwitchModal?.('profile');
+                            } else {
+                              onMissionQuickAction?.('games');
+                            }
+                          }}
+                          className="min-w-[66px] h-[30px] px-3.5 rounded-full bg-[#10be65] hover:bg-[#0ca959] text-white text-[12.5px] font-bold shrink-0 cursor-pointer active:scale-95 transition"
+                        >
+                          Go
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* FAMILY TAB */}
+            {missionSubTab === 'family' && (
+              <div className="pb-6">
+                {/* Split Family Fund & Family Coin Stats Row */}
+                <div className="px-3.5 pt-3 grid grid-cols-2 gap-2.5">
+                  <div className="px-3 py-2 rounded-xl bg-[#f7f8fa] border border-slate-100 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#5b616b]">
+                      <TaskFamilyFundIcon size={18} />
+                      <span>Family Fund</span>
+                    </span>
+                    <span className="text-[13px] font-bold text-[#1f2937] tabular-nums">{familyFundDisplay}</span>
+                  </div>
+                  <div className="px-3 py-2 rounded-xl bg-[#f7f8fa] border border-slate-100 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#5b616b]">
+                      <TaskFamilyCoinIcon size={18} />
+                      <span>Family Coin</span>
+                    </span>
+                    <span className="text-[13px] font-bold text-[#1f2937] tabular-nums">{familyCoinDisplay}</span>
+                  </div>
+                </div>
+
+                {/* Family Activity Today Card */}
+                <div className="mx-3.5 mt-2.5 p-3.5 rounded-2xl bg-[#f7f8fa] border border-slate-100 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <AvatarCharacter
+                        preset={playerStats?.avatarPreset}
+                        photoUrl={playerStats?.photoUrl}
+                        name={playerStats?.fullName}
+                        size={40}
+                        className="shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[13.5px] font-bold text-[#2b2f36] leading-tight">
+                          Activity Today: <span className="tabular-nums">{familyActivityToday}</span>
+                        </div>
+                        <p className="mt-1 text-[10.5px] font-medium text-[#e67e22] leading-snug">
+                          Task rewards can be claimed once each day. Cannot claim multiple times.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] text-[#9aa1ad] shrink-0 whitespace-nowrap tabular-nums">
+                      Refresh at 00:00(GMT+5.5)
+                    </span>
+                  </div>
+
+                  {/* 3 Pink Gift Box Milestone Track (20 / 60 / 100) */}
+                  <div className="relative pt-1 pb-0.5 px-4">
+                    <div className="absolute left-8 right-8 top-[22px] h-[5px] rounded-full bg-slate-200 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#10be65] transition-all duration-500"
+                        style={{ width: `${familyActivityToday}%` }}
+                      />
+                    </div>
+                    <div className="relative grid grid-cols-3 gap-2">
+                      {[20, 60, 100].map((th) => {
+                        const unlocked = Boolean(playerStats?.familyId) && familyActivityToday >= th;
+                        return (
+                          <button
+                            key={th}
+                            type="button"
+                            onClick={() => onOpenFamilyHub?.()}
+                            className="flex flex-col items-center cursor-pointer active:scale-95 transition"
+                          >
+                            <FamilyGiftBoxArt unlocked={unlocked} size={36} />
+                            <span className="mt-0.5 text-[11px] font-semibold text-[#5b616b] tabular-nums">
+                              {th}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Family Tasks List */}
+                <div className="mt-2 divide-y divide-slate-100">
+                  {resolvedFamilyList.map((fm) => {
+                    const showRatio = fm.targetValue > 1;
+                    return (
+                      <div
+                        key={fm.id}
+                        className="px-4 py-3.5 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/70 transition"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-[14px] font-medium text-[#2b2f36] leading-snug">
+                            {fm.title}
+                            {showRatio && (
+                              <span className="tabular-nums">
+                                ({Math.min(fm.currentValue, fm.targetValue)}/{fm.targetValue})
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11.5px] text-[#9aa1ad] leading-snug">{fm.description}</p>
+                          <div className="flex items-center gap-3.5 pt-0.5">
+                            <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                              <TaskFamilyCoinIcon size={16} />
+                              <span>×{fm.rewardFamilyCoins}</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                              <TaskFamilyFundIcon size={16} />
+                              <span>×{fm.rewardFund}</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5b616b] tabular-nums">
+                              <TaskFamilyActivityIcon size={16} />
+                              <span>×{fm.rewardActiveness}</span>
+                            </span>
+                          </div>
+                        </div>
+
+                        {fm.claimed ? (
+                          <span className="text-[12.5px] font-semibold text-[#a5acb8] shrink-0 px-1.5">
+                            Completed
+                          </span>
+                        ) : fm.completed ? (
+                          <button
+                            type="button"
+                            disabled={ecoMissionBusyId === fm.id}
+                            onClick={async () => {
+                              if (!playerStats?.userId) return;
+                              setEcoMissionBusyId(fm.id);
+                              try {
+                                const res = await claimFamilyMissionApi(playerStats.userId, fm.id);
+                                if (res.success && res.progress) {
+                                  soundFx.win();
+                                  triggerCelebration();
+                                  onProgressSynced?.(
+                                    res.progress,
+                                    `${fm.title}: +${fm.rewardFamilyCoins} Gold claimed!`
+                                  );
+                                }
+                              } finally {
+                                setEcoMissionBusyId(null);
+                              }
+                            }}
+                            className="min-w-[66px] h-[30px] px-3.5 rounded-full bg-[#ff8a00] hover:bg-[#f07e00] text-white text-[12.5px] font-bold shrink-0 cursor-pointer active:scale-95 transition"
+                          >
+                            Claim
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenFamilyHub?.()}
+                            className="min-w-[66px] h-[30px] px-3.5 rounded-full bg-[#10c6f4] hover:bg-[#0db5df] text-white text-[12.5px] font-bold shrink-0 cursor-pointer active:scale-95 transition"
+                          >
+                            Go
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Sticky Bottom Claim All Bar on Daily Tab */}
+          {missionSubTab === 'daily' && (
+            <div className="shrink-0 px-4 pt-2.5 pb-[max(14px,env(safe-area-inset-bottom))] bg-white border-t border-slate-100">
+              <button
+                type="button"
+                disabled={busyClaimAll}
+                onClick={handleClaimAllDaily}
+                className={`w-full h-11 rounded-full text-[15px] font-bold text-white transition active:scale-[0.99] cursor-pointer shadow-[0_6px_16px_rgba(255,138,0,0.3)] ${
+                  hasClaimableDaily
+                    ? 'bg-[#ff8a00] hover:bg-[#f07e00]'
+                    : 'bg-[#ff8a00]/80 hover:bg-[#ff8a00]'
+                }`}
+              >
+                {busyClaimAll ? 'Claiming...' : 'Claim All'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -2015,14 +2700,19 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                                     imageUrl: momentImgUrl.trim() || undefined,
                                   }),
                                 });
-                                const data = await res.json();
-                                if (data?.success && Array.isArray(data.moments)) {
+                                const data = await res.json().catch(() => null);
+                                if (res.ok && data?.success && Array.isArray(data.moments)) {
                                   setProfileMoments(data.moments);
                                   setMomentCaption('');
                                   setMomentImgUrl('');
+                                  setMomentError(null);
                                   setShowMomentForm(false);
                                   soundFx.pop();
+                                } else {
+                                  setMomentError(data?.error || 'Moment post failed.');
                                 }
+                              } catch {
+                                setMomentError('Network error while posting moment.');
                               } finally {
                                 setMomentBusy(false);
                               }
@@ -2032,6 +2722,9 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                             {momentBusy ? '...' : 'Post'}
                           </button>
                         </div>
+                        {momentError && (
+                          <div className="text-[11px] font-bold text-rose-400">{momentError}</div>
+                        )}
                       </div>
                     )}
 
@@ -2042,22 +2735,66 @@ export const PlayModals: React.FC<PlayModalsProps> = ({
                           : 'इस खिलाड़ी के अभी कोई Moments पोस्ट नहीं हैं।'}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-4 gap-2">
-                        {profileMoments.slice(0, 4).map((m) => (
-                          <div
+                      <div className="grid grid-cols-3 gap-2">
+                        {profileMoments.map((m) => (
+                          <button
                             key={m.id}
-                            className="aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-indigo-900 to-slate-800 border border-slate-700 relative flex items-center justify-center p-1.5 text-center"
+                            type="button"
+                            onClick={() => {
+                              if (m.imageUrl) {
+                                setPreviewMoment({ imageUrl: m.imageUrl, caption: m.caption });
+                              }
+                            }}
+                            className={`aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-slate-950 to-slate-900 border border-slate-700 relative flex items-center justify-center p-1 text-center ${
+                              m.imageUrl ? 'cursor-zoom-in' : 'cursor-default'
+                            }`}
                             title={m.caption}
                           >
                             {m.imageUrl ? (
-                              <img src={m.imageUrl} alt={m.caption} className="w-full h-full object-cover" />
+                              <img
+                                src={m.imageUrl}
+                                alt={m.caption || 'Moment photo'}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain"
+                              />
                             ) : (
-                              <span className="text-[10px] font-bold text-slate-100 line-clamp-3 leading-tight">
+                              <span className="text-[10px] font-bold text-slate-100 line-clamp-3 leading-tight px-1">
                                 {m.caption}
                               </span>
                             )}
-                          </div>
+                          </button>
                         ))}
+                      </div>
+                    )}
+                    {previewMoment && (
+                      <div
+                        role="dialog"
+                        aria-modal="true"
+                        onClick={() => setPreviewMoment(null)}
+                        className="fixed inset-0 z-[160] bg-black/92 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMoment(null)}
+                          aria-label="Close preview"
+                          className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-bold flex items-center justify-center cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                        <img
+                          src={previewMoment.imageUrl}
+                          alt={previewMoment.caption || 'Moment photo'}
+                          onClick={(e) => e.stopPropagation()}
+                          className="max-w-[95vw] max-h-[82dvh] object-contain rounded-xl"
+                        />
+                        {previewMoment.caption && (
+                          <p
+                            onClick={(e) => e.stopPropagation()}
+                            className="mt-3 max-w-md text-center text-sm text-white/95"
+                          >
+                            {previewMoment.caption}
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>

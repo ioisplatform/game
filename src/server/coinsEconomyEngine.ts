@@ -30,6 +30,7 @@ export interface CoinsEconomyHooks {
     opts: {
       xpDelta?: number;
       coinsDelta?: number;
+      allowRewardCredit?: boolean;
       silverCoinsDelta?: number;
       diamondCoinsDelta?: number;
       familyCoinsDelta?: number;
@@ -99,7 +100,8 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
   };
 
   const buildAwardDelta = (_coinType: AdminGrantCoinType, signedAmount: number) => {
-    return { coinsDelta: Math.round(signedAmount) };
+    const rounded = Math.round(signedAmount);
+    return { coinsDelta: rounded, ...(rounded > 0 ? { allowRewardCredit: true } : {}) };
   };
 
   const getBalanceForType = (rec: GamerProgressClient, _coinType: AdminGrantCoinType): number => {
@@ -386,7 +388,6 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
 
     const updated = hooks.awardPlayerProgress(uid, {
       coinsDelta: -pack.costSilverCoins,
-      xpDelta: 20,
     });
     const code = `IOIS-GC-${crypto.randomBytes(3).toString("hex").toUpperCase()}-${crypto.randomInt(100, 1000)}`;
     const card: IoisGiftCardRecord = {
@@ -451,7 +452,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
     const totalReward = Number(card.rewardGoldCoins || 0) + Number(card.rewardFamilyCoins || 0);
     const updated = hooks.awardPlayerProgress(uid, {
       coinsDelta: totalReward,
-      xpDelta: 25,
+      allowRewardCredit: true,
     });
     appendLedger({
       userId: uid,
@@ -636,7 +637,7 @@ export function initCoinsEconomyEngine(app: Express, hooks: CoinsEconomyHooks) {
       ...deltaObj,
       ...(firstRechargeBonus > 0 ? { coinsDelta: (deltaObj.coinsDelta || 0) + firstRechargeBonus } : {}),
       charmsDelta: Math.max(10, Math.round(order.inrAmount * 0.3)),
-      xpDelta: Math.max(25, Math.round(order.inrAmount * 0.5)),
+      allowRewardCredit: true,
       badge: order.inrAmount >= 1000 ? "gold_tycoon" : firstRechargeBonus ? "first_recharge_vip" : undefined,
     });
 

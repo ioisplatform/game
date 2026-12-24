@@ -112,6 +112,87 @@ export function emitLiveToast(payload: LiveToastPayload): void {
   );
 }
 
+export type GiftFxTier = 'standard' | 'epic' | 'luxury';
+
+export interface GiftFxPayload {
+  id?: string;
+  giftId: string;
+  giftLabel: string;
+  giftIcon: string;
+  count: number;
+  costCoins: number;
+  senderName: string;
+  receiverName: string;
+  charmsAwarded?: number;
+  isAnonymous?: boolean;
+  isPreview?: boolean;
+  tier?: GiftFxTier;
+}
+
+export const IOIS_GIFT_FX_EVENT = 'iois:gift-fx';
+
+export function emitGiftFx(payload: GiftFxPayload): void {
+  if (typeof window === 'undefined') return;
+  const totalCost = Math.max(1, Number(payload.costCoins || 1) * Math.max(1, payload.count || 1));
+  const tier: GiftFxTier =
+    payload.tier ||
+    (payload.costCoins >= 200 || totalCost >= 500
+      ? 'luxury'
+      : payload.costCoins >= 50 || totalCost >= 150
+      ? 'epic'
+      : 'standard');
+
+  window.dispatchEvent(
+    new CustomEvent<GiftFxPayload>(IOIS_GIFT_FX_EVENT, {
+      detail: {
+        ...payload,
+        id: payload.id || `gfx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        tier,
+      },
+    })
+  );
+}
+
+export interface BalanceSyncPayload {
+  userId?: string;
+  coins: number;
+  delta?: number;
+  sourceLabel?: string;
+  xp?: number;
+  level?: number;
+  charms?: number;
+  tokens?: number;
+  lastWeeklyClaimDate?: string;
+  weeklyStreakDay?: number;
+  progress?: Partial<GamerProgressClient>;
+}
+
+export const IOIS_BALANCE_SYNC_EVENT = 'iois:balance-sync';
+
+let lastBalanceSig = '';
+let lastBalanceAt = 0;
+
+export function emitBalanceSync(payload: BalanceSyncPayload): void {
+  if (typeof window === 'undefined') return;
+  const safeCoins = Math.max(0, Math.round(Number(payload.coins ?? 0)));
+  const rawDelta = payload.delta !== undefined ? Math.round(Number(payload.delta)) : undefined;
+  const safeDelta = Number.isFinite(rawDelta as number) ? rawDelta : undefined;
+  const sig = `${(payload.userId || '').toUpperCase()}|${safeCoins}|${safeDelta ?? ''}`;
+  const now = Date.now();
+  if (sig === lastBalanceSig && now - lastBalanceAt < 350) return;
+  lastBalanceSig = sig;
+  lastBalanceAt = now;
+  window.dispatchEvent(
+    new CustomEvent<BalanceSyncPayload>(IOIS_BALANCE_SYNC_EVENT, {
+      detail: {
+        ...payload,
+        coins: safeCoins,
+        delta: safeDelta,
+      },
+    })
+  );
+}
+
 export function emitStatsRewardDiff(
   prevStats: MinimalCoinXpStats,
   nextStats: MinimalCoinXpStats,

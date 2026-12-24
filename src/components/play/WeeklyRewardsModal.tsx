@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, CheckCircle2, Sparkles, Gift, Loader2 } from 'lucide-react';
+import { X, CheckCircle2, Sparkles, Gift, Loader2, Lock, Clock } from 'lucide-react';
 import { WeeklyRewardsStatus, WeeklyRewardTier } from '../../types/playHub';
 import { UserProfile } from '../../types';
 import { getAuthHeaders } from '../../services/userService';
@@ -7,7 +7,7 @@ import { soundFx } from '../../utils/soundFx';
 import { ConfettiBurst } from './ConfettiBurst';
 import { IoisCoin3D } from './IoisCoin3D';
 import { AnimatedCounterTicker } from './AnimatedCounterTicker';
-import { triggerRewardCelebration } from '../../utils/celebrationBus';
+import { triggerRewardCelebration, emitBalanceSync } from '../../utils/celebrationBus';
 
 interface WeeklyRewardsModalProps {
   isOpen: boolean;
@@ -24,6 +24,7 @@ interface WeeklyRewardsModalProps {
     claimedDay: number;
     isMystery: boolean;
     today: string;
+    nextResetAt?: string;
   }) => void;
   onOpenGamingJoin?: () => void;
 }
@@ -52,6 +53,23 @@ function getTodayISTClient(): string {
   }
 }
 
+function getNextISTMidnightMsFallback(): number {
+  const istOffsetMs = 5.5 * 3600 * 1000;
+  const nowIst = new Date(Date.now() + istOffsetMs);
+  nowIst.setUTCHours(24, 0, 0, 0);
+  return nowIst.getTime() - istOffsetMs;
+}
+
+function formatCountdown(targetIso?: string): string {
+  const targetMs = targetIso ? Date.parse(targetIso) : NaN;
+  const endMs = Number.isFinite(targetMs) ? targetMs : getNextISTMidnightMsFallback();
+  const remSec = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+  const h = Math.floor(remSec / 3600);
+  const m = Math.floor((remSec % 3600) / 60);
+  const s = remSec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 function normalizeStatusFromApi(data: any, fallbackStatus?: WeeklyRewardsStatus | null): WeeklyRewardsStatus | null {
   if (!data || typeof data !== 'object') return fallbackStatus ?? null;
   const raw = data.status && typeof data.status === 'object' ? data.status : data;
@@ -61,14 +79,17 @@ function normalizeStatusFromApi(data: any, fallbackStatus?: WeeklyRewardsStatus 
     : Array.isArray(raw.tiers)
     ? raw.tiers
     : fallbackStatus?.rewards || DEFAULT_TIERS;
+  const claimed = Boolean(raw.claimedToday);
 
   return {
     today: String(raw.today || fallbackStatus?.today || getTodayISTClient()),
-    claimedToday: Boolean(raw.claimedToday),
-    canClaimToday: Boolean(raw.canClaimToday ?? !raw.claimedToday),
-    shouldAutoPopupToday: Boolean(raw.shouldAutoPopupToday),
+    claimedToday: claimed,
+    canClaimToday: !claimed && Boolean(raw.canClaimToday ?? !raw.claimedToday),
+    shouldAutoPopupToday: !claimed && Boolean(raw.shouldAutoPopupToday),
+    lockedUntilNextDay: Boolean(raw.lockedUntilNextDay ?? claimed),
+    nextResetAt: String(raw.nextResetAt || fallbackStatus?.nextResetAt || new Date(getNextISTMidnightMsFallback()).toISOString()),
     activeDay: Number(raw.activeDay || fallbackStatus?.activeDay || 1),
-    coins: Number(raw.coins ?? progress?.coins ?? fallbackStatus?.coins ?? 0),
+    coins: Number(raw.remainingCoins ?? raw.coins ?? progress?.coins ?? fallbackStatus?.coins ?? 0),
     lastWeeklyClaimDate: String(raw.lastWeeklyClaimDate ?? progress?.lastWeeklyClaimDate ?? fallbackStatus?.lastWeeklyClaimDate ?? ''),
     weeklyStreakDay: Number(raw.weeklyStreakDay ?? progress?.weeklyStreakDay ?? fallbackStatus?.weeklyStreakDay ?? 0),
     lastMysteryCoins: raw.lastMysteryCoins ?? progress?.lastMysteryCoins ?? fallbackStatus?.lastMysteryCoins,
@@ -107,6 +128,7 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
   const [claimBanner, setClaimBanner] = useState<string>('');
   const [justClaimed, setJustClaimed] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [countdownText, setCountdownText] = useState<string>(() => formatCountdown(initialStatus?.nextResetAt));
   const autoCloseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -157,8 +179,16 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
         const normalized = normalizeStatusFromApi(data, status);
         if (normalized) {
           setStatus(normalized);
-          if (normalized.claimedToday && !justClaimed) {
-            onClose();
+          emitBalanceSync({
+            userId: currentUser.userId,
+            coins: normalized.coins,
+            lastWeeklyClaimDate: normalized.lastWeeklyClaimDate,
+            weeklyStreakDay: normalized.weeklyStreakDay,
+          });
+          if (normalized.claimedToday) {
+            try {
+              localStorage.setItem(`iois_weekly_claimed_${currentUser.userId.toUpperCase()}_${normalized.today}`, '1');
+            } catch {}
           }
         }
       })
@@ -173,12 +203,30 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
     };
   }, [isOpen, currentUser?.userId]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setCountdownText(formatCountdown(status?.nextResetAt));
+    const timer = window.setInterval(() => {
+      setCountdownText(formatCountdown(status?.nextResetAt));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isOpen, status?.nextResetAt]);
+
   if (!isOpen) return null;
 
   const todayClient = status?.today || getTodayISTClient();
+  const claimedFlagLocal = (() => {
+    if (!currentUser?.userId) return false;
+    try {
+      return localStorage.getItem(`iois_weekly_claimed_${currentUser.userId.toUpperCase()}_${todayClient}`) === '1';
+    } catch {
+      return false;
+    }
+  })();
   const tiers = status?.rewards && status.rewards.length === 7 ? status.rewards : DEFAULT_TIERS;
   const claimedToday = Boolean(
     status?.claimedToday ||
+      claimedFlagLocal ||
       (currentUser?.gamerStats?.lastWeeklyClaimDate &&
         currentUser.gamerStats.lastWeeklyClaimDate === todayClient)
   );
@@ -229,29 +277,44 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
       const progress = data?.progress || {};
       const rewardCoins = Number(data?.awardedCoins ?? data?.rewardCoins ?? 0);
       const claimedDay = Number(data?.claimedDay ?? normalized?.activeDay ?? activeDay);
-      const totalCoins = Number(data?.coins ?? progress?.coins ?? (currentUser.gamerStats?.coins ?? 0) + rewardCoins);
+      const totalCoins = Number(data?.remainingCoins ?? data?.coins ?? progress?.coins ?? (currentUser.gamerStats?.coins ?? 0) + rewardCoins);
       const totalXp = Number(progress?.xp ?? data?.xp ?? currentUser.gamerStats?.xp ?? 0);
       const streakDays = Number(progress?.streakDays ?? data?.streakDays ?? 1);
       const weeklyStreakDay = Number(progress?.weeklyStreakDay ?? normalized?.weeklyStreakDay ?? claimedDay);
       const lastWeeklyClaimDate = String(
         progress?.lastWeeklyClaimDate ?? normalized?.lastWeeklyClaimDate ?? todayClient
       );
+      const nextResetAt = String(data?.nextResetAt ?? normalized?.nextResetAt ?? new Date(getNextISTMidnightMsFallback()).toISOString());
+
+      try {
+        localStorage.setItem(`iois_weekly_claimed_${currentUser.userId.toUpperCase()}_${todayClient}`, '1');
+      } catch {}
 
       setJustClaimed(true);
       setClaimBanner(
         data?.isMystery
-          ? `Mystery Gift अनलॉक! +${rewardCoins} IOIS Coins क्रेडिट हुए!`
-          : `Day ${claimedDay} Claimed! +${rewardCoins} IOIS Coins जुड़ गए!`
+          ? `Mystery Gift! +${rewardCoins} Gold · Balance: ${totalCoins.toLocaleString()} Gold`
+          : `Day ${claimedDay} Claimed! +${rewardCoins} Gold · Balance: ${totalCoins.toLocaleString()} Gold`
       );
       soundFx.win();
       const prevXp = Number(currentUser.gamerStats?.xp ?? 0);
       const xpGain = Math.max(0, totalXp - prevXp);
+      emitBalanceSync({
+        userId: currentUser.userId,
+        coins: totalCoins,
+        delta: rewardCoins,
+        xp: totalXp,
+        lastWeeklyClaimDate,
+        weeklyStreakDay,
+        sourceLabel: `Weekly Day ${claimedDay} Reward`,
+        progress,
+      });
       triggerRewardCelebration({
         goldDelta: rewardCoins,
         xpDelta: xpGain,
         sourceLabel: data?.isMystery
-          ? `Day ${claimedDay} Mystery Reward Claimed!`
-          : `Weekly Day ${claimedDay} Reward Claimed!`,
+          ? `Day ${claimedDay} Mystery! Left: ${totalCoins.toLocaleString()} Gold`
+          : `Weekly Day ${claimedDay}! Left: ${totalCoins.toLocaleString()} Gold`,
         variant: data?.isMystery ? 'jackpot' : 'coin',
         playSound: false,
       });
@@ -266,13 +329,14 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
         claimedDay,
         isMystery: Boolean(data?.isMystery),
         today: String(normalized?.today || todayClient),
+        nextResetAt,
       });
 
       // Auto-cut popup after celebrating with canvas confetti so user lands cleanly on locked lobby
       if (autoCloseTimerRef.current) window.clearTimeout(autoCloseTimerRef.current);
       autoCloseTimerRef.current = window.setTimeout(() => {
         onClose();
-      }, 1350);
+      }, 1800);
     } catch {
       setErrorMsg('सर्वर से संपर्क नहीं हो पाया। कृपया पुनः प्रयास करें।');
     } finally {
@@ -490,9 +554,15 @@ export const WeeklyRewardsModal: React.FC<WeeklyRewardsModalProps> = ({
               )}
             </button>
           ) : (
-            <div className="mt-3.5 w-full py-2.5 px-4 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>आज का रिवार्ड सफलतापूर्वक क्रेडिट हो चुका है</span>
+            <div className="mt-3.5 w-full py-2.5 px-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center space-y-1">
+              <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm font-black">
+                <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Claimed Today</span>
+              </div>
+              <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-emerald-700 tabular-nums">
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>Next reward in {countdownText} (IST)</span>
+              </div>
             </div>
           )}
 

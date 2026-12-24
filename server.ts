@@ -3245,7 +3245,7 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
     res.json({ apiKey: apiKey.trim() });
   });
 
-  // API Route: Amitabh Bachchan Style Baritone Host Voice for KBC ("कंप्यूटर महाशय")
+  // API Route: Deep Baritone Hindi Quizmaster Host Voice for KBC ("कंप्यूटर महाशय")
   app.post("/api/kbc/voice", async (req: Request, res: Response) => {
     if (isRateLimited(req, "kbc_voice", 45, 60_000)) {
       return res.status(429).json({ success: false, error: "Too many voice requests, please wait." });
@@ -3255,7 +3255,7 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
       return res.status(400).json({ success: false, error: "Voice text is required." });
     }
     const cleanText = rawText.replace(/\s+/g, " ").slice(0, 650);
-    const cacheKey = crypto.createHash("sha256").update(cleanText).digest("hex");
+    const cacheKey = crypto.createHash("sha256").update(`v2-baritone:${cleanText}`).digest("hex");
     const cachedWav = kbcVoiceCache.get(cacheKey);
     if (cachedWav) {
       res.setHeader("Content-Type", "audio/wav");
@@ -3269,38 +3269,45 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
     }
 
     const hostStyle =
-      "Iconic elderly Indian male television quizmaster voice (legendary Hindi game-show host persona): deep commanding chest baritone, warm resonant bass timbre, dignified theatrical gravitas, deliberate dramatic pauses around punctuation, and crystal-clear respectful Hindi diction.";
+      "Deep, commanding, mature Indian male television quizmaster speaking in grand royal Hindi broadcast style. Ultra-rich resonant chest baritone, warm bass timbre, dignified theatrical gravitas, slow deliberate pacing with dramatic pauses at commas and ellipses, authoritative warmth, crystal-clear shuddh Hindi pronunciation.";
+
+    // Subtle theatrical phrasing for dramatic cadence without altering question meaning
+    const dramaticScript = cleanText
+      .replace(/\.{3}/g, " ... ")
+      .replace(/([।?!])/g, "$1 ")
+      .replace(/\s+/g, " ")
+      .trim();
 
     const modelsToTry = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"] as const;
     let lastErr: any = null;
     for (const modelName of modelsToTry) {
       try {
-        const ttsResp = await ttsAi.models.generateContent({
+        const interaction = await (ttsAi as any).interactions.create({
           model: modelName,
-          contents: [
+          input: [
             {
-              role: "user",
-              parts: [
+              type: "text",
+              text: dramaticScript,
+              annotations: [
                 {
-                  text: cleanText,
-                  speechMetadata: {
-                    style: hostStyle,
-                  },
-                } as any,
+                  type: "speech_metadata",
+                  style: hostStyle,
+                },
               ],
             },
           ],
-          config: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: "Charon" },
+          response_format: { type: "audio" },
+          generation_config: {
+            speech_config: [
+              {
+                language: "hi-IN",
+                voice: "Charon",
               },
-            },
+            ],
           },
+          store: false,
         });
-        const base64Audio =
-          ttsResp?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data)?.inlineData?.data;
+        const base64Audio = interaction?.output_audio?.data;
         if (base64Audio) {
           const wavBuffer = Buffer.from(base64Audio, "base64");
           if (kbcVoiceCache.size >= 80) {
@@ -3308,7 +3315,7 @@ Be genuinely conversational, responsive to what was just said, warm and spontane
             if (oldestKey) kbcVoiceCache.delete(oldestKey);
           }
           kbcVoiceCache.set(cacheKey, wavBuffer);
-          res.setHeader("Content-Type", "audio/wav");
+          res.setHeader("Content-Type", interaction?.output_audio?.mime_type || "audio/wav");
           res.setHeader("Cache-Control", "private, max-age=3600");
           return res.send(wavBuffer);
         }

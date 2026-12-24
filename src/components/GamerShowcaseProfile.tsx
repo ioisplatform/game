@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Crown,
   Edit3,
   Eye,
   Gift,
@@ -29,6 +30,8 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import {
@@ -40,11 +43,19 @@ import {
   RelationshipTag,
 } from '../types/playHub';
 import { getProfileFrameById } from '../data/profileFramesData';
+import { isShowcaseFrameId } from '../data/showcaseFramesCatalog';
+import { BADGES_CATALOG, GIFT_WALL_CATALOG, TITLES_CATALOG } from '../data/ioisEcosystemCatalog';
+import { ShowcaseFrameArt } from './play/ShowcaseFrameArt';
+import { ProfilePhotoFrameStudio } from './play/ProfilePhotoFrameStudio';
+import { GamerEditProfileModal } from './play/GamerEditProfileModal';
+import { LevelSystemModal } from './play/LevelSystemModal';
+import { GiftWallAndSendDrawer } from './play/GiftWallAndSendDrawer';
 import { DEFAULT_AVATAR_SVG } from '../utils/defaultAvatar';
 import { getAuthHeaders } from '../services/userService';
 import { getCountryFlag } from '../data/playCountries';
-import { emitLiveToast } from '../utils/celebrationBus';
+import { emitLiveToast, emitBalanceSync } from '../utils/celebrationBus';
 import { DEFAULT_AVATAR } from './play/PlayArtworks';
+import giftShieldEmblem from '../assets/images/gift_shield_emblem_1798085386945.jpg';
 
 export interface PeerCandidateItem {
   userId: string;
@@ -101,6 +112,7 @@ export interface GamerShowcaseProfileProps {
   onOpenFamily?: () => void;
   onOpenMyHome?: () => void;
   onOpenPlayShow?: () => void;
+  onUserUpdated?: (updatedUser: UserProfile) => void;
   embeddedInPage?: boolean;
 }
 
@@ -285,8 +297,8 @@ const HeroBustIllustration: React.FC<{
         strokeLinecap="round"
       />
 
-      {/* Expressive Blinking Eyes */}
-      <g className="iois-svg-live-eye-blink" style={{ transformOrigin: '160px 128px' }}>
+      {/* Expressive Blinking Eyes — each eye blinks independently around its own center */}
+      <g className="iois-svg-live-eye-blink">
         {/* Left Eye */}
         <path
           d="M115 129 Q132 114 150 128 Q133 141 115 129 Z"
@@ -299,7 +311,9 @@ const HeroBustIllustration: React.FC<{
         <circle cx="130" cy="124" r="3" fill="#ffffff" />
         <circle cx="136.5" cy="131" r="1.4" fill="#ffffff" opacity="0.8" />
         <path d="M114 128 Q132 113 151 127" fill="none" stroke="#1f120b" strokeWidth="3.6" strokeLinecap="round" />
+      </g>
 
+      <g className="iois-svg-live-eye-blink">
         {/* Right Eye */}
         <path
           d="M170 128 Q188 114 205 129 Q187 141 170 128 Z"
@@ -395,6 +409,7 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
   onOpenFamily,
   onOpenMyHome,
   onOpenPlayShow,
+  onUserUpdated,
   embeddedInPage = false,
 }) => {
   const hasCustomPhoto = Boolean(user.photoUrl && user.photoUrl.trim().length > 0);
@@ -402,32 +417,135 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
-  const [showMomentsPanel, setShowMomentsPanel] = useState(false);
+  const [showMomentsPanel, setShowMomentsPanel] = useState(true);
   const [showMomentComposer, setShowMomentComposer] = useState(false);
   const [momentCaption, setMomentCaption] = useState('');
   const [momentImgUrl, setMomentImgUrl] = useState('');
   const [momentUploadError, setMomentUploadError] = useState<string | null>(null);
   const [momentBusy, setMomentBusy] = useState(false);
+  const [momentsLoading, setMomentsLoading] = useState(false);
+  const [momentsError, setMomentsError] = useState<string | null>(null);
+  const [brokenMomentIds, setBrokenMomentIds] = useState<Record<string, boolean>>({});
+  const [lightboxMoment, setLightboxMoment] = useState<{
+    imageUrl: string;
+    caption?: string;
+    createdAt?: string;
+  } | null>(null);
+  const [localMoments, setLocalMoments] = useState<MomentPostItem[]>(() => {
+    if (Array.isArray(moments) && moments.length > 0) return moments;
+    const statsMoments = (gamerStats as { moments?: MomentPostItem[] } | null)?.moments;
+    if (Array.isArray(statsMoments) && statsMoments.length > 0) return statsMoments;
+    if (typeof window !== 'undefined' && user.userId) {
+      try {
+        const raw = window.localStorage.getItem(`iois_user_moments_${user.userId.toUpperCase()}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {
+        // ignore cache error
+      }
+    }
+    return Array.isArray(moments) ? moments : [];
+  });
   const [expandedCommentsId, setExpandedCommentsId] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentBusyId, setCommentBusyId] = useState<string | null>(null);
   const [relBusy, setRelBusy] = useState<string | null>(null);
   const [guardBusy, setGuardBusy] = useState(false);
-  const [showGiftWall, setShowGiftWall] = useState(false);
+  const [showGiftWall, setShowGiftWall] = useState(true);
+  const [internalGiftWallOpen, setInternalGiftWallOpen] = useState(false);
+  const [localGamerStatsOverride, setLocalGamerStatsOverride] = useState<GamerProgressClient | null>(null);
   const [showGuardPanel, setShowGuardPanel] = useState(false);
   const [showStatsPanel, setShowStatsPanel] = useState(false);
-  // Default to the user's real uploaded DP inside their equipped live frame when available;
-  // top-right flip icon toggles between Real DP and stylized Avatar.
-  const [heroMode, setHeroMode] = useState<'avatar' | 'photo'>(hasCustomPhoto ? 'photo' : 'avatar');
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioTab, setStudioTab] = useState<'photo' | 'frames'>('photo');
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [levelModalState, setLevelModalState] = useState<{ open: boolean; tab: 'active' | 'charm' }>({
+    open: false,
+    tab: 'active',
+  });
+  const [localFrameId, setLocalFrameId] = useState<string>(() => {
+    if (isOwnProfile && typeof window !== 'undefined' && user.userId) {
+      const saved =
+        window.localStorage.getItem(`iois_user_frame_${user.userId.toUpperCase()}`) ??
+        window.localStorage.getItem(`iois_user_frame_${user.userId}`);
+      if (saved !== null) return saved;
+    }
+    return user.profileFrameId || 'quantum-16d-hypercube';
+  });
+  const [localVipLevel, setLocalVipLevel] = useState<number>(() => {
+    if (isOwnProfile && typeof window !== 'undefined' && user.userId) {
+      const v = Number(window.localStorage.getItem(`iois_user_vip_${user.userId.toUpperCase()}`) || 0);
+      if (v > 0) return v;
+    }
+    return 0;
+  });
+  const [localActiveTitle, setLocalActiveTitle] = useState<string>(() => {
+    if (isOwnProfile && typeof window !== 'undefined' && user.userId) {
+      const t = window.localStorage.getItem(`iois_user_title_${user.userId.toUpperCase()}`);
+      if (t !== null) return t;
+    }
+    return gamerStats?.activeTitle || user.activeTitle || '';
+  });
+  const [localFeaturedBadgeId, setLocalFeaturedBadgeId] = useState<string>(() => {
+    if (isOwnProfile && typeof window !== 'undefined' && user.userId) {
+      return window.localStorage.getItem(`iois_user_badge_${user.userId.toUpperCase()}`) || '';
+    }
+    return '';
+  });
+  const [localPhotoUrl, setLocalPhotoUrl] = useState<string>(user.photoUrl?.trim() || '');
+  // Show real framed DP automatically when user has an uploaded photo or showcase frame
+  const [heroMode, setHeroMode] = useState<'avatar' | 'photo'>(() =>
+    user.photoUrl && user.photoUrl.trim().length > 0 ? 'photo' : 'avatar'
+  );
   const [bffSlotPickerTag, setBffSlotPickerTag] = useState<RelationshipTag | null>(null);
   const [bffSearch, setBffSearch] = useState('');
   const [bffFeedback, setBffFeedback] = useState<string | null>(null);
 
   React.useEffect(() => {
     const clean = user.photoUrl?.trim() || '';
+    setLocalPhotoUrl(clean);
     setHeroSrc(clean || DEFAULT_AVATAR_SVG);
-    setHeroMode(clean ? 'photo' : 'avatar');
+    if (clean) setHeroMode('photo');
   }, [user.userId, user.photoUrl]);
+
+  React.useEffect(() => {
+    if (isOwnProfile && typeof window !== 'undefined' && user.userId) {
+      const upper = user.userId.toUpperCase();
+      const saved =
+        window.localStorage.getItem(`iois_user_frame_${upper}`) ??
+        window.localStorage.getItem(`iois_user_frame_${user.userId}`);
+      setLocalFrameId(saved !== null ? saved : user.profileFrameId || 'quantum-16d-hypercube');
+      const v = Number(window.localStorage.getItem(`iois_user_vip_${upper}`) || 0);
+      if (v > 0) setLocalVipLevel(v);
+      const t = window.localStorage.getItem(`iois_user_title_${upper}`);
+      if (t !== null) setLocalActiveTitle(t);
+      setLocalFeaturedBadgeId(window.localStorage.getItem(`iois_user_badge_${upper}`) || '');
+    } else {
+      setLocalFrameId(user.profileFrameId || 'quantum-16d-hypercube');
+      setLocalActiveTitle(gamerStats?.activeTitle || user.activeTitle || '');
+    }
+  }, [user.userId, user.profileFrameId, user.activeTitle, gamerStats?.activeTitle, isOwnProfile]);
+
+  React.useEffect(() => {
+    if (!isOwnProfile || typeof window === 'undefined') return;
+    const syncFrame = () => {
+      if (!user.userId) return;
+      const upper = user.userId.toUpperCase();
+      const saved =
+        window.localStorage.getItem(`iois_user_frame_${upper}`) ??
+        window.localStorage.getItem(`iois_user_frame_${user.userId}`);
+      if (saved !== null) setLocalFrameId(saved);
+      const v = Number(window.localStorage.getItem(`iois_user_vip_${upper}`) || 0);
+      if (v > 0) setLocalVipLevel(v);
+      const t = window.localStorage.getItem(`iois_user_title_${upper}`);
+      if (t !== null) setLocalActiveTitle(t);
+      setLocalFeaturedBadgeId(window.localStorage.getItem(`iois_user_badge_${upper}`) || '');
+    };
+    window.addEventListener('iois_user_frame_updated', syncFrame);
+    return () => window.removeEventListener('iois_user_frame_updated', syncFrame);
+  }, [isOwnProfile, user.userId]);
 
   const level = Number(gamerStats?.level ?? user.gamerStats?.level ?? 1);
   const xp = Number(gamerStats?.xp ?? user.gamerStats?.xp ?? 0);
@@ -451,7 +569,8 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
     (gamerStats?.badges?.length ?? user.gamerStats?.badges?.length ?? 0) ||
       (gamerStats?.giftWallStars ?? 0)
   );
-  const frame = getProfileFrameById(user.profileFrameId || 'quantum-16d-hypercube');
+  const frame = getProfileFrameById(localFrameId || user.profileFrameId || 'quantum-16d-hypercube');
+  const isShowcaseFrame = isShowcaseFrameId(localFrameId || user.profileFrameId);
   const activeBonds = Object.values(gamerStats?.relationships || {}) as RelationshipRecord[];
   const pendingInvites = useMemo(
     () => ((gamerStats?.pendingBffInvites || []) as BffInviteRecord[]).filter((i) => i.status === 'pending'),
@@ -546,6 +665,89 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
       .slice(0, 3);
   }, [topGiftSenders, gamerStats?.giftsReceived, user.userId]);
 
+  const persistMomentsCache = (uid: string, list: MomentPostItem[]) => {
+    if (typeof window === 'undefined' || !uid) return;
+    try {
+      window.localStorage.setItem(`iois_user_moments_${uid.toUpperCase()}`, JSON.stringify(list));
+    } catch {
+      // localStorage quota full with large base64 images; keep server copy authoritative
+      try {
+        window.localStorage.removeItem(`iois_user_moments_${uid.toUpperCase()}`);
+      } catch {
+        // ignore gracefully
+      }
+    }
+  };
+
+  const applyMomentsUpdate = (nextList: MomentPostItem[]) => {
+    const sorted = [...nextList].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    setLocalMoments(sorted);
+    if (user.userId) persistMomentsCache(user.userId, sorted);
+    onMomentsChange?.(sorted);
+  };
+
+  const parentMomentsKey = useMemo(
+    () =>
+      (moments || [])
+        .map((m) => `${m.id}:${m.likes || 0}:${m.comments?.length || 0}:${m.imageUrl ? 1 : 0}`)
+        .join('|'),
+    [moments]
+  );
+
+  React.useEffect(() => {
+    if (Array.isArray(moments) && moments.length > 0) {
+      const sorted = [...moments].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      setLocalMoments(sorted);
+      if (user.userId) persistMomentsCache(user.userId, sorted);
+    }
+  }, [parentMomentsKey, user.userId]);
+
+  React.useEffect(() => {
+    const uid = user.userId?.trim();
+    if (!uid) return;
+    let active = true;
+    const loadOwnMoments = async () => {
+      setMomentsLoading(true);
+      setMomentsError(null);
+      try {
+        const res = await fetch(`/api/gaming/moments?userId=${encodeURIComponent(uid)}`);
+        if (!res.ok) throw new Error('Unable to load moments');
+        const data = await res.json();
+        if (active && data?.success && Array.isArray(data.moments)) {
+          const sorted = [...data.moments].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          setLocalMoments(sorted);
+          persistMomentsCache(uid, sorted);
+          onMomentsChange?.(sorted);
+        }
+      } catch {
+        if (active) {
+          setMomentsError('Could not refresh moments right now.');
+        }
+      } finally {
+        if (active) setMomentsLoading(false);
+      }
+    };
+    void loadOwnMoments();
+    return () => {
+      active = false;
+    };
+  }, [user.userId]);
+
+  React.useEffect(() => {
+    if (!lightboxMoment) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxMoment(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxMoment]);
+
   const handleMomentPhotoFile = (file?: File | null) => {
     setMomentUploadError(null);
     if (!file) return;
@@ -558,20 +760,32 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
       const src = String(reader.result || '');
       const img = new Image();
       img.onload = () => {
-        const maxDim = 720;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.72);
-        if (compressed.length > 500_000) {
-          setMomentImgUrl(canvas.toDataURL('image/jpeg', 0.52));
-        } else {
-          setMomentImgUrl(compressed);
+        const encodeFit = (maxDim: number, qualities: number[]): string => {
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return '';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          let out = '';
+          for (const q of qualities) {
+            out = canvas.toDataURL('image/jpeg', q);
+            if (out.length <= 950_000) return out;
+          }
+          return out;
+        };
+        let encoded = encodeFit(1080, [0.84, 0.72, 0.6, 0.48]);
+        if (!encoded || encoded.length > 950_000) {
+          encoded = encodeFit(800, [0.68, 0.54, 0.42]);
         }
+        if (!encoded) {
+          setMomentUploadError('Could not process that photo.');
+          return;
+        }
+        setMomentImgUrl(encoded);
       };
       img.onerror = () => setMomentUploadError('Could not load that image.');
       img.src = src;
@@ -595,16 +809,19 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
           imageUrl: momentImgUrl.trim() || undefined,
         }),
       });
-      const data = await res.json();
-      if (data?.success && Array.isArray(data.moments)) {
-        onMomentsChange?.(data.moments);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.moments)) {
+        applyMomentsUpdate(data.moments);
         setMomentCaption('');
         setMomentImgUrl('');
         setShowMomentComposer(false);
+        setShowMomentsPanel(true);
         emitLiveToast({ kind: 'moment', title: 'Moment posted!', message: 'Your friends can now like and comment.' });
-      } else if (data?.error) {
-        setMomentUploadError(data.error);
+      } else {
+        setMomentUploadError(data?.error || 'Moment post failed. Please try again.');
       }
+    } catch {
+      setMomentUploadError('Network error while posting moment. Please try again.');
     } finally {
       setMomentBusy(false);
     }
@@ -613,15 +830,19 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
   const handleToggleMomentLike = async (momentId: string) => {
     const actorId = currentUserId || (isOwnProfile ? user.userId : '');
     if (!actorId) return;
-    const res = await fetch('/api/gaming/moments/like', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
-      credentials: 'include',
-      body: JSON.stringify({ userId: actorId, ownerUserId: user.userId, momentId }),
-    });
-    const data = await res.json();
-    if (data?.success && Array.isArray(data.moments)) {
-      onMomentsChange?.(data.moments);
+    try {
+      const res = await fetch('/api/gaming/moments/like', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+        credentials: 'include',
+        body: JSON.stringify({ userId: actorId, ownerUserId: user.userId, momentId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.moments)) {
+        applyMomentsUpdate(data.moments);
+      }
+    } catch {
+      // ignore transient like error
     }
   };
 
@@ -637,11 +858,13 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
         credentials: 'include',
         body: JSON.stringify({ userId: actorId, ownerUserId: user.userId, momentId, text }),
       });
-      const data = await res.json();
-      if (data?.success && Array.isArray(data.moments)) {
-        onMomentsChange?.(data.moments);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.moments)) {
+        applyMomentsUpdate(data.moments);
         setCommentDraft('');
       }
+    } catch {
+      // ignore transient comment error
     } finally {
       setCommentBusyId(null);
     }
@@ -649,22 +872,27 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
 
   const handleDeleteMoment = async (momentId: string) => {
     if (!isOwnProfile) return;
-    const res = await fetch('/api/gaming/moments/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
-      credentials: 'include',
-      body: JSON.stringify({ userId: user.userId, momentId }),
-    });
-    const data = await res.json();
-    if (data?.success && Array.isArray(data.moments)) {
-      onMomentsChange?.(data.moments);
-      emitLiveToast({ kind: 'info', title: 'Moment deleted' });
+    try {
+      const res = await fetch('/api/gaming/moments/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders(false) },
+        credentials: 'include',
+        body: JSON.stringify({ userId: user.userId, momentId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.moments)) {
+        applyMomentsUpdate(data.moments);
+        emitLiveToast({ kind: 'info', title: 'Moment deleted' });
+      }
+    } catch {
+      emitLiveToast({ kind: 'info', title: 'Could not delete moment right now' });
     }
   };
 
   const activeFrameClass = frame.cssClass || frame.effectClass;
-  const isCircleFrame = frame.shape === 'circle';
-  const showRealDpHero = heroMode === 'photo' && hasCustomPhoto;
+  const isCircleFrame = frame.shape === 'circle' || isShowcaseFrame;
+  const hasEffectivePhoto = Boolean(localPhotoUrl || hasCustomPhoto);
+  const showRealDpHero = heroMode === 'photo' && hasEffectivePhoto;
 
   return (
     <div
@@ -678,11 +906,11 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y custom-scrollbar">
       {/* 1. CLEAN SKY-BLUE HERO STAGE */}
       <div
-        className="relative w-full h-[296px] sm:h-[316px] shrink-0 overflow-hidden flex items-center justify-center"
+        className="relative w-full h-[272px] sm:h-[292px] shrink-0 overflow-hidden flex items-center justify-center"
         style={{
           background: showRealDpHero
             ? 'radial-gradient(circle at 50% 44%, #d6f4ff 0%, #86dcff 48%, #5ac2fa 100%)'
-            : 'linear-gradient(180deg, #6ccfff 0%, #86dcff 56%, #bce9ff 100%)',
+            : 'linear-gradient(180deg, #5ccdff 0%, #82dcff 60%, #b4e9ff 100%)',
         }}
       >
         {/* Subtle ambient radial aura behind real framed DP */}
@@ -697,22 +925,33 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
         )}
 
         {showRealDpHero ? (
-          <div className="relative z-10 flex flex-col items-center justify-center -mt-3">
+          <div className="relative z-10 flex flex-col items-center justify-center">
             <div className="relative">
               <button
                 type="button"
-                onClick={onOpenPhotoLightbox}
-                className={`relative block p-[6px] frame-bezel-tight ${
+                onClick={() => {
+                  if (isOwnProfile) {
+                    setStudioTab('frames');
+                    setStudioOpen(true);
+                  } else {
+                    onOpenPhotoLightbox?.();
+                  }
+                }}
+                className={`relative block ${
+                  isShowcaseFrame ? 'p-0' : 'p-[6px] frame-bezel-tight ' + activeFrameClass
+                } ${
                   isCircleFrame ? 'rounded-full' : ''
-                } ${activeFrameClass} shadow-[0_18px_40px_rgba(14,116,144,0.34)] transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] ${
-                  onOpenPhotoLightbox ? 'cursor-pointer' : 'cursor-default'
-                }`}
-                title={`${user.fullName} • ${frame.name} (${frame.dimension})`}
+                } shadow-[0_18px_40px_rgba(14,116,144,0.32)] transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] cursor-pointer`}
+                title={
+                  isOwnProfile
+                    ? 'Tap to change photo or preview frames'
+                    : `${user.fullName} • ${frame.name}`
+                }
               >
                 <div
-                  className={`relative z-10 w-[148px] h-[148px] sm:w-[160px] sm:h-[160px] overflow-hidden bg-slate-900 ${
+                  className={`relative z-10 w-[148px] h-[148px] sm:w-[158px] sm:h-[158px] overflow-hidden bg-slate-900 ${
                     isCircleFrame ? 'rounded-full' : ''
-                  }`}
+                  } ${isShowcaseFrame ? 'border-2 border-white/80' : ''}`}
                 >
                   <img
                     src={heroSrc}
@@ -724,49 +963,77 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
                     className="w-full h-full object-cover object-top"
                   />
                 </div>
+                {isShowcaseFrame && <ShowcaseFrameArt frameId={localFrameId} />}
               </button>
 
-              {isOwnProfile && onChangePhoto && (
+              {isOwnProfile && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioTab('frames');
+                      setStudioOpen(true);
+                    }}
+                    title="Preview & Equip Frames"
+                    aria-label="Preview and equip profile frames"
+                    className="absolute bottom-1 left-1 z-20 w-8 h-8 rounded-full bg-white hover:bg-amber-50 text-amber-500 border border-amber-200 shadow-lg flex items-center justify-center cursor-pointer transition active:scale-95"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioTab('photo');
+                      setStudioOpen(true);
+                    }}
+                    title="Upload & Adjust Photo"
+                    aria-label="Upload and adjust profile photo"
+                    className="absolute bottom-1 right-1 z-20 w-8 h-8 rounded-full bg-white hover:bg-sky-50 text-sky-600 border border-sky-200 shadow-lg flex items-center justify-center cursor-pointer transition active:scale-95"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="relative w-full h-[94%] flex items-end justify-center pt-4 self-end">
+            <div className="w-full h-full flex items-end justify-center pointer-events-none">
+              <HeroBustIllustration
+                preset={avatarPreset}
+                isFemale={genderIsFemale}
+                name={user.fullName}
+              />
+            </div>
+            {isOwnProfile && (
+              <div className="absolute bottom-3 right-3.5 z-20 flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={onChangePhoto}
-                  title="Change DP"
-                  aria-label="Change profile photo"
-                  className="absolute bottom-1 right-1 z-20 w-8 h-8 rounded-full bg-white hover:bg-sky-50 text-sky-600 border border-sky-200 shadow-lg flex items-center justify-center cursor-pointer transition active:scale-95"
+                  onClick={() => {
+                    setStudioTab('frames');
+                    setStudioOpen(true);
+                  }}
+                  title="Preview & Equip Frames"
+                  aria-label="Preview and equip profile frames"
+                  className="w-8 h-8 rounded-full bg-white/95 hover:bg-amber-50 text-amber-500 border border-amber-200 shadow-md flex items-center justify-center cursor-pointer transition active:scale-95"
+                >
+                  <Sparkles className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudioTab('photo');
+                    setStudioOpen(true);
+                  }}
+                  title="Upload & Adjust Photo"
+                  aria-label="Upload and adjust profile photo"
+                  className="w-8 h-8 rounded-full bg-white/95 hover:bg-sky-50 text-sky-600 border border-sky-200 shadow-md flex items-center justify-center cursor-pointer transition active:scale-95"
                 >
                   <Camera className="w-4 h-4" />
                 </button>
-              )}
-            </div>
-
-            {onOpenFrameStudio ? (
-              <button
-                type="button"
-                onClick={onOpenFrameStudio}
-                className="mt-3 px-3 py-1 rounded-full bg-slate-900/70 hover:bg-slate-900/85 backdrop-blur-md border border-white/40 text-white text-[10.5px] font-bold flex items-center gap-1.5 shadow-md cursor-pointer transition active:scale-95"
-              >
-                <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
-                <span className="max-w-[170px] truncate">{frame.name}</span>
-                <span className="px-1.5 py-[1px] rounded bg-amber-300 text-slate-950 text-[9px] font-black leading-none">
-                  {frame.dimension}
-                </span>
-              </button>
-            ) : (
-              <div className="mt-3 px-3 py-1 rounded-full bg-slate-900/60 backdrop-blur-sm border border-white/30 text-white text-[10.5px] font-bold flex items-center gap-1.5 shadow-sm">
-                <span>{frame.name}</span>
-                <span className="px-1.5 py-[1px] rounded bg-amber-300 text-slate-950 text-[9px] font-black leading-none">
-                  {frame.dimension}
-                </span>
               </div>
             )}
-          </div>
-        ) : (
-          <div className="w-full h-[94%] flex items-end justify-center pt-4 pointer-events-none self-end">
-            <HeroBustIllustration
-              preset={avatarPreset}
-              isFemale={genderIsFemale}
-              name={user.fullName}
-            />
           </div>
         )}
 
@@ -790,8 +1057,11 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (hasCustomPhoto) {
+                if (hasEffectivePhoto) {
                   setHeroMode((m) => (m === 'avatar' ? 'photo' : 'avatar'));
+                } else if (isOwnProfile) {
+                  setStudioTab('photo');
+                  setStudioOpen(true);
                 } else if (onOpenFrameStudio) {
                   onOpenFrameStudio();
                 } else if (onChangePhoto) {
@@ -811,12 +1081,19 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
               <Repeat2 className="w-[18px] h-[18px] drop-shadow-sm" strokeWidth={2.2} />
             </button>
 
-            {/* Button 2: Settings / Menu Hexagon */}
+            {/* Button 2: Settings / Edit Profile */}
             <button
               type="button"
-              onClick={() => setMenuOpen((v) => !v)}
+              onClick={() => {
+                if (isOwnProfile) {
+                  setMenuOpen(false);
+                  setEditModalOpen(true);
+                } else {
+                  setMenuOpen((v) => !v);
+                }
+              }}
               className="w-9 h-9 rounded-full bg-slate-900/20 hover:bg-slate-900/35 backdrop-blur-sm border border-white/45 text-white flex items-center justify-center cursor-pointer transition active:scale-95 shadow-sm"
-              title="Profile Settings & Live Frames"
+              title={isOwnProfile ? 'Edit Profile & Settings' : 'Profile Options'}
               aria-label="Profile settings"
             >
               <Settings className="w-[18px] h-[18px] drop-shadow-sm" strokeWidth={2.2} />
@@ -830,21 +1107,42 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
                   aria-hidden="true"
                 />
                 <div className="absolute right-0 top-11 w-60 max-h-[60dvh] overflow-y-auto overscroll-contain custom-scrollbar rounded-2xl bg-slate-900/95 backdrop-blur-md text-white border border-white/15 shadow-2xl p-1.5 space-y-0.5 z-40 text-xs font-bold">
+                {isOwnProfile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setStudioTab('photo');
+                      setStudioOpen(true);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Camera className="w-3.5 h-3.5 text-sky-300" />
+                      <span>Photo & Frame Studio</span>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-sky-400/20 text-sky-300 text-[9px] font-black">
+                      NEW
+                    </span>
+                  </button>
+                )}
+
                 {onOpenFrameStudio && (
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      onOpenFrameStudio();
+                      setStudioTab('frames');
+                      setStudioOpen(true);
                     }}
                     className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between gap-2 text-left cursor-pointer"
                   >
                     <span className="flex items-center gap-2">
                       <Palette className="w-3.5 h-3.5 text-amber-300" />
-                      <span>4D / 16D Frame Preview</span>
+                      <span>Profile Frames</span>
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[9px] font-black">
-                      {frame.dimension}
+                      {isShowcaseFrame ? 'PRO' : frame.dimension}
                     </span>
                   </button>
                 )}
@@ -1003,6 +1301,62 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
                   </button>
                 )}
 
+                {onOpenTitleShowroom && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenTitleShowroom();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-left cursor-pointer"
+                  >
+                    <Trophy className="w-3.5 h-3.5 text-violet-300" />
+                    <span>Titles &amp; Badges</span>
+                  </button>
+                )}
+
+                {onOpenFamily && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenFamily();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-left cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5 text-pink-300" />
+                    <span>Family Club</span>
+                  </button>
+                )}
+
+                {onOpenMyHome && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenMyHome();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-left cursor-pointer"
+                  >
+                    <Home className="w-3.5 h-3.5 text-teal-300" />
+                    <span>My Home</span>
+                  </button>
+                )}
+
+                {onOpenPlayShow && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenPlayShow();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-left cursor-pointer"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 text-orange-300" />
+                    <span>Shop &amp; Effects</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1026,9 +1380,9 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
       </div>
 
       {/* 2. PURE WHITE ROUNDED SHEET */}
-      <div className="relative z-10 -mt-5 rounded-t-[24px] bg-white px-5 pt-4 pb-6 flex flex-col">
+      <div className="relative z-10 -mt-5 rounded-t-[26px] bg-white px-5 pt-4 pb-5 flex flex-col">
         {/* Name */}
-        <h2 className="text-[21px] sm:text-[22px] font-bold tracking-tight text-[#1f2937] leading-snug truncate">
+        <h2 className="text-[20px] sm:text-[21px] font-bold tracking-tight text-[#1f2937] leading-snug truncate">
           {user.fullName}
         </h2>
 
@@ -1043,19 +1397,63 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
             >
               {genderIsFemale ? '♀' : '♂'}
             </span>
-            <span className="px-1.5 py-[2.5px] rounded-[5px] bg-gradient-to-r from-[#ff7a45] to-[#f9663e] text-white text-[10px] font-bold leading-none tabular-nums shadow-xs">
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={() => setLevelModalState({ open: true, tab: 'active' })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setLevelModalState({ open: true, tab: 'active' });
+                }
+              }}
+              title="View Active Levels & Rules"
+              className="px-1.5 py-[2.5px] rounded-[5px] bg-gradient-to-r from-[#ff7a45] to-[#f9663e] text-white text-[10px] font-bold leading-none tabular-nums shadow-xs cursor-pointer hover:brightness-105 active:scale-95 transition"
+            >
               Lv.{level}
             </span>
             <span
-              className={`min-w-[18px] px-1.5 py-[2.5px] rounded-[5px] text-white text-[10px] font-bold leading-none tabular-nums text-center ${
+              role="button"
+              tabIndex={0}
+              onClick={() => setLevelModalState({ open: true, tab: 'charm' })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setLevelModalState({ open: true, tab: 'charm' });
+                }
+              }}
+              className={`min-w-[18px] px-1.5 py-[2.5px] rounded-[5px] text-white text-[10px] font-bold leading-none tabular-nums text-center cursor-pointer hover:brightness-105 active:scale-95 transition ${
                 charms > 0
                   ? 'bg-gradient-to-r from-[#a78bfa] to-[#ec4899] shadow-xs'
                   : 'bg-[#c7c9e0]'
               }`}
-              title={`Charm Points: ${charms.toLocaleString()}`}
+              title={`Charm Levels (${charms.toLocaleString()} points)`}
             >
               {charms.toLocaleString()}
             </span>
+            {Math.max(Number(gamerStats?.vipLevel || 0), localVipLevel) >= 1 && (
+              <span
+                className="px-1.5 py-[2.5px] rounded-[5px] bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-slate-950 text-[10px] font-black leading-none inline-flex items-center gap-0.5 shadow-xs"
+                title={`VIP ${Math.max(Number(gamerStats?.vipLevel || 0), localVipLevel)} Active`}
+              >
+                <Crown className="w-2.5 h-2.5" />
+                VIP {Math.max(Number(gamerStats?.vipLevel || 0), localVipLevel)}
+              </span>
+            )}
+            {(() => {
+              const pinnedBadge = localFeaturedBadgeId
+                ? BADGES_CATALOG.find((b) => b.id === localFeaturedBadgeId)
+                : null;
+              if (!pinnedBadge) return null;
+              return (
+                <span
+                  title={pinnedBadge.name}
+                  className="px-1 py-[2px] rounded-[5px] bg-amber-50 border border-amber-200 text-[10px] leading-none shadow-xs"
+                >
+                  {pinnedBadge.icon}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#7f8794] shrink-0">
@@ -1063,6 +1461,25 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
             <span>{countryLabel}</span>
           </div>
         </div>
+
+        {/* Equipped Live Title Ribbon */}
+        {(() => {
+          const shownTitle = localActiveTitle || gamerStats?.activeTitle || user.activeTitle || '';
+          if (!shownTitle) return null;
+          const meta = TITLES_CATALOG.find((t) => t.label === shownTitle);
+          return (
+            <div className="mt-1.5">
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-[3px] rounded-full bg-gradient-to-r ${
+                  meta?.gradient || 'from-sky-500 to-indigo-500'
+                } text-white text-[10px] font-black leading-none shadow-xs`}
+              >
+                <span>{meta?.icon || '🏷️'}</span>
+                <span>{shownTitle}</span>
+              </span>
+            </div>
+          );
+        })()}
 
         {/* ID Row */}
         <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium text-[#9aa1ad]">
@@ -1083,7 +1500,7 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
         </div>
 
         {/* Section List */}
-        <div className="mt-5 space-y-5 flex-1">
+        <div className="mt-4 space-y-4 flex-1">
           {/* Moments */}
           <div className="space-y-2.5">
             <button
@@ -1094,7 +1511,7 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
               <div className="flex items-center gap-2">
                 <h3 className="text-[15.5px] font-bold text-[#1f2937]">Moments</h3>
                 <span className="text-[12.5px] font-medium text-[#9aa1ad] tabular-nums">
-                  {moments.length}
+                  {localMoments.length}
                 </span>
               </div>
               {showMomentsPanel ? (
@@ -1130,17 +1547,17 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
                       className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 outline-none focus:border-sky-400 resize-none"
                     />
                     {momentImgUrl && (
-                      <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 max-h-44 flex items-center justify-center">
+                      <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100/90 flex items-center justify-center">
                         <img
                           src={momentImgUrl}
                           alt="Preview"
-                          className="w-full max-h-44 object-cover"
+                          className="w-full max-h-72 object-contain mx-auto block"
                         />
                         <button
                           type="button"
                           onClick={() => setMomentImgUrl('')}
                           aria-label="Remove photo"
-                          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-950/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer"
+                          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-slate-900/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer"
                         >
                           ✕
                         </button>
@@ -1157,7 +1574,10 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
                           type="file"
                           accept="image/jpeg,image/png,image/webp,image/gif"
                           className="hidden"
-                          onChange={(e) => handleMomentPhotoFile(e.target.files?.[0])}
+                          onChange={(e) => {
+                            handleMomentPhotoFile(e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
                         />
                       </label>
                       <button
@@ -1172,27 +1592,72 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
                   </div>
                 )}
 
-                {moments.length === 0 ? (
+                {momentsError && localMoments.length === 0 && (
+                  <p className="text-[11px] text-rose-500">{momentsError}</p>
+                )}
+
+                {momentsLoading && localMoments.length === 0 ? (
+                  <p className="text-xs text-[#9aa1ad]">Loading moments...</p>
+                ) : localMoments.length === 0 ? (
                   <p className="text-xs text-[#9aa1ad]">No moments posted yet.</p>
                 ) : (
-                  <div className="space-y-2.5">
-                    {moments.slice(0, 8).map((m) => {
+                  <div className="space-y-3">
+                    {localMoments.map((m) => {
                       const actorUid = (currentUserId || (isOwnProfile ? user.userId : '')).toUpperCase();
                       const isLiked = Boolean(actorUid && (m.likedBy || []).includes(actorUid));
                       const comments = m.comments || [];
                       const isCommentsOpen = expandedCommentsId === m.id;
+                      const isBroken = Boolean(brokenMomentIds[m.id]);
                       return (
                         <div
                           key={m.id}
                           className="rounded-2xl bg-slate-50 border border-slate-200/80 overflow-hidden"
                         >
                           {m.imageUrl && (
-                            <img
-                              src={m.imageUrl}
-                              alt={m.caption}
-                              referrerPolicy="no-referrer"
-                              className="w-full max-h-56 object-cover bg-slate-900"
-                            />
+                            isBroken ? (
+                              <div className="w-full py-10 bg-slate-100 text-slate-400 text-xs font-medium text-center border-b border-slate-200/70">
+                                Photo unavailable
+                              </div>
+                            ) : (
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() =>
+                                  setLightboxMoment({
+                                    imageUrl: m.imageUrl!,
+                                    caption: m.caption,
+                                    createdAt: m.createdAt,
+                                  })
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    setLightboxMoment({
+                                      imageUrl: m.imageUrl!,
+                                      caption: m.caption,
+                                      createdAt: m.createdAt,
+                                    });
+                                  }
+                                }}
+                                aria-label="View full photo"
+                                className="relative w-full bg-slate-100/90 border-b border-slate-200/70 cursor-zoom-in group"
+                              >
+                                <img
+                                  src={m.imageUrl}
+                                  alt={m.caption || 'Moment photo'}
+                                  referrerPolicy="no-referrer"
+                                  loading="lazy"
+                                  onError={() =>
+                                    setBrokenMomentIds((prev) => ({ ...prev, [m.id]: true }))
+                                  }
+                                  className="w-full max-h-[540px] object-contain mx-auto block"
+                                />
+                                <span className="pointer-events-none absolute bottom-2 right-2 px-2 py-1 rounded-full bg-slate-900/65 text-white text-[10px] font-semibold inline-flex items-center gap-1 opacity-85 group-hover:opacity-100 transition">
+                                  <ZoomIn className="w-3 h-3" />
+                                  <span>Full</span>
+                                </span>
+                              </div>
+                            )
                           )}
                           <div className="p-2.5 space-y-2">
                             <div className="flex items-start justify-between gap-2">
@@ -1291,106 +1756,202 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
             )}
           </div>
 
-          {/* Gift Wall + Top 3 Gift Senders + Charm Milestone Progress Bar */}
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenGiftWall) onOpenGiftWall();
-                else setShowGiftWall((v) => !v);
-              }}
-              className="w-full flex items-center justify-between text-left cursor-pointer py-0.5"
-            >
-              <h3 className="text-[15.5px] font-bold text-[#1f2937]">Gift Wall</h3>
-              {showGiftWall && !onOpenGiftWall ? (
-                <ChevronDown className="w-4 h-4 text-[#b4bcc8]" />
-              ) : (
-                <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-              )}
-            </button>
+          {/* Gift Wall — Cosmic Midnight Design matching uploaded Gift Wall UI */}
+          {(() => {
+            const effectiveWallStats = (localGamerStatsOverride || gamerStats) as GamerProgressClient | null;
+            const wallMap = (effectiveWallStats?.giftWallProgress || {}) as Record<
+              string,
+              { count: number; stars: number }
+            >;
+            const litGiftsCount = Object.values(wallMap).filter((v) => v.count > 0).length;
+            const totalWallStars = Object.values(wallMap).reduce((s, v) => s + (v.stars || 0), 0);
+            const maxWallStars = GIFT_WALL_CATALOG.length * 3;
+            const charmLv = Math.floor(charms / 1000);
+            const charmInLv = charms % 1000;
+            const charmRem = Math.max(0, 1000 - charmInLv);
+            const charmBarPct = Math.min(100, Math.round((charmInLv / 1000) * 100));
+            const previewGifts = [...GIFT_WALL_CATALOG]
+              .sort((a, b) => {
+                const aLit = (wallMap[a.id]?.count || 0) > 0 ? 1 : 0;
+                const bLit = (wallMap[b.id]?.count || 0) > 0 ? 1 : 0;
+                if (aLit !== bLit) return bLit - aLit;
+                return b.costCoins - a.costCoins;
+              })
+              .slice(0, 8);
+            const handleOpenFullGiftWall = () => {
+              if (onOpenGiftWall) {
+                onOpenGiftWall();
+              } else {
+                setInternalGiftWallOpen(true);
+              }
+            };
 
-            {/* Charm Progress Bar */}
-            <div className="p-2.5 rounded-2xl bg-gradient-to-r from-fuchsia-50 via-pink-50 to-amber-50 border border-pink-100 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold text-pink-700 inline-flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" />
-                  <span>Charm Progress</span>
-                </span>
-                <span className="font-bold text-slate-700 tabular-nums">
-                  {charms.toLocaleString()} / {nextCharmGoal.toLocaleString()}
-                </span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-white/90 overflow-hidden border border-pink-200/60">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 via-pink-500 to-amber-400 transition-all duration-500"
-                  style={{ width: `${charmProgressPct}%` }}
-                />
-              </div>
-            </div>
+            return (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowGiftWall((v) => !v)}
+                  className="w-full flex items-center justify-between text-left cursor-pointer py-1 px-0.5 group"
+                >
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[15.5px] font-extrabold text-[#121326] tracking-tight group-hover:text-[#ff4e74] transition-colors">
+                      Gift Wall
+                    </h3>
+                    <span className="text-[11.5px] font-semibold text-[#8c94a6] tabular-nums">
+                      {litGiftsCount}/{GIFT_WALL_CATALOG.length} · ★{totalWallStars}
+                    </span>
+                  </div>
+                  {showGiftWall ? (
+                    <ChevronDown className="w-4 h-4 text-[#9aa1ad]" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 text-[#9aa1ad]" />
+                  )}
+                </button>
 
-            {/* Top 3 Gift Senders */}
-            {computedTopSenders.length > 0 && (
-              <div className="grid grid-cols-3 gap-2">
-                {computedTopSenders.map((sender, idx) => {
-                  const rankStyles = [
-                    'bg-gradient-to-b from-amber-50 to-amber-100 border-amber-300 text-amber-800',
-                    'bg-gradient-to-b from-slate-50 to-slate-100 border-slate-300 text-slate-700',
-                    'bg-gradient-to-b from-orange-50 to-orange-100 border-orange-300 text-orange-800',
-                  ][idx] || 'bg-slate-50 border-slate-200 text-slate-700';
-                  const rankBadge = ['1st', '2nd', '3rd'][idx];
-                  return (
+                {showGiftWall && (
+                  <div className="rounded-2xl bg-[#141528] text-white p-3.5 space-y-3 border border-[#2a2c48] shadow-[0_12px_30px_rgba(18,19,38,0.22)] relative overflow-hidden">
                     <div
-                      key={sender.userId}
-                      className={`rounded-xl border p-2 flex flex-col items-center text-center gap-1 ${rankStyles}`}
-                    >
-                      <span className="px-1.5 py-[1px] rounded-full bg-white/90 text-[9px] font-black leading-none">
-                        {rankBadge}
-                      </span>
-                      <img
-                        src={sender.photoUrl || DEFAULT_AVATAR_SVG}
-                        alt={sender.fullName}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          if (e.currentTarget.src !== DEFAULT_AVATAR_SVG) {
-                            e.currentTarget.src = DEFAULT_AVATAR_SVG;
-                          }
-                        }}
-                        className="w-8 h-8 rounded-full object-cover object-top border-2 border-white shadow-xs bg-slate-200"
-                      />
-                      <span className="text-[10px] font-bold text-slate-900 truncate max-w-full leading-tight">
-                        {sender.isSelf ? `${sender.fullName} (Self)` : sender.fullName}
-                      </span>
-                      <span className="text-[9.5px] font-bold opacity-85 tabular-nums leading-none">
-                        {sender.giftCount} {sender.giftCount === 1 ? 'Gift' : 'Gifts'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-12 -right-8 w-40 h-40 rounded-full bg-gradient-to-br from-[#ff5c77]/20 via-purple-500/15 to-transparent blur-2xl"
+                    />
 
-            {showGiftWall && !onOpenGiftWall && (
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                {computedGiftSummary.length === 0 ? (
-                  <p className="text-xs text-[#9aa1ad]">No gifts received yet.</p>
-                ) : (
-                  <div className="grid grid-cols-4 gap-2 text-center">
-                    {computedGiftSummary.slice(0, 8).map((g) => (
-                      <div key={g.giftId} className="p-2 rounded-xl bg-white border border-slate-100">
-                        <div className="text-lg leading-none">{g.giftIcon}</div>
-                        <div className="text-[10px] font-bold text-slate-700 truncate mt-1">
-                          {g.giftLabel}
+                    {/* Stats & Shield Summary Row */}
+                    <div className="relative z-10 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-6">
+                        <div>
+                          <div className="text-[18px] font-extrabold text-white tabular-nums leading-none">
+                            {litGiftsCount}
+                            <span className="text-[12px] font-medium text-slate-400">
+                              /{GIFT_WALL_CATALOG.length}
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] text-slate-400 mt-1">Gift</div>
                         </div>
-                        <div className="text-[10px] font-bold text-rose-500 tabular-nums">
-                          x{g.count}
+                        <div>
+                          <div className="text-[18px] font-extrabold text-white tabular-nums leading-none">
+                            {totalWallStars}
+                            <span className="text-[12px] font-medium text-slate-400">
+                              /{maxWallStars}
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] text-slate-400 mt-1">Star</div>
                         </div>
                       </div>
-                    ))}
+
+                      <div className="relative w-12 h-12 shrink-0">
+                        <img
+                          src={giftShieldEmblem}
+                          alt="Gift shield"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain rounded-lg mix-blend-lighten"
+                        />
+                        <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded bg-[#141528] border border-slate-400/50 text-[8.5px] font-black text-white tabular-nums leading-none">
+                          {charmLv}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Charm Progress */}
+                    <div className="relative z-10 space-y-1">
+                      <div className="h-[5px] w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#ff6a85] via-[#ff8fa3] to-[#c084fc] transition-all duration-500"
+                          style={{ width: `${Math.max(charmBarPct, charmInLv > 0 ? 3 : 0)}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10.5px] text-slate-400 tabular-nums">
+                        <span>{charmInLv.toLocaleString()}/1000</span>
+                        <span>
+                          Need <strong className="text-[#ff5c77]">{charmRem.toLocaleString()}</strong>{' '}
+                          more Charm
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Top 3 Gift Senders */}
+                    {computedTopSenders.length > 0 && (
+                      <div className="relative z-10 grid grid-cols-3 gap-2">
+                        {computedTopSenders.map((sender, idx) => (
+                          <div
+                            key={sender.userId}
+                            className="rounded-xl bg-white/[0.06] border border-white/[0.08] p-2 flex flex-col items-center text-center gap-1"
+                          >
+                            <span
+                              className={`text-[9px] font-black leading-none ${
+                                idx === 0
+                                  ? 'text-amber-300'
+                                  : idx === 1
+                                  ? 'text-slate-300'
+                                  : 'text-orange-300'
+                              }`}
+                            >
+                              {['1st', '2nd', '3rd'][idx]}
+                            </span>
+                            <img
+                              src={sender.photoUrl || DEFAULT_AVATAR_SVG}
+                              alt={sender.fullName}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                if (e.currentTarget.src !== DEFAULT_AVATAR_SVG) {
+                                  e.currentTarget.src = DEFAULT_AVATAR_SVG;
+                                }
+                              }}
+                              className="w-7 h-7 rounded-full object-cover object-top border border-white/25 bg-slate-700"
+                            />
+                            <span className="text-[9.5px] font-semibold text-white truncate max-w-full leading-tight">
+                              {sender.isSelf ? `${sender.fullName} (Self)` : sender.fullName}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Mini 4-Column Gift Wall Preview Tiles */}
+                    <div className="relative z-10 grid grid-cols-4 gap-1.5">
+                      {previewGifts.map((g) => {
+                        const slot = wallMap[g.id];
+                        const isLit = Boolean(slot && slot.count > 0);
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={handleOpenFullGiftWall}
+                            className={`rounded-xl px-1 py-2 border flex flex-col items-center text-center cursor-pointer transition hover:border-[#ff7a92]/60 ${
+                              isLit
+                                ? 'bg-gradient-to-b from-[#252343] to-[#1a1a32] border-amber-300/35'
+                                : 'bg-[#1c1e34] border-white/[0.06]'
+                            }`}
+                          >
+                            <span
+                              className={`text-2xl leading-none ${
+                                isLit ? '' : 'grayscale opacity-75'
+                              }`}
+                            >
+                              {g.icon}
+                            </span>
+                            <span className="text-[9.5px] font-semibold text-white/90 truncate w-full mt-1">
+                              {g.label}
+                            </span>
+                            <span className="mt-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#ff7a92] to-[#ff4d72] text-[9px] font-bold text-white leading-none">
+                              Send
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleOpenFullGiftWall}
+                      className="relative z-10 w-full py-2.5 rounded-full bg-gradient-to-r from-[#ff7a92] to-[#ff4d72] hover:brightness-110 text-white text-[12.5px] font-extrabold cursor-pointer transition shadow-[0_6px_20px_rgba(255,77,114,0.3)]"
+                    >
+                      Open Full Gift Wall ({GIFT_WALL_CATALOG.length} Gifts)
+                    </button>
                   </div>
                 )}
               </div>
-            )}
-          </div>
+            );
+          })()}
 
           {/* Signature */}
           <div className="space-y-2">
@@ -1499,7 +2060,7 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
                         }
                       }
                     }}
-                    className={`relative rounded-xl overflow-hidden bg-gradient-to-b from-[#fff7dc] via-[#fff0bd] to-[#ffe699] border px-1 pt-0 pb-2.5 flex flex-col items-center justify-between min-h-[112px] text-center cursor-pointer transition hover:brightness-[0.98] active:scale-[0.97] shadow-[0_3px_10px_rgba(245,193,90,0.14)] ${
+                    className={`relative rounded-xl overflow-hidden bg-gradient-to-b from-[#fff7dc] via-[#fff0bd] to-[#ffe699] border px-1 pt-0 pb-2.5 flex flex-col items-center justify-between min-h-[104px] text-center cursor-pointer transition hover:brightness-[0.98] active:scale-[0.97] shadow-[0_3px_10px_rgba(245,193,90,0.14)] ${
                       bffSlotPickerTag === slot.tag
                         ? 'border-amber-500 ring-2 ring-amber-300/70'
                         : 'border-[#f5e1a4]/70'
@@ -1957,256 +2518,166 @@ export const GamerShowcaseProfile: React.FC<GamerShowcaseProfileProps> = ({
             )}
           </div>
 
-          {/* Real Profile Lower Options (Scrollable & Reachable Above Pinned Footer) */}
-          <div className="pt-2 border-t border-slate-100 space-y-1">
-            {onOpenFrameStudio && (
-              <button
-                type="button"
-                onClick={onOpenFrameStudio}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
-                    <Palette className="w-4 h-4" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[14px] font-bold text-[#1f2937] leading-tight">
-                      Live Frames (4D / 16D)
-                    </span>
-                    <span className="block text-[11px] text-[#8e95a2] truncate">
-                      {frame.name}
-                    </span>
-                  </span>
-                </span>
-                <span className="flex items-center gap-1.5 shrink-0">
-                  <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 text-[10px] font-black">
-                    {frame.dimension}
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-                </span>
-              </button>
-            )}
-
-            {isOwnProfile && onEditProfile && (
-              <button
-                type="button"
-                onClick={onEditProfile}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
-                    <Edit3 className="w-4 h-4" />
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">Edit Profile & DP</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-              </button>
-            )}
-
-            {!isOwnProfile && onFriendAction && (
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() =>
-                  onFriendAction(
-                    friendshipState === 'friends'
-                      ? 'unfriend'
-                      : friendshipState === 'received'
-                      ? 'accept'
-                      : friendshipState === 'sent'
-                      ? 'cancel'
-                      : 'send'
-                  )
-                }
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-500 flex items-center justify-center shrink-0">
-                    {friendshipState === 'friends' ? (
-                      <UserCheck className="w-4 h-4 text-emerald-500" />
-                    ) : (
-                      <UserPlus className="w-4 h-4" />
-                    )}
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">
-                    {friendshipState === 'friends'
-                      ? 'Friends'
-                      : friendshipState === 'received'
-                      ? 'Accept Friend Request'
-                      : friendshipState === 'sent'
-                      ? 'Cancel Request'
-                      : 'Add Friend'}
-                  </span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-              </button>
-            )}
-
-            {onToggleLike && (
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={onToggleLike}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
-                    <Heart className={`w-4 h-4 ${likedByMe ? 'fill-rose-500' : ''}`} />
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">
-                    {likedByMe ? 'Liked' : 'Like Profile'}
-                  </span>
-                </span>
-                <span className="flex items-center gap-1.5 shrink-0 text-[12px] font-semibold text-[#8e95a2] tabular-nums">
-                  <span>{profileLikes}</span>
-                  <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-                </span>
-              </button>
-            )}
-
-            {isOwnProfile && onOpenVisitors && (
-              <button
-                type="button"
-                onClick={onOpenVisitors}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
-                    <Eye className="w-4 h-4" />
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">Profile Visitors</span>
-                </span>
-                <span className="flex items-center gap-1.5 shrink-0 text-[12px] font-semibold text-[#8e95a2] tabular-nums">
-                  <span>{profileViews}</span>
-                  <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-                </span>
-              </button>
-            )}
-
-            {onOpenQrCard && (
-              <button
-                type="button"
-                onClick={onOpenQrCard}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-500 flex items-center justify-center shrink-0">
-                    <QrCode className="w-4 h-4" />
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">QR Code Card</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-              </button>
-            )}
-
-            {onOpenTitleShowroom && (
-              <button
-                type="button"
-                onClick={onOpenTitleShowroom}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-violet-50 text-violet-500 flex items-center justify-center shrink-0">
-                    <Trophy className="w-4 h-4" />
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">Titles & Badges</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-              </button>
-            )}
-
-            {onOpenFamily && (
-              <button
-                type="button"
-                onClick={onOpenFamily}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-pink-50 text-pink-500 flex items-center justify-center shrink-0">
-                    <Users className="w-4 h-4" />
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">Family</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-              </button>
-            )}
-
-            {onOpenMyHome && (
-              <button
-                type="button"
-                onClick={onOpenMyHome}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
-                    <Home className="w-4 h-4" />
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">My Home</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-              </button>
-            )}
-
-            {onOpenPlayShow && (
-              <button
-                type="button"
-                onClick={onOpenPlayShow}
-                className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
-                    <ShoppingBag className="w-4 h-4" />
-                  </span>
-                  <span className="text-[14px] font-bold text-[#1f2937]">Shop & Effects</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleCopyShare}
-              className="w-full py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition"
-            >
-              <span className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-500 flex items-center justify-center shrink-0">
-                  {copiedShare ? (
-                    <Check className="w-4 h-4 text-emerald-500" />
-                  ) : (
-                    <Share2 className="w-4 h-4" />
-                  )}
-                </span>
-                <span className="text-[14px] font-bold text-[#1f2937]">
-                  {copiedShare ? 'Profile Link Copied' : 'Share Profile'}
-                </span>
-              </span>
-              <ChevronRight className="w-4 h-4 text-[#b4bcc8]" />
-            </button>
-          </div>
         </div>
       </div>
       </div>
 
       {/* 3. PINNED BOTTOM DUAL GRADIENT PILLS (OUTSIDE SCROLL AREA) */}
-      <div className="shrink-0 z-20 border-t border-slate-100/90 bg-white/95 backdrop-blur-sm px-5 py-3 pb-[max(14px,env(safe-area-inset-bottom))] flex items-center gap-3.5">
+      <div className="shrink-0 z-20 border-t border-slate-100/90 bg-white/95 backdrop-blur-sm px-5 py-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center gap-3.5">
         <button
           type="button"
           onClick={onSendGift || onOpenGamingClub}
-          className="flex-1 h-[46px] rounded-full bg-gradient-to-r from-[#ff6a90] to-[#ff8da9] hover:brightness-105 text-white font-bold text-[15px] flex items-center justify-center gap-2 shadow-[0_8px_18px_rgba(255,106,144,0.34)] cursor-pointer active:scale-[0.98] transition"
+          className="flex-1 h-[44px] rounded-full bg-gradient-to-r from-[#ff6a90] to-[#ff8fa9] hover:brightness-105 text-white font-bold text-[14.5px] flex items-center justify-center gap-2 shadow-[0_8px_18px_rgba(255,106,144,0.34)] cursor-pointer active:scale-[0.98] transition"
         >
-          <Gift className="w-[18px] h-[18px] shrink-0" />
+          <Gift className="w-[17px] h-[17px] shrink-0" />
           <span>Send Gift</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenChat || onEditProfile}
-          className="flex-1 h-[46px] rounded-full bg-gradient-to-r from-[#45c2ff] to-[#69dbff] hover:brightness-105 text-white font-bold text-[15px] flex items-center justify-center gap-2 shadow-[0_8px_18px_rgba(69,194,255,0.34)] cursor-pointer active:scale-[0.98] transition"
+          className="flex-1 h-[44px] rounded-full bg-gradient-to-r from-[#38bdf8] to-[#63d3ff] hover:brightness-105 text-white font-bold text-[14.5px] flex items-center justify-center gap-2 shadow-[0_8px_18px_rgba(56,189,248,0.34)] cursor-pointer active:scale-[0.98] transition"
         >
-          <MessageCircle className="w-[18px] h-[18px] shrink-0" />
+          <MessageCircle className="w-[17px] h-[17px] shrink-0" />
           <span>Chat</span>
         </button>
       </div>
+
+      {isOwnProfile && (
+        <ProfilePhotoFrameStudio
+          isOpen={studioOpen}
+          initialTab={studioTab}
+          user={{
+            ...user,
+            photoUrl: localPhotoUrl || user.photoUrl,
+            profileFrameId: localFrameId || user.profileFrameId,
+          }}
+          gamerStats={gamerStats}
+          onClose={() => setStudioOpen(false)}
+          onOpenClassicFrames={onOpenFrameStudio}
+          onUserUpdated={(updatedUser) => {
+            if (updatedUser.photoUrl) {
+              setLocalPhotoUrl(updatedUser.photoUrl);
+              setHeroSrc(updatedUser.photoUrl);
+              setHeroMode('photo');
+            }
+            if (updatedUser.profileFrameId) {
+              setLocalFrameId(updatedUser.profileFrameId);
+            }
+            onUserUpdated?.(updatedUser);
+          }}
+        />
+      )}
+
+      {isOwnProfile && (
+        <GamerEditProfileModal
+          isOpen={editModalOpen}
+          onClose={() => setEditModalOpen(false)}
+          currentUser={{
+            ...user,
+            photoUrl: localPhotoUrl || user.photoUrl,
+            profileFrameId: localFrameId || user.profileFrameId,
+          }}
+          playerStats={gamerStats}
+          initialSubView="menu"
+          onOpenPhotoStudio={(tab) => {
+            setStudioTab(tab);
+            setStudioOpen(true);
+          }}
+          onUpdated={(updatedUser) => {
+            if (updatedUser.photoUrl) {
+              setLocalPhotoUrl(updatedUser.photoUrl);
+              setHeroSrc(updatedUser.photoUrl);
+              setHeroMode('photo');
+            }
+            if (updatedUser.profileFrameId) {
+              setLocalFrameId(updatedUser.profileFrameId);
+            }
+            onUserUpdated?.(updatedUser);
+          }}
+        />
+      )}
+
+      <LevelSystemModal
+        isOpen={levelModalState.open}
+        initialTab={levelModalState.tab}
+        user={{
+          ...user,
+          photoUrl: localPhotoUrl || user.photoUrl,
+        }}
+        gamerStats={gamerStats}
+        onClose={() => setLevelModalState((prev) => ({ ...prev, open: false }))}
+        onGoToGames={onOpenGamingClub}
+        onGoToGifts={onSendGift || onOpenGiftWall}
+      />
+
+      {lightboxMoment && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Full moment photo"
+          onClick={() => setLightboxMoment(null)}
+          className="fixed inset-0 z-[140] bg-black/92 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxMoment(null)}
+            aria-label="Close photo preview"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxMoment.imageUrl}
+            alt={lightboxMoment.caption || 'Moment photo'}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-[96vw] max-h-[82dvh] w-auto h-auto object-contain rounded-xl shadow-2xl"
+          />
+          {(lightboxMoment.caption || lightboxMoment.createdAt) && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="mt-3 max-w-lg text-center px-4"
+            >
+              {lightboxMoment.caption && (
+                <p className="text-sm font-medium text-white break-words">
+                  {lightboxMoment.caption}
+                </p>
+              )}
+              {lightboxMoment.createdAt && (
+                <p className="text-[11px] text-white/60 mt-1">
+                  {new Date(lightboxMoment.createdAt).toLocaleString()}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {internalGiftWallOpen && (
+        <GiftWallAndSendDrawer
+          open
+          onClose={() => setInternalGiftWallOpen(false)}
+          initialMode="wall"
+          userId={currentUserId || user.userId}
+          targetUserId={user.userId}
+          targetName={user.fullName}
+          playerStats={(localGamerStatsOverride || gamerStats) as GamerProgressClient | null}
+          targetStats={(localGamerStatsOverride || gamerStats) as GamerProgressClient | null}
+          onStatsUpdated={(next) => {
+            const prevCoins = Number((localGamerStatsOverride || gamerStats)?.coins ?? next.coins ?? 0);
+            const nextCoins = Number(next.coins ?? prevCoins);
+            setLocalGamerStatsOverride(next);
+            emitBalanceSync({
+              userId: currentUserId || user.userId,
+              coins: nextCoins,
+              delta: nextCoins !== prevCoins ? nextCoins - prevCoins : undefined,
+              xp: next.xp,
+              charms: next.charms,
+              sourceLabel: 'gift_wall',
+              progress: next,
+            });
+          }}
+        />
+      )}
     </div>
   );
 };

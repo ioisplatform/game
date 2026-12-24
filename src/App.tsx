@@ -44,7 +44,13 @@ const GamerOnboardingModal = lazyWithRetry(() => import('./components/play/Gamer
 import { ConfettiBurst } from './components/play/ConfettiBurst';
 import { RewardParticleCelebration } from './components/play/RewardParticleCelebration';
 import { LiveSocialToastHost } from './components/LiveSocialToastHost';
-import { emitStatsRewardDiff, MinimalCoinXpStats } from './utils/celebrationBus';
+import { GiftEffectOverlay } from './components/play/GiftEffectOverlay';
+import {
+  emitStatsRewardDiff,
+  MinimalCoinXpStats,
+  IOIS_BALANCE_SYNC_EVENT,
+  BalanceSyncPayload,
+} from './utils/celebrationBus';
 import { getAdminUnreadCount, getUserUnreadCount } from './services/notificationService';
 import { fetchSocialBootstrapAsync, getSocialUnreadCache, handleFriendActionAsync } from './services/socialChatService';
 import {
@@ -230,6 +236,34 @@ export default function App() {
     currentUser?.gamerStats?.coins,
     currentUser?.gamerStats?.xp,
   ]);
+
+  // Real-time global balance sync listener: keeps currentUser.gamerStats exact after every task, claim, gift, shop buy, VIP, or church action
+  useEffect(() => {
+    const onBalanceSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<BalanceSyncPayload>).detail;
+      if (!detail) return;
+      setCurrentUser((prev) => {
+        if (!prev?.userId) return prev;
+        if (detail.userId && detail.userId.toUpperCase() !== prev.userId.toUpperCase()) return prev;
+        const nextGamerStats = {
+          ...(prev.gamerStats || {}),
+          ...(detail.progress || {}),
+          coins: detail.coins,
+          ...(detail.xp !== undefined ? { xp: detail.xp } : {}),
+          ...(detail.level !== undefined ? { level: detail.level } : {}),
+          ...(detail.charms !== undefined ? { charms: detail.charms } : {}),
+          ...(detail.tokens !== undefined ? { tokens: detail.tokens } : {}),
+          ...(detail.lastWeeklyClaimDate ? { lastWeeklyClaimDate: detail.lastWeeklyClaimDate } : {}),
+          ...(detail.weeklyStreakDay !== undefined ? { weeklyStreakDay: detail.weeklyStreakDay } : {}),
+        };
+        const updated: UserProfile = { ...prev, gamerStats: nextGamerStats };
+        persistCurrentUser(updated);
+        return updated;
+      });
+    };
+    window.addEventListener(IOIS_BALANCE_SYNC_EVENT, onBalanceSync);
+    return () => window.removeEventListener(IOIS_BALANCE_SYNC_EVENT, onBalanceSync);
+  }, []);
   const [adminLoggedIn, setAdminLoggedIn] = useState<boolean>(() => isAdminLoggedIn());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalInitialMode, setAuthModalInitialMode] = useState<'login' | 'forgot_user_id' | 'forgot_password'>('login');
@@ -369,16 +403,29 @@ export default function App() {
       .then((data) => {
         if (!active || !data?.success) return;
         const todayStr = String(data.today || getTodayISTClientStr());
+        const claimKey = `iois_weekly_claimed_${uid.toUpperCase()}_${todayStr}`;
+        let claimedFlagLocal = false;
+        try {
+          claimedFlagLocal = localStorage.getItem(claimKey) === '1';
+        } catch {}
         const alreadyClaimedLocally = Boolean(
-          currentUser.gamerStats?.lastWeeklyClaimDate &&
-            currentUser.gamerStats.lastWeeklyClaimDate === todayStr
+          claimedFlagLocal ||
+            (currentUser.gamerStats?.lastWeeklyClaimDate &&
+              currentUser.gamerStats.lastWeeklyClaimDate === todayStr)
         );
         const claimedToday = Boolean(data.claimedToday) || alreadyClaimedLocally;
+        if (claimedToday) {
+          try {
+            localStorage.setItem(claimKey, '1');
+          } catch {}
+        }
         const statusObj: WeeklyRewardsStatus = {
           today: todayStr,
           claimedToday,
           canClaimToday: !claimedToday,
           shouldAutoPopupToday: !claimedToday && Boolean(data.shouldAutoPopupToday),
+          lockedUntilNextDay: claimedToday,
+          nextResetAt: data.nextResetAt,
           activeDay: Number(data.activeDay || 1),
           coins: Number(data.coins ?? 0),
           lastWeeklyClaimDate: data.lastWeeklyClaimDate,
@@ -796,6 +843,7 @@ export default function App() {
       return;
     }
     setCurrentPage('home');
+    setPublicProfileTarget(user);
   };
 
   const handleOpenGamingJoin = (
@@ -1362,13 +1410,21 @@ export default function App() {
             handleOpenGamingJoin('Weekly Rewards');
           }}
           onClaimed={(payload) => {
+            const todayStr = payload.today || getTodayISTClientStr();
+            if (currentUser?.userId) {
+              try {
+                localStorage.setItem(`iois_weekly_claimed_${currentUser.userId.toUpperCase()}_${todayStr}`, '1');
+              } catch {}
+            }
             setWeeklyClaimConfetti(true);
             setHasUnclaimedWeekly(false);
             setWeeklyRewardsStatus((prev) => ({
-              today: payload.today || prev?.today || getTodayISTClientStr(),
+              today: todayStr,
               claimedToday: true,
               canClaimToday: false,
               shouldAutoPopupToday: false,
+              lockedUntilNextDay: true,
+              nextResetAt: payload.nextResetAt || prev?.nextResetAt,
               activeDay: payload.claimedDay,
               coins: payload.coins,
               weeklyStreakDay: payload.weeklyStreakDay,
@@ -1426,6 +1482,8 @@ export default function App() {
               setIsGamerOnboardingOpen(true);
             } else if (pendingTarget) {
               executePendingGamingTarget(pendingTarget);
+            } else {
+              setPublicProfileTarget(user);
             }
           }}
         />
@@ -1458,6 +1516,7 @@ export default function App() {
             const target = pendingOnboardingTargetRef.current;
             pendingOnboardingTargetRef.current = null;
             if (target) executePendingGamingTarget(target);
+            else setPublicProfileTarget(mergedUser);
           }}
         />
       )}
@@ -1618,6 +1677,7 @@ export default function App() {
       {/* 25. Global Celebratory Coin & XP Particle Engine + Reward Ticker Banner */}
       <RewardParticleCelebration />
       <LiveSocialToastHost />
+      <GiftEffectOverlay />
     </div>
   );
 }

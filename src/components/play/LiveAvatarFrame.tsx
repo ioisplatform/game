@@ -1,8 +1,10 @@
 import React from 'react';
 import { AvatarFrameThemeId, FRAME_BY_ID } from '../../data/voiceRoomFramesCatalog';
+import { isShowcaseFrameId } from '../../data/showcaseFramesCatalog';
+import { ShowcaseFrameArt } from './ShowcaseFrameArt';
 
 interface LiveAvatarFrameProps {
-  frameId?: AvatarFrameThemeId | null;
+  frameId?: AvatarFrameThemeId | string | null;
   size: number;
   isTalking?: boolean;
   isSelected?: boolean;
@@ -14,7 +16,7 @@ interface LiveAvatarFrameProps {
 
 /**
  * Multi-layer animated circular avatar frame engine with safe-zone mask.
- * Supports 6 distinct themes, optional hollow PNG/WebP overlay art slot,
+ * Supports voice-room themes, screenshot showcase SVG frames,
  * receive-impact pop/shockwave, and Lite Mode for low-end Android devices.
  */
 export const LiveAvatarFrame: React.FC<LiveAvatarFrameProps> = ({
@@ -27,8 +29,9 @@ export const LiveAvatarFrame: React.FC<LiveAvatarFrameProps> = ({
   showCrest = true,
   children,
 }) => {
-  const frame = frameId ? FRAME_BY_ID[frameId] : null;
-  const ringPadding = frame ? (size >= 62 ? 5.5 : 4.5) : isSelected ? 3.5 : 2;
+  const isShowcase = isShowcaseFrameId(frameId);
+  const frame = frameId && !isShowcase ? FRAME_BY_ID[frameId as AvatarFrameThemeId] : null;
+  const ringPadding = frame || isShowcase ? (size >= 62 ? 5.5 : 4.5) : isSelected ? 3.5 : 2;
   const outerSize = size + ringPadding * 2;
 
   return (
@@ -116,6 +119,13 @@ export const LiveAvatarFrame: React.FC<LiveAvatarFrameProps> = ({
           {children}
         </div>
       </div>
+
+      {/* Screenshot Showcase SVG Frame Overlay */}
+      {isShowcase && frameId && (
+        <div className="pointer-events-none absolute inset-0" style={{ zIndex: 14 }}>
+          <ShowcaseFrameArt frameId={frameId} />
+        </div>
+      )}
 
       {/* Optional Transparent Hollow PNG/WebP Art Overlay Slot */}
       {frame?.layerUrls?.ringOverlayUrl && (

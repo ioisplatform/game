@@ -241,56 +241,58 @@ export const PlayGamesArena: React.FC<PlayGamesArenaProps> = ({
   const isSelectedRoomGameActive = gs.activeGame === activeTabGame;
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-slate-950 keep-dark text-white p-3.5 sm:p-4 space-y-3.5 shadow-2xl">
-      <GameArenaBackdrop gameId={activeTabGame} />
+    <div className="relative overflow-hidden rounded-[26px] border border-[#e8c67c]/28 iois-concert-stage-bg keep-dark text-white p-2.5 sm:p-3.5 space-y-2.5 shadow-[0_16px_40px_rgba(8,3,24,0.68)]">
+      <div className="opacity-35">
+        <GameArenaBackdrop gameId={activeTabGame} />
+      </div>
 
-      <div className="relative z-10 space-y-3.5">
-        {/* Arena Header & Launch Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/15">
+      <div className="relative z-10 space-y-2.5">
+        {/* Clean Compact Arena Header & Launch Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/12">
           <div className="min-w-0">
-            <div className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 shrink-0" />
+            <div className="text-xs sm:text-sm font-black text-amber-200 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#ebcc82]" />
               <span className="truncate">
-                {activeTabGame === 'draw_guess' && 'Draw & Guess — Live Multiplayer Studio'}
-                {activeTabGame === 'whos_spy' && "Who's the Spy — Detective Deduction"}
-                {activeTabGame === 'space_werewolf' && 'Space Werewolf — Crewmate vs Killer'}
-                {activeTabGame === 'mic_grab' && 'Mic Grab — Live Karaoke Stage'}
-                {activeTabGame === 'ludo_dice' && 'Ludo Dice Sprint — 30-Step Race'}
-                {activeTabGame === 'gobang' && 'Gobang — Five in a Row Board'}
-                {activeTabGame === 'bomb_cats' && 'BOMB Cats — Hot-Fuse Survival'}
-                {activeTabGame === 'oh_my_card' && 'Oh My Card — Color & Action Deck'}
-                {activeTabGame === 'tic_tac_toe' && 'Tic-Tac-Toe 1v1 Arena'}
+                {activeTabGame === 'draw_guess' && 'Draw & Guess — Live Studio'}
+                {activeTabGame === 'whos_spy' && "Who's the Spy — Detective"}
+                {activeTabGame === 'space_werewolf' && 'Space Werewolf'}
+                {activeTabGame === 'mic_grab' && 'Mic Grab — Live Stage'}
+                {activeTabGame === 'ludo_dice' && 'Ludo Dice Sprint'}
+                {activeTabGame === 'gobang' && 'Gobang 5-in-a-Row'}
+                {activeTabGame === 'bomb_cats' && 'BOMB Cats Survival'}
+                {activeTabGame === 'oh_my_card' && 'Oh My Card Deck'}
+                {activeTabGame === 'tic_tac_toe' && 'Tic-Tac-Toe 1v1'}
                 {activeTabGame === 'quiz_battle' && 'Hindi & GK Quiz Royale'}
-                {activeTabGame === 'color_arena' && 'Color & Number Virtual Coins Arena'}
-                {activeTabGame === 'tile_connect' && 'Tile Connect — Live Pair Race'}
-                {activeTabGame === 'reflex_math' && 'Speed Math — 25s Live Sprint'}
-                {activeTabGame === 'kbc_crorepati' && 'कौन बनेगा IOIS COINS WINNER 🏆 (3D Live Studio)'}
+                {activeTabGame === 'color_arena' && 'Color Arena'}
+                {activeTabGame === 'tile_connect' && 'Tile Connect Race'}
+                {activeTabGame === 'reflex_math' && 'Speed Math Sprint'}
+                {activeTabGame === 'kbc_crorepati' && 'कौन बनेगा IOIS COINS WINNER'}
               </span>
             </div>
             {isSelectedRoomGameActive && gs.summaryText && (
-              <p className="text-xs text-emerald-300 font-bold mt-0.5">{gs.summaryText}</p>
+              <p className="text-[11px] text-emerald-300 font-semibold mt-0.5 truncate">{gs.summaryText}</p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {onSpeakGameGuide && (
               <button
                 type="button"
                 onClick={() => onSpeakGameGuide(activeTabGame)}
-                className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-200 text-xs font-black flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 border border-white/15 text-violet-100 text-[10.5px] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer transition"
                 title="इस खेल के नियम हिंदी Voice Guide में सुनें"
               >
-                <Headphones className="w-3.5 h-3.5 shrink-0" />
-                <span>Voice Guide</span>
+                <Headphones className="w-3 h-3 shrink-0" />
+                <span>Guide</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => onStartGame(activeTabGame)}
-              className="btn-3d-rainbow px-3.5 py-1.5 rounded-xl text-xs font-black text-black flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="px-3 py-1 rounded-full bg-gradient-to-r from-[#8b72ff] to-[#6366f1] hover:brightness-110 border border-white/20 text-[10.5px] font-black text-white flex items-center gap-1 whitespace-nowrap cursor-pointer shadow transition"
             >
-              <Play className="w-3.5 h-3.5 text-black" />
-              <span>{isSelectedRoomGameActive ? 'New Round' : 'Start Game Now'}</span>
+              <Play className="w-3 h-3 text-white fill-white" />
+              <span>{isSelectedRoomGameActive ? 'New Round' : 'Start Game'}</span>
             </button>
           </div>
         </div>

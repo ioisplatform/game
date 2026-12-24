@@ -124,7 +124,19 @@ export const activateVipApi = (
   targetUserId?: string,
   payWith: 'diamond_coins' | 'coins' = 'coins'
 ) =>
-  ecoPost<{ success: boolean; error?: string; message?: string; progress?: GamerProgressClient; paidWith?: string }>(
+  ecoPost<{
+    success: boolean;
+    error?: string;
+    message?: string;
+    progress?: GamerProgressClient;
+    paidWith?: string;
+    unlockedFrame?: {
+      frameId: string;
+      name: string;
+      durationDays: number;
+      source: 'vip_event';
+    };
+  }>(
     '/vip/activate',
     { userId, vipLevel, targetUserId: targetUserId || userId, payWith }
   );
@@ -197,15 +209,37 @@ export const leaveFamilyApi = (userId: string) =>
   );
 
 export const claimFamilyChestApi = (userId: string, threshold: number) =>
-  ecoPost<{ success: boolean; error?: string; bonusFamilyCoins?: number; bonusIoisCoins?: number; family?: FamilyRecord; families?: FamilyRecord[]; progress?: GamerProgressClient }>(
+  ecoPost<{
+    success: boolean;
+    error?: string;
+    bonusFamilyCoins?: number;
+    bonusIoisCoins?: number;
+    unlockedFrames?: Array<{ frameId: string; name: string; durationDays: number; source: 'gacha' | 'chest' }>;
+    family?: FamilyRecord;
+    families?: FamilyRecord[];
+    progress?: GamerProgressClient;
+  }>(
     '/families/chest-claim',
     { userId, threshold }
   );
 
-export const rollFamilyGachaApi = (userId: string, count: 1 | 10) =>
-  ecoPost<{ success: boolean; error?: string; results?: FamilyGachaResult[]; coinsWon?: number; familyCoinsWon?: number; progress?: GamerProgressClient }>(
+export const rollFamilyGachaApi = (
+  userId: string,
+  count: 1 | 10,
+  mode: 'advanced' | 'super' = 'advanced'
+) =>
+  ecoPost<{
+    success: boolean;
+    error?: string;
+    results?: FamilyGachaResult[];
+    unlockedFrames?: Array<{ frameId: string; name: string; durationDays: number; source: 'gacha' | 'chest' }>;
+    coinsWon?: number;
+    familyCoinsWon?: number;
+    mode?: 'advanced' | 'super';
+    progress?: GamerProgressClient;
+  }>(
     '/families/gacha',
-    { userId, count }
+    { userId, count, mode }
   );
 
 export const churchProposeApi = (userId: string, targetUserId: string, ringId: string, message: string) =>
